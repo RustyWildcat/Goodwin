@@ -1,0 +1,9 @@
+[package]
+name = "goodwin-elevenlabs-live"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+goodwin-error = { path = "../../shared/error" }
+goodwin-gpt-live = { path = "../gpt-live" }

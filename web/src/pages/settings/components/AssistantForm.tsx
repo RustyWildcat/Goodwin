@@ -20,6 +20,7 @@ function draftStage(stage: PipelineStage): StageDraft {
 
 function realtimeDefaults(provider: string) {
   switch (provider) {
+    case "elevenlabs-live": return { provider, model: "eleven_realtime_v1_mini", voice: "brian" };
     case "gemini-live": return { provider, model: "gemini-3.8-live", voice: "Kore" };
     case "gpt-live": return { provider, model: "gpt-realtime", voice: "marin" };
     default: return { provider, model: "", voice: "" };

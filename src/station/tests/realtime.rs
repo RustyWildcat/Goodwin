@@ -2,6 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use futures_util::{SinkExt, StreamExt};
+use goodwin_gpt_live::RealtimeApi;
 use serde_json::{Value, json};
 use tokio::{
     net::TcpStream,
@@ -41,9 +42,22 @@ fn feed(detector: &mut Detector, app: &Arc<App>, sample: i16, count: usize) {
 
 #[tokio::test]
 async fn live_audio_starts_before_commit_plays_before_done_and_reuses_the_socket_until_mute() {
-    timeout(Duration::from_secs(12), exercise_live_dialogue())
-        .await
-        .unwrap();
+    timeout(
+        Duration::from_secs(12),
+        exercise_live_dialogue(RealtimeApi::OpenAi),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn elevenlabs_streams_a_microphone_turn_and_resumes_after_a_tool_call() {
+    timeout(
+        Duration::from_secs(12),
+        exercise_live_dialogue(RealtimeApi::ElevenLabs),
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -89,8 +103,11 @@ fn tone(sample: usize, hz: f32, rate: f32) -> i16 {
 
 async fn interrupt_reply(server_state: ServerState) {
     let listener = loopback().await;
-    let (_dir, sink, app) =
-        live_station(format!("http://{}/v1", listener.local_addr().unwrap())).await;
+    let (_dir, sink, app) = live_station(
+        format!("http://{}/v1", listener.local_addr().unwrap()),
+        RealtimeApi::OpenAi,
+    )
+    .await;
     let server = tokio::spawn(async move {
         let (tcp, _) = listener.accept().await.unwrap();
         let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
@@ -180,9 +197,13 @@ async fn interrupt_reply(server_state: ServerState) {
     assert_eq!(sink[1], [42, 0]);
 }
 
-async fn exercise_live_dialogue() {
+async fn exercise_live_dialogue(api: RealtimeApi) {
     let listener = loopback().await;
-    let base = format!("http://{}/v1", listener.local_addr().unwrap());
+    let path = match api {
+        RealtimeApi::OpenAi => "/v1",
+        RealtimeApi::ElevenLabs => "/v1/convai",
+    };
+    let base = format!("http://{}{path}", listener.local_addr().unwrap());
     let (heard, first_input) = oneshot::channel();
     let (played, first_playback) = oneshot::channel();
     let (resumed, follow_up_input) = oneshot::channel();
@@ -190,14 +211,38 @@ async fn exercise_live_dialogue() {
         let (tcp, _) = listener.accept().await.unwrap();
         #[allow(clippy::result_large_err)] // Tungstenite defines the callback's response type.
         let mut socket = accept_hdr_async(tcp, |req: &Request, response| {
-            assert_eq!(req.uri().to_string(), "/v1/realtime?model=gpt-realtime");
-            assert_eq!(req.headers()["authorization"], "Bearer fixture-key");
+            match api {
+                RealtimeApi::OpenAi => {
+                    assert_eq!(req.uri().to_string(), "/v1/realtime?model=gpt-realtime");
+                    assert_eq!(req.headers()["authorization"], "Bearer fixture-key");
+                }
+                RealtimeApi::ElevenLabs => {
+                    assert_eq!(
+                        req.uri().to_string(),
+                        "/v1/convai/realtime?model=eleven_realtime_v1_max"
+                    );
+                    assert_eq!(req.headers()["xi-api-key"], "fixture-key");
+                    assert!(!req.headers().contains_key("authorization"));
+                }
+            }
             Ok(response)
         })
         .await
         .unwrap();
         let update = receive(&mut socket).await;
-        assert_eq!(update["session"]["audio"]["output"]["voice"], "marin");
+        let audio = &update["session"]["audio"];
+        match api {
+            RealtimeApi::OpenAi => assert_eq!(audio["output"]["voice"], "marin"),
+            RealtimeApi::ElevenLabs => {
+                assert_eq!(
+                    audio["output"],
+                    json!({"voice":"brian","format":{"type":"audio/pcm"}})
+                );
+                assert!(audio["input"]["transcription"]["language"].is_string());
+                assert!(audio["input"]["transcription"].get("model").is_none());
+                send(&mut socket, json!({"type":"conversation.created"})).await;
+            }
+        }
         assert_eq!(
             update["session"]["audio"]["input"]["turn_detection"],
             Value::Null
@@ -223,6 +268,13 @@ async fn exercise_live_dialogue() {
             assert_eq!(event["type"], "input_audio_buffer.append");
         }
         assert_eq!(receive(&mut socket).await["type"], "response.create");
+        if api == RealtimeApi::ElevenLabs {
+            send(
+                &mut socket,
+                json!({"type":"error","error":{"code":"conversation_already_has_active_response"}}),
+            )
+            .await;
+        }
         send(
             &mut socket,
             json!({"type":"input_audio_buffer.committed","item_id":"item-1"}),
@@ -278,7 +330,7 @@ async fn exercise_live_dialogue() {
             );
         }
     });
-    let (_dir, sink, app) = live_station(base).await;
+    let (_dir, sink, app) = live_station(base, api).await;
     app.start(Source::Wake).unwrap();
     let mut detector = Detector::new(None);
     feed(&mut detector, &app, 1024, VAD_SAMPLES);
@@ -307,7 +359,7 @@ async fn exercise_live_dialogue() {
     server.await.unwrap();
 }
 
-async fn live_station(base: String) -> (tempfile::TempDir, TestSink, Arc<App>) {
+async fn live_station(base: String, api: RealtimeApi) -> (tempfile::TempDir, TestSink, Arc<App>) {
     let dir = tempfile::tempdir().unwrap();
     let sink = TestSink::default();
     let app = App::new(
@@ -329,6 +381,7 @@ async fn live_station(base: String) -> (tempfile::TempDir, TestSink, Arc<App>) {
         let base = base.clone();
         let endpoint = move || {
             Ok(goodwin_gpt_live::Endpoint {
+                api,
                 base_url: base.to_string(),
                 key: "fixture-key".into(),
                 proxy: None,
@@ -344,8 +397,12 @@ async fn live_station(base: String) -> (tempfile::TempDir, TestSink, Arc<App>) {
             Ok(serde_json::to_value(event)?)
         }
     });
+    let (provider, model, voice) = match api {
+        RealtimeApi::OpenAi => ("gpt-live", "gpt-realtime", "marin"),
+        RealtimeApi::ElevenLabs => ("elevenlabs-live", "eleven_realtime_v1_max", "brian"),
+    };
     app.plugins.mock_plugin(
-        "gpt-live",
+        provider,
         process,
         json!({"apiVersion":1, "realtimeVoice":true}),
     );
@@ -357,9 +414,9 @@ async fn live_station(base: String) -> (tempfile::TempDir, TestSink, Arc<App>) {
             assistant: AssistantSettings {
                 engine: VoiceEngine::Realtime,
                 realtime: Some(RealtimeSettings {
-                    provider: "gpt-live".into(),
-                    model: "gpt-realtime".into(),
-                    voice: "marin".into(),
+                    provider: provider.into(),
+                    model: model.into(),
+                    voice: voice.into(),
                 }),
                 ..Default::default()
             },

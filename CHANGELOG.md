@@ -4,6 +4,7 @@
 
 ### English
 
+- Mini 3 can use the ElevenLabs Live plugin for streaming voice conversations with Eleven Realtime Mini or Max.
 - Mini 3 can now use Gemini Live for streaming voice conversations and plugin actions.
 
 - Mini 3 can use GPT Live (OpenAI Realtime) for streaming voice conversations, follow-up questions and plugin actions. Install the separate GPT Live plugin, enter its OpenAI API key and select it in Assistant settings.
@@ -11,6 +12,7 @@
 
 ### Русский
 
+- На Мини 3 появился плагин ElevenLabs Live для голосового диалога с моделями Eleven Realtime Mini и Max.
 - На Мини 3 теперь можно выбрать Gemini Live для голосового диалога и вызова действий плагинов.
 
 - На Мини 3 появился GPT Live (OpenAI Realtime) для потокового голосового общения, уточняющих вопросов и вызова плагинов. Установите отдельный плагин GPT Live, введите в нём ключ API OpenAI и выберите провайдера в настройках ассистента.

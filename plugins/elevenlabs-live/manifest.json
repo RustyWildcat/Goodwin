@@ -1,0 +1,10 @@
+{
+  "id": "elevenlabs-live",
+  "version": "0.1.0",
+  "title": { "en": "ElevenLabs Live", "ru": "ElevenLabs Live" },
+  "apiVersion": 1,
+  "nativeProxy": true,
+  "settings": [
+    { "id": "key", "type": "secret", "required": true, "label": { "en": "ElevenLabs API key", "ru": "Ключ API ElevenLabs" } }
+  ]
+}

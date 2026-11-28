@@ -13,7 +13,17 @@ use tokio_tungstenite::tungstenite::Message;
 #[path = "../../../shared/realtime_socket.rs"]
 mod realtime_socket;
 
+mod native;
+pub use native::run;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RealtimeApi {
+    OpenAi,
+    ElevenLabs,
+}
+
 pub struct Endpoint {
+    pub api: RealtimeApi,
     pub base_url: String,
     pub key: String,
     pub proxy: Option<String>,
@@ -26,11 +36,23 @@ impl Endpoint {
             .pop_if_empty()
             .push("realtime");
         url.query_pairs_mut().append_pair("model", model);
+        let (header, mut value) = match self.api {
+            RealtimeApi::OpenAi => (
+                "authorization",
+                reqwest::header::HeaderValue::from_str(&format!("Bearer {}", self.key))?,
+            ),
+            RealtimeApi::ElevenLabs => (
+                "xi-api-key",
+                reqwest::header::HeaderValue::from_str(&self.key)?,
+            ),
+        };
+        value.set_sensitive(true);
         let socket = realtime_socket::connect(url, self.proxy.as_deref(), |request| {
-            request.bearer_auth(&self.key)
+            request.header(header, value)
         })
         .await?;
         Ok(Session {
+            api: self.api,
             socket,
             cancel_event: None,
         })
@@ -38,6 +60,7 @@ impl Endpoint {
 }
 
 struct Session {
+    api: RealtimeApi,
     socket: realtime_socket::Socket,
     cancel_event: Option<String>,
 }
@@ -61,6 +84,14 @@ impl Session {
             match frame? {
                 Message::Text(text) => {
                     let event: Value = serde_json::from_str(&text)?;
+                    // ElevenLabs can start answering a committed turn before it
+                    // processes response.create. Keep streaming that active reply.
+                    if self.api == RealtimeApi::ElevenLabs
+                        && event["type"] == "error"
+                        && event["error"]["code"] == "conversation_already_has_active_response"
+                    {
+                        continue;
+                    }
                     if event["type"] == "error"
                         && event["error"]["code"] == "response_cancel_not_active"
                         && self
@@ -97,7 +128,14 @@ impl Session {
         let definitions: Vec<_> = tools.iter().map(|tool| {
             json!({"type":"function", "name":tool.name, "description":tool.description, "parameters":tool.parameters})
         }).collect();
-        let mut output = json!({"format":format});
+        let (output_format, transcription) = match self.api {
+            RealtimeApi::OpenAi => (
+                format.clone(),
+                json!({"model":"gpt-4o-mini-transcribe","language":language}),
+            ),
+            RealtimeApi::ElevenLabs => (json!({"type":"audio/pcm"}), json!({"language":language})),
+        };
+        let mut output = json!({"format":output_format});
         if let Some(voice) = voice {
             output["voice"] = voice.into();
         }
@@ -109,7 +147,7 @@ impl Session {
                 "audio": {
                     "input": {
                         "format": format, "turn_detection": null,
-                        "transcription": {"model":"gpt-4o-mini-transcribe","language":language}
+                        "transcription": transcription
                     },
                     "output": output
                 }
