@@ -224,7 +224,7 @@ export function RequestDetails(props: Omit<ReportProps, "report"> & { report: Vo
           <dt>{props.t.transcriptionProvider}</dt><dd>{modelLabel(details().transcription, props.t)}</dd>
           <dt>{props.t.chatProvider}</dt><dd>{modelLabel(details().chat, props.t)}</dd>
           <dt>{props.t.speechProvider}</dt><dd>{modelLabel(details().speech, props.t)}</dd>
-        </>}>{model => <><dt>GPT Live</dt><dd>{modelLabel(model(), props.t)}</dd></>}</Show>
+        </>}>{model => <><dt>{props.t.realtimeVoice}</dt><dd>{modelLabel(model(), props.t)}</dd></>}</Show>
         <Show when={details().playback}>{mode => <>
           <dt>{props.t.timingStages.playing}</dt><dd>{props.t.playbackModes[mode()]}</dd>
         </>}</Show>

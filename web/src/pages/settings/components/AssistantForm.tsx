@@ -18,11 +18,19 @@ function draftStage(stage: PipelineStage): StageDraft {
   };
 }
 
+function realtimeDefaults(provider: string) {
+  switch (provider) {
+    case "gemini-live": return { provider, model: "gemini-3.8-live", voice: "Kore" };
+    case "gpt-live": return { provider, model: "gpt-realtime", voice: "marin" };
+    default: return { provider, model: "", voice: "" };
+  }
+}
+
 function draftPipeline(settings: Settings) {
   const { pipeline } = settings.assistant;
   return {
     engine: settings.assistant.engine,
-    realtime: settings.assistant.realtime ?? { provider: "", model: "gpt-realtime", voice: "marin" },
+    realtime: settings.assistant.realtime ?? realtimeDefaults(""),
     transcription: draftStage(pipeline.transcription),
     chat: draftStage(pipeline.chat),
     speech: { ...draftStage(pipeline.speech), streaming: pipeline.speech_streaming ?? true },
@@ -93,18 +101,18 @@ export function AssistantForm(props: {
             const engine = event.currentTarget.value as Settings["assistant"]["engine"];
             setDraft(previous => {
               const provider = previous.realtime.provider || liveProviders()[0]?.id || "";
-              return { ...previous, engine, realtime: { ...previous.realtime, provider } };
+              return { ...previous, engine, realtime: previous.realtime.provider === provider ? previous.realtime : realtimeDefaults(provider) };
             });
             setSaved(false);
           }}>
           <option value="pipeline">{props.t.pipeline}</option>
-          <option value="realtime">GPT Live (OpenAI Realtime)</option>
+          <option value="realtime">{props.t.realtimeVoice}</option>
         </select>}</Field>
       </Show>
       <Show when={live()}>
         <fieldset class={styles.stageFields} disabled={props.pending || saving()}>
           <Field label={props.t.modelProvider} hint={props.t.realtimeConnection}>{control =>
-            <select {...control} required value={draft().realtime.provider} onChange={e => updateLive({ provider: e.currentTarget.value })}>
+            <select {...control} required value={draft().realtime.provider} onChange={e => updateLive(realtimeDefaults(e.currentTarget.value))}>
               <option value="">{props.t.selectLiveConnection}</option>
               <For each={liveProviders()}>{plugin => <option value={plugin.id}>{plugin.title[props.language]}</option>}</For>
             </select>}</Field>

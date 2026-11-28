@@ -8,17 +8,10 @@ use goodwin_plugin::{
     realtime::{Call, Command, Event, Request, Tool},
 };
 use serde_json::{Value, json};
-use tokio_tungstenite::{
-    WebSocketStream,
-    tungstenite::{
-        Message,
-        handshake::{client::generate_key, derive_accept_key},
-        protocol::{Role, WebSocketConfig},
-    },
-};
+use tokio_tungstenite::tungstenite::Message;
 
-#[path = "../../../shared/http_tls.rs"]
-mod http_tls;
+#[path = "../../../shared/realtime_socket.rs"]
+mod realtime_socket;
 
 pub struct Endpoint {
     pub base_url: String,
@@ -33,63 +26,19 @@ impl Endpoint {
             .pop_if_empty()
             .push("realtime");
         url.query_pairs_mut().append_pair("model", model);
-        let mut builder = reqwest::Client::builder()
-            .http1_only()
-            .tls_backend_preconfigured(crate::http_tls::client_config())
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(8));
-        if let Some(proxy) = &self.proxy {
-            builder = builder.proxy(reqwest::Proxy::all(proxy)?);
-        }
-        let key = generate_key();
-        let request = builder
-            .build()?
-            .get(url)
-            .header("Connection", "Upgrade")
-            .header("Upgrade", "websocket")
-            .header("Sec-WebSocket-Version", "13")
-            .header("Sec-WebSocket-Key", &key)
-            .bearer_auth(&self.key);
-        let response = request.send().await?;
-        ensure!(
-            response.status() == reqwest::StatusCode::SWITCHING_PROTOCOLS,
-            "Realtime handshake returned {}",
-            response.status()
-        );
-        let headers = response.headers();
-        let has_token = |name: &str, token: &str| {
-            headers
-                .get(name)
-                .and_then(|h| h.to_str().ok())
-                .is_some_and(|h| h.split(',').any(|s| s.trim().eq_ignore_ascii_case(token)))
-        };
-        ensure!(
-            has_token("connection", "upgrade")
-                && has_token("upgrade", "websocket")
-                && headers
-                    .get("sec-websocket-accept")
-                    .is_some_and(|h| h.as_bytes() == derive_accept_key(key.as_bytes()).as_bytes())
-                && !headers.contains_key("sec-websocket-extensions")
-                && !headers.contains_key("sec-websocket-protocol"),
-            "Invalid Realtime handshake"
-        );
-        let config = WebSocketConfig::default()
-            .max_message_size(Some(2 << 20))
-            .max_frame_size(Some(2 << 20));
+        let socket = realtime_socket::connect(url, self.proxy.as_deref(), |request| {
+            request.bearer_auth(&self.key)
+        })
+        .await?;
         Ok(Session {
-            socket: WebSocketStream::from_raw_socket(
-                response.upgrade().await?,
-                Role::Client,
-                Some(config),
-            )
-            .await,
+            socket,
             cancel_event: None,
         })
     }
 }
 
 struct Session {
-    socket: WebSocketStream<reqwest::Upgraded>,
+    socket: realtime_socket::Socket,
     cancel_event: Option<String>,
 }
 

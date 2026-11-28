@@ -1,0 +1,10 @@
+{
+  "id": "gemini-live",
+  "version": "0.1.0",
+  "title": { "en": "Gemini Live", "ru": "Gemini Live" },
+  "apiVersion": 1,
+  "nativeProxy": true,
+  "settings": [
+    { "id": "key", "type": "secret", "required": true, "label": { "en": "Gemini API key", "ru": "Ключ API Gemini" } }
+  ]
+}

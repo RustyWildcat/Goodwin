@@ -88,6 +88,9 @@ jobs:
           cargo zigbuild --locked -p goodwin-gpt-live --release --target "$target"
           python scripts/package-plugin.py plugins/gpt-live "target/$target/release/goodwin-gpt-live" \
             linux-aarch64 target/release-assets/gpt-live-linux-aarch64.tar.gz
+          cargo zigbuild --locked -p goodwin-gemini-live --release --target "$target"
+          python scripts/package-plugin.py plugins/gemini-live "target/$target/release/goodwin-gemini-live" \
+            linux-aarch64 target/release-assets/gemini-live-linux-aarch64.tar.gz
           cargo zigbuild --locked -p goodwin-spotify --release --target "$target"
           python scripts/package-plugin.py plugins/spotify "target/$target/release/goodwin-spotify" \
             linux-aarch64 target/release-assets/spotify-linux-aarch64.tar.gz
@@ -196,7 +199,7 @@ jobs:
           installers=(goodwin-installer-windows-x64.exe goodwin-installer-linux-x64.tar.gz
             goodwin-installer-macos-arm64.tar.gz goodwin-installer-macos-x64.tar.gz)
           assets=(goodwin-mini3-aarch64.tar.gz timers-wasm32.tar.gz openai-compatible-wasm32.tar.gz wake-dataset-wasm32.tar.gz
-            gpt-live-linux-aarch64.tar.gz spotify-linux-aarch64.tar.gz vpn-linux-aarch64.tar.gz vless-{stream,http2,xtls}-linux-aarch64.gz "${installers[@]}" SHA256SUMS)
+            gpt-live-linux-aarch64.tar.gz gemini-live-linux-aarch64.tar.gz spotify-linux-aarch64.tar.gz vpn-linux-aarch64.tar.gz vless-{stream,http2,xtls}-linux-aarch64.gz "${installers[@]}" SHA256SUMS)
           sha256sum -- "${installers[@]}" >> SHA256SUMS
           sha256sum -c SHA256SUMS
 

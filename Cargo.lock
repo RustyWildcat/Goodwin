@@ -1190,6 +1190,23 @@ name = "goodwin-error"
 version = "0.1.0"
 
 [[package]]
+name = "goodwin-gemini-live"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "futures-util",
+ "goodwin-error",
+ "goodwin-plugin",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+ "webpki-roots 1.0.12",
+]
+
+[[package]]
 name = "goodwin-gpt-live"
 version = "0.1.0"
 dependencies = [

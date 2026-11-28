@@ -73,7 +73,7 @@ export function SetupPage() {
         </h2>
         <Switch>
           <Match when={step() === "service" && providerReady()}>
-            <p>{live() ? panel.t().voiceEngine + " · GPT Live" : copy().connectedHint}</p>
+            <p>{live() ? panel.t().realtimeVoice : copy().connectedHint}</p>
             <div class="gw-row">
               <Button type="button" variant="primary" onClick={() => goTo(live() ? "voice" : "text")}>{live() ? copy().voiceNext : copy().sendTestNext}</Button>
             </div>
@@ -87,7 +87,10 @@ export function SetupPage() {
                 <Match when={issue().kind === "install"}>
                   <p>{live() ? copy().livePackageHint : copy().packageHint}</p>
                   <div class="gw-row">
-                    <ButtonLink href={releases + (live() ? "/gpt-live-linux-aarch64.tar.gz" : "/openai-compatible-wasm32.tar.gz")}>{live() ? copy().downloadLive : copy().download}</ButtonLink>
+                    <Show when={live()} fallback={<ButtonLink href={releases + "/openai-compatible-wasm32.tar.gz"}>{copy().download}</ButtonLink>}>
+                      <ButtonLink href={releases + "/gpt-live-linux-aarch64.tar.gz"}>{copy().downloadLive("GPT Live")}</ButtonLink>
+                      <ButtonLink href={releases + "/gemini-live-linux-aarch64.tar.gz"}>{copy().downloadLive("Gemini Live")}</ButtonLink>
+                    </Show>
                     <Button type="button" variant="primary" disabled={panel.pending() || !panel.reachable()} onClick={() => archive?.click()}>
                       {uploading() ? copy().uploading : copy().upload}
                     </Button>
