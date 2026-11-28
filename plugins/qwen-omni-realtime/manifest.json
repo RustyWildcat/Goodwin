@@ -1,0 +1,18 @@
+{
+  "id": "qwen-omni-realtime",
+  "version": "0.1.0",
+  "title": { "en": "Qwen Omni Realtime", "ru": "Qwen Omni Realtime" },
+  "apiVersion": 1,
+  "nativeProxy": true,
+  "settings": [
+    {
+      "id": "workspace_domain", "type": "text", "required": true,
+      "label": { "en": "Workspace domain", "ru": "Домен Workspace" },
+      "description": {
+        "en": "Enter the domain from Alibaba Cloud Model Studio, e.g. ws-xxx.ap-southeast-1.maas.aliyuncs.com.",
+        "ru": "Введите домен из Alibaba Cloud Model Studio, например ws-xxx.ap-southeast-1.maas.aliyuncs.com."
+      }
+    },
+    { "id": "key", "type": "secret", "required": true, "label": { "en": "DashScope API key", "ru": "Ключ API DashScope" } }
+  ]
+}

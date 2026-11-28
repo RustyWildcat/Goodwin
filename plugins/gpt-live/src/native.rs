@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 #[derive(Deserialize)]
 struct Settings {
     #[serde(default)]
+    workspace_domain: String,
+    #[serde(default)]
     key: String,
 }
 
@@ -30,14 +32,20 @@ impl Plugin for NativePlugin {
         let endpoint = || {
             let settings: Settings = read_settings()?;
             let (base_url, name) = match self.api {
-                RealtimeApi::OpenAi => ("https://api.openai.com/v1", "OpenAI"),
-                RealtimeApi::ElevenLabs => ("https://api.elevenlabs.io/v1/convai", "ElevenLabs"),
+                RealtimeApi::OpenAi => ("https://api.openai.com/v1".into(), "OpenAI"),
+                RealtimeApi::ElevenLabs => {
+                    ("https://api.elevenlabs.io/v1/convai".into(), "ElevenLabs")
+                }
+                RealtimeApi::Qwen => (
+                    crate::qwen::base_url(&settings.workspace_domain)?,
+                    "DashScope",
+                ),
             };
             let key = settings.key.trim();
             ensure!(!key.is_empty(), "Configure the {name} API key");
             Ok(Endpoint {
                 api: self.api,
-                base_url: base_url.into(),
+                base_url,
                 key: key.into(),
                 proxy: std::env::var("GOODWIN_PLUGIN_PROXY").ok(),
             })

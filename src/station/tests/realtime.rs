@@ -61,10 +61,20 @@ async fn elevenlabs_streams_a_microphone_turn_and_resumes_after_a_tool_call() {
 }
 
 #[tokio::test]
+async fn qwen_streams_native_capture_audio_runs_tools_and_reuses_the_workspace_session() {
+    timeout(
+        Duration::from_secs(12),
+        exercise_live_dialogue(RealtimeApi::Qwen),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn speaking_over_generation_cancels_and_truncates_before_the_next_question() {
     timeout(
         Duration::from_secs(10),
-        interrupt_reply(ServerState::Generating),
+        interrupt_reply(RealtimeApi::OpenAi, ServerState::Generating),
     )
     .await
     .unwrap();
@@ -74,7 +84,7 @@ async fn speaking_over_generation_cancels_and_truncates_before_the_next_question
 async fn speaking_over_buffered_audio_truncates_an_already_completed_response() {
     timeout(
         Duration::from_secs(10),
-        interrupt_reply(ServerState::Draining),
+        interrupt_reply(RealtimeApi::OpenAi, ServerState::Draining),
     )
     .await
     .unwrap();
@@ -84,7 +94,17 @@ async fn speaking_over_buffered_audio_truncates_an_already_completed_response() 
 async fn server_completion_racing_with_cancel_keeps_the_session_usable() {
     timeout(
         Duration::from_secs(10),
-        interrupt_reply(ServerState::Racing),
+        interrupt_reply(RealtimeApi::OpenAi, ServerState::Racing),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn qwen_cancels_generation_and_discards_in_flight_audio_before_the_follow_up() {
+    timeout(
+        Duration::from_secs(10),
+        interrupt_reply(RealtimeApi::Qwen, ServerState::Generating),
     )
     .await
     .unwrap();
@@ -101,16 +121,17 @@ fn tone(sample: usize, hz: f32, rate: f32) -> i16 {
     (3000.0 * (std::f32::consts::TAU * sample as f32 * hz / rate).sin()) as i16
 }
 
-async fn interrupt_reply(server_state: ServerState) {
+async fn interrupt_reply(api: RealtimeApi, server_state: ServerState) {
     let listener = loopback().await;
-    let (_dir, sink, app) = live_station(
-        format!("http://{}/v1", listener.local_addr().unwrap()),
-        RealtimeApi::OpenAi,
-    )
-    .await;
+    let (_dir, sink, app) =
+        live_station(format!("http://{}/v1", listener.local_addr().unwrap()), api).await;
     let server = tokio::spawn(async move {
         let (tcp, _) = listener.accept().await.unwrap();
         let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+        let (audio_event, transcript_event) = output_events(api);
+        if api == RealtimeApi::Qwen {
+            send(&mut ws, json!({"type":"session.created"})).await;
+        }
         let pcm: Vec<_> = (0..11520)
             .flat_map(|i| tone(i, 250., 24000.).to_le_bytes())
             .collect();
@@ -121,9 +142,11 @@ async fn interrupt_reply(server_state: ServerState) {
             assert_eq!(first["type"], "input_audio_buffer.append");
             if turn == 1 {
                 let onset = STANDARD.decode(first["audio"].as_str().unwrap()).unwrap();
-                assert!(onset.len() >= 1920 * 3);
+                let width = if api == RealtimeApi::Qwen { 2 } else { 3 };
+                assert!(onset.len() >= 1920 * width);
+                let second = if api == RealtimeApi::Qwen { 2 } else { 4 };
                 assert_eq!(
-                    i16::from_le_bytes([onset[4], onset[5]]),
+                    i16::from_le_bytes([onset[second], onset[second + 1]]),
                     tone(1, 610., 16000.)
                 );
             }
@@ -134,12 +157,24 @@ async fn interrupt_reply(server_state: ServerState) {
                 }
                 assert_eq!(event["type"], "input_audio_buffer.append");
             }
+            if api == RealtimeApi::Qwen {
+                send(
+                    &mut ws,
+                    json!({"type":"input_audio_buffer.committed","item_id":"user"}),
+                )
+                .await;
+                send(&mut ws, json!({"type":"conversation.item.input_audio_transcription.completed","item_id":"user","transcript":"Вопрос"})).await;
+            }
             assert_eq!(receive(&mut ws).await["type"], "response.create");
-            let delta = |data: &[u8]| json!({"type":"response.output_audio.delta","response_id":"resp","item_id":"assistant-item","content_index":0,"delta":STANDARD.encode(data)});
+            let delta = |data: &[u8]| json!({"type":audio_event,"response_id":"resp","item_id":"assistant-item","content_index":0,"delta":STANDARD.encode(data)});
             let done = json!({"type":"response.done","response":{"id":"resp","status":"completed","output":[]}});
             if turn == 1 {
                 send(&mut ws, delta(&[42, 0])).await;
-                send(&mut ws, json!({"type":"response.output_audio_transcript.done","transcript":"Новый ответ"})).await;
+                send(
+                    &mut ws,
+                    json!({"type":transcript_event,"transcript":"Новый ответ"}),
+                )
+                .await;
                 send(&mut ws, done).await;
                 break;
             }
@@ -150,7 +185,11 @@ async fn interrupt_reply(server_state: ServerState) {
             } else {
                 let cancel = receive(&mut ws).await;
                 assert_eq!(cancel["type"], "response.cancel");
-                assert_eq!(cancel["response_id"], "resp");
+                if api == RealtimeApi::Qwen {
+                    assert!(cancel.get("response_id").is_none());
+                } else {
+                    assert_eq!(cancel["response_id"], "resp");
+                }
                 // These bytes and text were in flight when the microphone interrupted.
                 send(&mut ws, delta(&[99, 0])).await;
                 if server_state == ServerState::Racing {
@@ -159,6 +198,9 @@ async fn interrupt_reply(server_state: ServerState) {
                 } else {
                     send(&mut ws, json!({"type":"response.done","response":{"id":"resp","status":"cancelled","output":[]}})).await;
                 }
+            }
+            if api == RealtimeApi::Qwen {
+                continue;
             }
             let truncate = receive(&mut ws).await;
             assert_eq!(truncate["type"], "conversation.item.truncate");
@@ -202,6 +244,7 @@ async fn exercise_live_dialogue(api: RealtimeApi) {
     let path = match api {
         RealtimeApi::OpenAi => "/v1",
         RealtimeApi::ElevenLabs => "/v1/convai",
+        RealtimeApi::Qwen => "/api-ws/v1",
     };
     let base = format!("http://{}{path}", listener.local_addr().unwrap());
     let (heard, first_input) = oneshot::channel();
@@ -224,11 +267,21 @@ async fn exercise_live_dialogue(api: RealtimeApi) {
                     assert_eq!(req.headers()["xi-api-key"], "fixture-key");
                     assert!(!req.headers().contains_key("authorization"));
                 }
+                RealtimeApi::Qwen => {
+                    assert_eq!(
+                        req.uri().to_string(),
+                        "/api-ws/v1/realtime?model=qwen3.8-omni-flash-realtime"
+                    );
+                    assert_eq!(req.headers()["authorization"], "Bearer fixture-key");
+                }
             }
             Ok(response)
         })
         .await
         .unwrap();
+        if api == RealtimeApi::Qwen {
+            send(&mut socket, json!({"type":"session.created"})).await;
+        }
         let update = receive(&mut socket).await;
         let audio = &update["session"]["audio"];
         match api {
@@ -242,17 +295,34 @@ async fn exercise_live_dialogue(api: RealtimeApi) {
                 assert!(audio["input"]["transcription"].get("model").is_none());
                 send(&mut socket, json!({"type":"conversation.created"})).await;
             }
+            RealtimeApi::Qwen => {
+                let session = &update["session"];
+                assert_eq!(session["modalities"], json!(["text", "audio"]));
+                assert_eq!(session["voice"], "Tina");
+                assert_eq!(session.get("turn_detection"), Some(&Value::Null));
+                assert_eq!(
+                    session["input_audio_transcription"]["model"],
+                    "qwen3-asr-flash-realtime"
+                );
+                assert!(
+                    session["tools"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|tool| tool["function"]["name"] == "probe__example")
+                );
+            }
         }
-        assert_eq!(
-            update["session"]["audio"]["input"]["turn_detection"],
-            Value::Null
-        );
-        assert_eq!(update["session"]["audio"]["input"]["format"]["rate"], 24000);
+        if api != RealtimeApi::Qwen {
+            assert_eq!(audio["input"]["turn_detection"], Value::Null);
+            assert_eq!(audio["input"]["format"]["rate"], 24000);
+        }
         send(&mut socket, json!({"type":"session.updated"})).await;
         let chunk = receive(&mut socket).await;
         assert_eq!(chunk["type"], "input_audio_buffer.append");
         let pcm = STANDARD.decode(chunk["audio"].as_str().unwrap()).unwrap();
-        assert_eq!(pcm.len(), VAD_SAMPLES * 3);
+        let bytes_per_frame = if api == RealtimeApi::Qwen { 2 } else { 3 };
+        assert_eq!(pcm.len(), VAD_SAMPLES * bytes_per_frame);
         assert!(
             pcm.as_chunks::<2>()
                 .0
@@ -267,6 +337,11 @@ async fn exercise_live_dialogue(api: RealtimeApi) {
             }
             assert_eq!(event["type"], "input_audio_buffer.append");
         }
+        send(
+            &mut socket,
+            json!({"type":"input_audio_buffer.committed","item_id":"item-1"}),
+        )
+        .await;
         assert_eq!(receive(&mut socket).await["type"], "response.create");
         if api == RealtimeApi::ElevenLabs {
             send(
@@ -275,11 +350,6 @@ async fn exercise_live_dialogue(api: RealtimeApi) {
             )
             .await;
         }
-        send(
-            &mut socket,
-            json!({"type":"input_audio_buffer.committed","item_id":"item-1"}),
-        )
-        .await;
         send(
             &mut socket,
             json!({"type":"response.done","response":{"status":"completed","output":[{
@@ -291,20 +361,21 @@ async fn exercise_live_dialogue(api: RealtimeApi) {
         assert_eq!(output["item"]["call_id"], "call1");
         assert_eq!(output["item"]["output"], r#"{"status":"done"}"#);
         assert_eq!(receive(&mut socket).await["type"], "response.create");
+        let (audio_event, transcript_event) = output_events(api);
         send(
             &mut socket,
-            json!({"type":"response.output_audio.delta","response_id":"reply","item_id":"answer","content_index":0,"delta":STANDARD.encode([1,2])}),
+            json!({"type":audio_event,"response_id":"reply","item_id":"answer","content_index":0,"delta":STANDARD.encode([1,2])}),
         )
         .await;
         first_playback.await.unwrap();
         send(
             &mut socket,
-            json!({"type":"response.output_audio.delta","response_id":"reply","item_id":"answer","content_index":0,"delta":STANDARD.encode([3,4])}),
+            json!({"type":audio_event,"response_id":"reply","item_id":"answer","content_index":0,"delta":STANDARD.encode([3,4])}),
         )
         .await;
         send(
             &mut socket,
-            json!({"type":"response.output_audio_transcript.done","transcript":"Ответ"}),
+            json!({"type":transcript_event,"transcript":"Ответ"}),
         )
         .await;
         send(
@@ -359,6 +430,17 @@ async fn exercise_live_dialogue(api: RealtimeApi) {
     server.await.unwrap();
 }
 
+fn output_events(api: RealtimeApi) -> (&'static str, &'static str) {
+    if api == RealtimeApi::Qwen {
+        ("response.audio.delta", "response.audio_transcript.done")
+    } else {
+        (
+            "response.output_audio.delta",
+            "response.output_audio_transcript.done",
+        )
+    }
+}
+
 async fn live_station(base: String, api: RealtimeApi) -> (tempfile::TempDir, TestSink, Arc<App>) {
     let dir = tempfile::tempdir().unwrap();
     let sink = TestSink::default();
@@ -400,6 +482,7 @@ async fn live_station(base: String, api: RealtimeApi) -> (tempfile::TempDir, Tes
     let (provider, model, voice) = match api {
         RealtimeApi::OpenAi => ("gpt-live", "gpt-realtime", "marin"),
         RealtimeApi::ElevenLabs => ("elevenlabs-live", "eleven_realtime_v1_max", "brian"),
+        RealtimeApi::Qwen => ("qwen-omni-realtime", "qwen3.8-omni-flash-realtime", "Tina"),
     };
     app.plugins.mock_plugin(
         provider,

@@ -25,7 +25,7 @@ Under **Assistant languages** in the panel, choose the language you speak and th
 
 In the Mini 3 panel, you can use a home server to transcribe your question, ask a model on OpenRouter for the answer and have KittenTTS read it aloud. Each stage has its own connection and model. Set a voice and speaking rate, or use a system prompt to give Goodwin a role and tone of its own. You can also type to the same chat model in your browser. [Configure providers](plugins/openai-compatible/README.md)
 
-For a spoken conversation on Mini 3, install [ElevenLabs Live](plugins/elevenlabs-live/), [Gemini Live](plugins/gemini-live/), or [GPT Live](plugins/gpt-live/). You can interrupt Goodwin mid-reply and continue the same conversation without repeating the wake word.
+For a spoken conversation on Mini 3, install [ElevenLabs Live](plugins/elevenlabs-live/), [Gemini Live](plugins/gemini-live/), [GPT Live](plugins/gpt-live/), or [Qwen Omni Realtime](plugins/qwen-omni-realtime/). You can interrupt Goodwin mid-reply and continue the same conversation without repeating the wake word.
 
 <details>
 <summary>See these model settings in the Mini 3 panel</summary>

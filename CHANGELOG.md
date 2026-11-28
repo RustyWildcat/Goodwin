@@ -4,6 +4,7 @@
 
 ### English
 
+- Mini 3 can use Qwen Omni Realtime for streaming voice conversations and plugin actions through Alibaba Cloud Model Studio.
 - Mini 3 can use the ElevenLabs Live plugin for streaming voice conversations with Eleven Realtime Mini or Max.
 - Mini 3 can now use Gemini Live for streaming voice conversations and plugin actions.
 
@@ -12,6 +13,7 @@
 
 ### Русский
 
+- На Мини 3 появился Qwen Omni Realtime для голосового диалога и вызова действий плагинов через Alibaba Cloud Model Studio.
 - На Мини 3 появился плагин ElevenLabs Live для голосового диалога с моделями Eleven Realtime Mini и Max.
 - На Мини 3 теперь можно выбрать Gemini Live для голосового диалога и вызова действий плагинов.
 

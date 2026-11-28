@@ -90,7 +90,7 @@ The Windows Station build produces `target/plugins/timers-wasm32.tar.gz` and `ta
 
 Upload `wake-dataset-wasm32.tar.gz` to collect and label Station recordings for wake-word training. Open **Wake-word dataset** in the panel and start collection. Listen to recordings, mark whether the wake word is present, and choose **Download labelled dataset**. See the [dataset plugin guide](../plugins/wake-dataset/) for the audio format and metadata.
 
-For realtime voice, install [ElevenLabs Live](../plugins/elevenlabs-live/), [Gemini Live](../plugins/gemini-live/), or [GPT Live](../plugins/gpt-live/). Save the corresponding API key in the plugin settings, then choose **Realtime voice** and select the provider in **Settings → Assistant**.
+For realtime voice, install [ElevenLabs Live](../plugins/elevenlabs-live/), [Gemini Live](../plugins/gemini-live/), [GPT Live](../plugins/gpt-live/), or [Qwen Omni Realtime](../plugins/qwen-omni-realtime/). Save the corresponding API key in the plugin settings, then choose **Realtime voice** and select the provider in **Settings → Assistant**.
 
 The [OpenAI-compatible WASM provider](../plugins/openai-compatible/) supports multiple named connections, including OpenRouter and local inference servers such as KittenTTS. Add connections in the plugin's settings and select them by name for each stage of the assistant. The assistant settings hold the models and voice. On first installation, the plugin creates an OpenRouter connection. Configure its key on the plugin settings page.
 

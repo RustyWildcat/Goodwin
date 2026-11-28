@@ -1267,6 +1267,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "goodwin-qwen-omni-realtime"
+version = "0.1.0"
+dependencies = [
+ "goodwin-error",
+ "goodwin-gpt-live",
+]
+
+[[package]]
 name = "goodwin-spotify"
 version = "0.2.4"
 dependencies = [

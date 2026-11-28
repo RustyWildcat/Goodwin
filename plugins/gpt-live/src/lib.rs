@@ -14,12 +14,14 @@ use tokio_tungstenite::tungstenite::Message;
 mod realtime_socket;
 
 mod native;
+mod qwen;
 pub use native::run;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum RealtimeApi {
     OpenAi,
     ElevenLabs,
+    Qwen,
 }
 
 pub struct Endpoint {
@@ -37,7 +39,7 @@ impl Endpoint {
             .push("realtime");
         url.query_pairs_mut().append_pair("model", model);
         let (header, mut value) = match self.api {
-            RealtimeApi::OpenAi => (
+            RealtimeApi::OpenAi | RealtimeApi::Qwen => (
                 "authorization",
                 reqwest::header::HeaderValue::from_str(&format!("Bearer {}", self.key))?,
             ),
@@ -51,11 +53,18 @@ impl Endpoint {
             request.header(header, value)
         })
         .await?;
-        Ok(Session {
+        let mut session = Session {
             api: self.api,
             socket,
             cancel_event: None,
-        })
+        };
+        if self.api == RealtimeApi::Qwen {
+            ensure!(
+                session.event().await?["type"] == "session.created",
+                "Missing Qwen session greeting"
+            );
+        }
+        Ok(session)
     }
 }
 
@@ -124,38 +133,49 @@ impl Session {
         language: &str,
         tools: &[Tool],
     ) -> Result<()> {
+        let settings = self.api.settings(voice, instructions, language, tools);
+        self.send(json!({"type":"session.update","session":settings}))
+            .await?;
+        while self.event().await?["type"] != "session.updated" {}
+        Ok(())
+    }
+}
+
+impl RealtimeApi {
+    fn settings(
+        self,
+        voice: Option<&str>,
+        instructions: &str,
+        language: &str,
+        tools: &[Tool],
+    ) -> Value {
         let format = json!({"type":"audio/pcm","rate":24000});
-        let definitions: Vec<_> = tools.iter().map(|tool| {
-            json!({"type":"function", "name":tool.name, "description":tool.description, "parameters":tool.parameters})
-        }).collect();
-        let (output_format, transcription) = match self.api {
+        let (output_format, transcription) = match self {
             RealtimeApi::OpenAi => (
                 format.clone(),
                 json!({"model":"gpt-4o-mini-transcribe","language":language}),
             ),
             RealtimeApi::ElevenLabs => (json!({"type":"audio/pcm"}), json!({"language":language})),
+            RealtimeApi::Qwen => return qwen::settings(voice, instructions, tools),
         };
+        let definitions: Vec<_> = tools.iter().map(|tool| {
+            json!({"type":"function", "name":tool.name, "description":tool.description, "parameters":tool.parameters})
+        }).collect();
         let mut output = json!({"format":output_format});
         if let Some(voice) = voice {
             output["voice"] = voice.into();
         }
-        self.send(json!({
-            "type": "session.update",
-            "session": {
-                "type": "realtime", "instructions": instructions,
-                "output_modalities": ["audio"], "tools": definitions,
-                "audio": {
-                    "input": {
-                        "format": format, "turn_detection": null,
-                        "transcription": transcription
-                    },
-                    "output": output
-                }
+        json!({
+            "type": "realtime", "instructions": instructions,
+            "output_modalities": ["audio"], "tools": definitions,
+            "audio": {
+                "input": {
+                    "format": format, "turn_detection": null,
+                    "transcription": transcription
+                },
+                "output": output
             }
-        }))
-        .await?;
-        while self.event().await?["type"] != "session.updated" {}
-        Ok(())
+        })
     }
 }
 // Each 20 ms capture frame contains an even number of mono samples at 16 kHz.
@@ -256,18 +276,23 @@ impl Turn {
         if self.completed.is_none() {
             let event_id = format!("cancel_{id}");
             session.cancel_event = Some(event_id.clone());
-            session
-                .send(json!({"type":"response.cancel","response_id":id,"event_id":event_id}))
-                .await?;
+            let mut cancel = json!({"type":"response.cancel","event_id":event_id});
+            if session.api != RealtimeApi::Qwen {
+                cancel["response_id"] = id.clone().into();
+            }
+            session.send(cancel).await?;
         }
         let mut pending = HashSet::new();
-        for (index, part) in self.output.iter().enumerate() {
-            let heard = played.min(part.samples);
-            played -= heard;
-            let generating_tail = self.completed.is_none() && index + 1 == self.output.len();
-            if heard < part.samples || generating_tail {
-                session.truncate(part, heard).await?;
-                pending.insert((part.item.clone(), part.index));
+        // Model Studio supports cancellation but has no item-truncation event.
+        if session.api != RealtimeApi::Qwen {
+            for (index, part) in self.output.iter().enumerate() {
+                let heard = played.min(part.samples);
+                played -= heard;
+                let generating_tail = self.completed.is_none() && index + 1 == self.output.len();
+                if heard < part.samples || generating_tail {
+                    session.truncate(part, heard).await?;
+                    pending.insert((part.item.clone(), part.index));
+                }
             }
         }
         // The acknowledgement and terminal response can arrive in either order.
@@ -337,7 +362,9 @@ impl Turn {
                 ) => {
                     self.input_transcript(&event);
                 }
-                Some("response.output_audio_transcript.done") => {
+                Some(
+                    "response.output_audio_transcript.done" | "response.audio_transcript.done",
+                ) => {
                     if !self.answer.is_empty() {
                         self.answer.push(' ');
                     }
@@ -351,7 +378,7 @@ impl Turn {
                         "Realtime transcript exceeds limit"
                     );
                 }
-                Some("response.output_audio.delta") => {
+                Some("response.output_audio.delta" | "response.audio.delta") => {
                     let Value::String(pcm) = event["delta"].take() else {
                         bail!("Missing Realtime audio");
                     };
@@ -459,18 +486,44 @@ impl Provider {
                 *turn = Turn::default();
             }
             Command::Audio { pcm } => {
-                let bytes = STANDARD.decode(pcm)?;
-                let pcm = pcm24(&bytes, &mut turn.previous)?;
+                let bytes = STANDARD.decode(&pcm)?;
+                let pcm = if live.api == RealtimeApi::Qwen {
+                    ensure!(
+                        !bytes.is_empty() && bytes.len().is_multiple_of(2),
+                        "Invalid capture frame"
+                    );
+                    pcm
+                } else {
+                    STANDARD.encode(pcm24(&bytes, &mut turn.previous)?)
+                };
                 live.send(json!({"type":"input_audio_buffer.append",
-                    "audio":STANDARD.encode(pcm)}))
+                    "audio":pcm}))
                     .await?;
             }
             Command::Commit => {
                 live.send(json!({"type":"input_audio_buffer.commit"}))
                     .await?;
+                if live.api == RealtimeApi::Qwen {
+                    loop {
+                        let event = live.event().await?;
+                        if event["type"] == "input_audio_buffer.committed" {
+                            turn.item_id = Some(
+                                event["item_id"]
+                                    .as_str()
+                                    .context("Missing Qwen input item ID")?
+                                    .into(),
+                            );
+                            break;
+                        }
+                    }
+                }
                 live.send(json!({"type":"response.create"})).await?;
             }
             Command::Text { text } => {
+                ensure!(
+                    live.api != RealtimeApi::Qwen,
+                    "Qwen Omni Realtime requires microphone input"
+                );
                 live.send(json!({"type":"conversation.item.create",
                     "item":{"type":"message","role":"user","content":[{"type":"input_text","text":text}]}})).await?;
                 live.send(json!({"type":"response.create"})).await?;
@@ -491,7 +544,17 @@ impl Provider {
             }
             Command::Resume { allow_tools } => {
                 let mut next = json!({"type":"response.create"});
-                if !allow_tools {
+                if !allow_tools && live.api == RealtimeApi::Qwen {
+                    live.send(json!({"type":"session.update","session":{"tools":[]}}))
+                        .await?;
+                    loop {
+                        let event = live.event().await?;
+                        if event["type"] == "session.updated" {
+                            break;
+                        }
+                        turn.input_transcript(&event);
+                    }
+                } else if !allow_tools {
                     next["response"] = json!({"tool_choice":"none"});
                 }
                 live.send(next).await?;
