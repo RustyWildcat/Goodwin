@@ -2,13 +2,14 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-29
+
 ### English
 
 - The Weather plugin shows current conditions on Now and a seven-day forecast for your home city. Ask Goodwin about another city by name.
 - Mini 3 can use Qwen Omni Realtime for streaming voice conversations and plugin actions through Alibaba Cloud Model Studio.
 - Mini 3 can use the ElevenLabs Live plugin for streaming voice conversations with Eleven Realtime Mini or Max.
 - Mini 3 can now use Gemini Live for streaming voice conversations and plugin actions.
-
 - Mini 3 can use GPT Live (OpenAI Realtime) for streaming voice conversations, follow-up questions and plugin actions. Install the separate GPT Live plugin, enter its OpenAI API key and select it in Assistant settings.
 - Speak over a GPT Live reply to interrupt it and continue the same conversation without repeating the wake word.
 
@@ -18,7 +19,6 @@
 - На Мини 3 появился Qwen Omni Realtime для голосового диалога и вызова действий плагинов через Alibaba Cloud Model Studio.
 - На Мини 3 появился плагин ElevenLabs Live для голосового диалога с моделями Eleven Realtime Mini и Max.
 - На Мини 3 теперь можно выбрать Gemini Live для голосового диалога и вызова действий плагинов.
-
 - На Мини 3 появился GPT Live (OpenAI Realtime) для потокового голосового общения, уточняющих вопросов и вызова плагинов. Установите отдельный плагин GPT Live, введите в нём ключ API OpenAI и выберите провайдера в настройках ассистента.
 - Ответ GPT Live можно перебить голосом и продолжить тот же разговор без повторного слова активации.
 
