@@ -1340,6 +1340,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "goodwin-weather"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "goodwin-plugin",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "webpki-roots 1.0.12",
+]
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,0 +1,22 @@
+{
+  "id": "weather",
+  "version": "0.1.0",
+  "title": { "en": "Weather", "ru": "Погода" },
+  "apiVersion": 1,
+  "nativeProxy": true,
+  "web": {
+    "uiKitVersion": 1,
+    "solidRuntimeVersion": 1,
+    "entry": "ui/index.mjs",
+    "now": "standard",
+    "styles": ["ui/style.css"]
+  },
+  "settings": [{
+    "id": "city", "type": "text", "maxLength": 120,
+    "label": { "en": "Home city", "ru": "Домашний город" },
+    "description": {
+      "en": "Used on Now and when you ask for the weather without naming a place. For example, Minsk, BY.",
+      "ru": "Для карточки «Сейчас» и вопросов без названия города. Например, Минск, BY."
+    }
+  }]
+}

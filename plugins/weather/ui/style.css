@@ -1,0 +1,12 @@
+.weather-view { display: grid; gap: var(--gw-space-2); overflow-wrap: anywhere; }
+.weather-page { max-width: var(--gw-page-content-width, 56rem); margin: auto; }
+.weather-current, .weather-details { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-space-3); }
+.weather-temperature { font-size: 2.5rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.weather-view small { color: var(--gw-color-muted); }
+.weather-view h2 { margin: var(--gw-space-3) 0 0; font-size: 1.1rem; }
+.weather-days { list-style: none; margin: 0; padding: 0; }
+.weather-days li { display: grid; grid-template-columns: 1fr 1.4fr 1fr 1.6fr; gap: var(--gw-space-2); align-items: baseline; padding: var(--gw-space-2) 0; border-bottom: 1px solid var(--gw-color-border); }
+.weather-days strong { font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .weather-days li { grid-template-columns: 1fr 1fr; }
+}

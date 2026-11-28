@@ -115,7 +115,7 @@ python "%~dp0zig-tool.py" ar %*
     }
     Invoke-Checked cargo @('build', '--locked', '--workspace', '--exclude', 'goodwin-vpn', '--bins', '--release', '--target', $target,
         '--jobs', "$Jobs", '--features', $features)
-    foreach ($plugin in @('timers', 'openai-compatible', 'gpt-live', 'gemini-live', 'qwen-omni-realtime', 'elevenlabs-live', 'spotify', 'wake-dataset')) {
+    foreach ($plugin in @('timers', 'openai-compatible', 'gpt-live', 'gemini-live', 'qwen-omni-realtime', 'elevenlabs-live', 'spotify', 'weather', 'wake-dataset')) {
         Invoke-Checked python @('scripts/package-plugin.py', "plugins/$plugin", "target/$target/release/goodwin-$plugin",
             'linux-aarch64', "target/plugins/$plugin-linux-aarch64.tar.gz")
     }
