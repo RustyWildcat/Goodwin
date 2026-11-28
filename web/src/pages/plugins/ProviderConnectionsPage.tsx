@@ -29,9 +29,9 @@ export function ProviderConnectionsPage(props: { plugin: Plugin }) {
   const [saved, setSaved] = createSignal(false);
   const [error, setError] = createSignal("");
   const current = () => connections()?.find(connection => connection.id === selected());
-  const assigned = () => capabilities.filter(capability =>
-    panel.snapshot()?.settings.assistant.pipeline[capability].provider === current()?.providerId);
   const stageLabels = { transcription: "transcriptionProvider", chat: "chatProvider", speech: "speechProvider" } as const;
+  const assigned = (provider: string) => capabilities.filter(capability =>
+    panel.snapshot()?.settings.assistant.pipeline[capability].provider === provider);
   const baseUrl = () => draft().protocol === "openrouter" ? openrouterUrl : draft().baseUrl.trim();
   const changedEndpoint = () => Boolean(current() && (current()!.protocol !== draft().protocol || current()!.baseUrl !== baseUrl()));
   const dirty = () => Boolean(draft().key || draft().clearKey || draft().name !== (current()?.name ?? "") ||
@@ -102,7 +102,7 @@ export function ProviderConnectionsPage(props: { plugin: Plugin }) {
   }
 
   async function remove(connection: ProviderConnection) {
-    if (busy() || assigned().length || !window.confirm(words().removeConnection(connection.name))) return;
+    if (busy() || assigned(connection.providerId).length || !window.confirm(words().removeConnection(connection.name))) return;
     const request = ++generation;
     setBusy(true);
     setError("");
@@ -172,13 +172,13 @@ export function ProviderConnectionsPage(props: { plugin: Plugin }) {
           </fieldset>
           <SaveActions labels={panel.t()} dirty={dirty()} saving={busy()} saved={saved()} disabled={!dirty()} />
           <Show when={current()}>
-            {connection => <Show when={assigned().length} fallback={
+            {connection => <Show when={assigned(connection().providerId).length} fallback={
               <div><Button type="button" variant="quiet" disabled={busy()}
                 onClick={() => void remove(connection())}>{words().remove}</Button></div>
             }>
               <div class={styles.description}>
                 <p>{panel.t().firstRun.inUse}</p>
-                <ul><For each={assigned()}>{capability => <li>{panel.t()[stageLabels[capability]]}</li>}</For></ul>
+                <ul><For each={assigned(connection().providerId)}>{capability => <li>{panel.t()[stageLabels[capability]]}</li>}</For></ul>
                 <a class={styles.link} href={assistantPath}>{panel.t().firstRun.select}</a>
               </div>
             </Show>}

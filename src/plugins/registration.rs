@@ -116,6 +116,8 @@ pub struct Registration {
     #[serde(default)]
     pub model_catalog: bool,
     #[serde(default)]
+    pub(crate) realtime_voice: bool,
+    #[serde(default)]
     pub(crate) chat_streaming: bool,
     #[serde(default)]
     pub(crate) speech_streaming: bool,
@@ -134,6 +136,10 @@ impl Registration {
     ))]
     pub(crate) fn validate_wasm(&self, manifest: &Manifest) -> Result<()> {
         self.validate(manifest)?;
+        ensure!(
+            !self.realtime_voice,
+            "Realtime voice requires a native plugin"
+        );
         ensure!(
             (manifest.wasm_http.is_some()
                 || (self.providers.is_empty()

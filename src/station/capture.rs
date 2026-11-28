@@ -37,6 +37,7 @@ pub(crate) struct Detector {
 }
 
 struct Recording {
+    live: Option<tokio::sync::mpsc::Sender<crate::realtime::Input>>,
     id: u64,
     woke: bool,
     samples: Vec<i16>,
@@ -137,6 +138,20 @@ impl Detector {
         let active = app.active();
         if let Some(turn) = active
             .as_ref()
+            .filter(|t| t.realtime && t.stage == Stage::Playing)
+        {
+            let gain = RecordingGain::new(turn.transcription_gain, app.default_microphone_gain);
+            if let Some((tx, samples)) =
+                app.interrupt_on_speech(turn.id, &self.frame, gain.input_gain())
+            {
+                let mut recording = Recording::from_speech(turn.id, samples, gain);
+                recording.live = Some(tx);
+                self.recording = Some(recording);
+            }
+            return;
+        }
+        if let Some(turn) = active
+            .as_ref()
             .filter(|turn| turn.stage == Stage::AwaitingSpeech)
         {
             let Some(timeout) = app.configuration().follow_up_timeout() else {
@@ -160,11 +175,7 @@ impl Detector {
             ) {
                 FollowUpAudio::Waiting => {}
                 FollowUpAudio::Speech(samples) => {
-                    let mut recording = Recording::new(turn.id, false, samples, gain);
-                    for frame in recording.samples.chunks(VAD_SAMPLES) {
-                        recording.activity.push(frame, gain.input_gain(), false);
-                    }
-                    self.recording = Some(recording);
+                    self.recording = Some(Recording::from_speech(turn.id, samples, gain));
                     app.stage(turn.id, Stage::Recording);
                     self.follow_up = None;
                 }
@@ -207,6 +218,36 @@ impl Detector {
                 ));
             }
             let recording = self.recording.as_mut().expect("current recording");
+            if active.as_ref().is_some_and(|turn| turn.realtime) {
+                use crate::realtime::Input;
+                let tx = recording
+                    .live
+                    .get_or_insert_with(|| app.start_live_capture(id));
+                let mut samples = std::mem::take(&mut recording.samples);
+                samples.extend_from_slice(&self.frame);
+                let end = recording.activity.push(
+                    &self.frame,
+                    recording.gain.input_gain(),
+                    recording.woke,
+                );
+                if tx.try_send(Input::Audio(samples)).is_err() {
+                    app.finish(id, Some(Failure::ProviderFailed));
+                } else if let Some(has_speech) = end {
+                    if has_speech {
+                        app.stage(id, Stage::Thinking);
+                        if tx.try_send(Input::Commit).is_err() {
+                            app.finish(id, Some(Failure::ProviderFailed));
+                        }
+                    } else {
+                        app.finish(id, Some(Failure::NoSpeech));
+                    }
+                } else {
+                    return;
+                }
+                self.recording = None;
+                self.reset_wake(app);
+                return;
+            }
             if let Some(has_speech) = recording.push(&self.frame) {
                 let recording = self.recording.take().expect("completed recording");
                 self.reset_wake(app);
@@ -377,8 +418,17 @@ fn wake_metadata(model: &WakeModel, selection: Option<&Selection>) -> Model {
 }
 
 impl Recording {
+    fn from_speech(id: u64, samples: Vec<i16>, gain: RecordingGain) -> Self {
+        let mut recording = Self::new(id, false, samples, gain);
+        for frame in recording.samples.chunks(VAD_SAMPLES) {
+            recording.activity.push(frame, gain.input_gain(), false);
+        }
+        recording
+    }
+
     fn new(id: u64, woke: bool, samples: Vec<i16>, gain: RecordingGain) -> Self {
         Self {
+            live: None,
             id,
             woke,
             samples,

@@ -48,7 +48,8 @@ export interface PipelineStage {
 }
 
 export interface AssistantSettings {
-  engine: "pipeline";
+  engine: "pipeline" | "realtime";
+  realtime?: { provider: string; model: string; voice: string };
   pipeline: Record<Capability, PipelineStage> & { speech_streaming?: boolean };
 }
 
@@ -103,6 +104,7 @@ export interface Report {
 }
 
 export interface VoiceReport extends Report {
+  realtime?: VoiceModel;
   actions?: { tool: string; status: string; failed: boolean }[];
   started_at_ms: number;
   transcription: VoiceModel;
@@ -177,6 +179,7 @@ export interface Plugin {
   web: { entry: string; styles: string[]; now?: "standard" | "wide" } | null;
   pages: PluginPage[];
   providers: Capability[];
+  realtime_voice?: boolean;
   model_catalog: boolean;
   speech_streaming?: boolean;
   has_settings: boolean;

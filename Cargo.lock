@@ -1156,6 +1156,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "goodwin-error",
+ "goodwin-gpt-live",
  "goodwin-json",
  "goodwin-plugin",
  "hotpath",
@@ -1177,6 +1178,7 @@ dependencies = [
  "tempfile",
  "time",
  "tokio",
+ "tokio-tungstenite",
  "tract-onnx",
  "url",
  "wasmparser",
@@ -1186,6 +1188,23 @@ dependencies = [
 [[package]]
 name = "goodwin-error"
 version = "0.1.0"
+
+[[package]]
+name = "goodwin-gpt-live"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "futures-util",
+ "goodwin-error",
+ "goodwin-plugin",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+ "webpki-roots 1.0.12",
+]
 
 [[package]]
 name = "goodwin-json"

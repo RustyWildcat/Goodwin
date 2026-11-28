@@ -34,6 +34,19 @@ impl App {
             .voice_answer(&request, Input::Recording(samples, gain), woke)
             .await
             .err();
+        self.announce_voice_error(&request, error, reply_language.as_str(), woke)
+            .await;
+        self.finish(id, error);
+    }
+
+    pub(super) async fn announce_voice_error(
+        &self,
+        request: &VoiceRequest,
+        error: Option<Failure>,
+        reply_language: &str,
+        woke: bool,
+    ) {
+        let id = request.id;
         let announcement: Option<&[u8]> = match error {
             Some(Failure::ProviderUnavailable | Failure::ProviderFailed) => {
                 Some(include_bytes!("../../assets/error-ru.wav"))
@@ -44,7 +57,7 @@ impl App {
             _ => None,
         };
         if let Some(russian_announcement) = announcement {
-            let wav = if reply_language.as_str() == "ru" {
+            let wav = if reply_language == "ru" {
                 russian_announcement
             } else {
                 include_bytes!("../../assets/request-error.wav")
@@ -63,10 +76,17 @@ impl App {
                 })
                 .await;
         }
-        self.finish(id, error);
     }
 
     pub(crate) async fn correct_voice(&self, id: u64, text: String) {
+        if self
+            .active()
+            .is_some_and(|turn| turn.id == id && turn.realtime)
+        {
+            self.live_turn(id, crate::realtime::TurnInput::Text(text))
+                .await;
+            return;
+        }
         let request = self
             .runtime()
             .active
@@ -252,7 +272,7 @@ impl Turn for StationTurn<'_> {
             Speech::Streaming(first, mut stream) => {
                 self.app
                     .player
-                    .play_stream(first, &mut stream, &self.app.indicators)
+                    .play_stream(first, &mut stream, &self.app.indicators, None)
                     .await
             }
         }

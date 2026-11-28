@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### English
+
+- Mini 3 can use GPT Live (OpenAI Realtime) for streaming voice conversations, follow-up questions and plugin actions. Install the separate GPT Live plugin, enter its OpenAI API key and select it in Assistant settings.
+- Speak over a GPT Live reply to interrupt it and continue the same conversation without repeating the wake word.
+
+### Русский
+
+- На Мини 3 появился GPT Live (OpenAI Realtime) для потокового голосового общения, уточняющих вопросов и вызова плагинов. Установите отдельный плагин GPT Live, введите в нём ключ API OpenAI и выберите провайдера в настройках ассистента.
+- Ответ GPT Live можно перебить голосом и продолжить тот же разговор без повторного слова активации.
+
 ## [0.7.1] - 2026-11-28
 
 ### English

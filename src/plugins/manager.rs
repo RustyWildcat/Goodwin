@@ -299,6 +299,20 @@ impl Plugins {
         Some((process, active.registration.model_catalog))
     }
 
+    pub(crate) fn bind_realtime(&self, provider: &str) -> Option<crate::realtime::Endpoint> {
+        let registry = self.0.registry.read();
+        let entry = registry.get(provider)?;
+        let active = entry.live()?;
+        active
+            .registration
+            .realtime_voice
+            .then(|| crate::realtime::Endpoint {
+                process: active.process.clone(),
+                revision: entry.settings_revision,
+                package: active.voice.clone(),
+            })
+    }
+
     pub(crate) fn bind_voice(
         &self,
         pipeline: &crate::assistant::PipelineSettings,
@@ -358,6 +372,20 @@ impl Plugins {
             )
             .map(|provider| provider.pin_package(active.voice.clone()))
         })
+    }
+
+    pub(crate) fn realtime_revision(&self, provider: &str) -> Option<ProviderRevision> {
+        let registry = self.0.registry.read();
+        let entry = registry.get(provider)?;
+        let active = entry.live()?;
+        active
+            .registration
+            .realtime_voice
+            .then(|| ProviderRevision {
+                package: active.revision.clone(),
+                settings: entry.settings_revision,
+                connection: None,
+            })
     }
 
     pub(crate) fn provider_revisions<const N: usize>(
@@ -487,12 +515,12 @@ impl Plugins {
 
     #[cfg(test)]
     pub(crate) fn mock_plugin(&self, id: &str, process: Process, registration: Value) {
-        let manifest = serde_json::from_value(json!({
+        let manifest = json!({
             "id": id, "version": "1.0.0", "apiVersion": 1,
             "title": {"en": "Fixture provider", "ru": "Тестовый провайдер"},
             "target": "fixture", "executable": "bin/fixture-provider",
-        }))
-        .unwrap();
+        });
+        let manifest = serde_json::from_value(manifest).unwrap();
         let registration = serde_json::from_value(registration).unwrap();
         self.0.publish(
             manifest,

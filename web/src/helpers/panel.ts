@@ -1,7 +1,7 @@
 import { createContext, createEffect, createSignal, onSettled, useContext } from "solid-js";
 import { ApiError, api, apiOperation, type Access, type DeviceCapabilities, type Message, type Settings, type Snapshot } from "./api";
 import { initialLanguage, words, type Language } from "./words";
-import { capabilities, createProviderReadiness, wakeReady } from "./readiness";
+import { createProviderReadiness, voiceCapabilities, wakeReady } from "./readiness";
 import { readPinnedPlugins } from "./plugins";
 
 export function createPanel() {
@@ -249,7 +249,7 @@ export function createPanel() {
     hasWakeCatalog: () => device()?.wake_catalog ?? !builtinProvider(),
     refresh: () => { if (builtinProvider()) connect(); },
     wakeReady: () => reachable() && wakeReady(snapshot()),
-    assistantNeedsSetup: () => Boolean(snapshot() && capabilities.some(capability => {
+    assistantNeedsSetup: () => Boolean(snapshot() && voiceCapabilities(snapshot()).some(capability => {
       const issue = stageIssue(capability);
       return issue && issue.kind !== "checking";
     })),

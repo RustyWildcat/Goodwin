@@ -220,9 +220,11 @@ export function RequestDetails(props: Omit<ReportProps, "report"> & { report: Vo
     </Show>
     <Disclosure title={props.t.requestConfiguration} open={props.showConfiguration}>
       <dl class={styles.configuration}>
-        <dt>{props.t.transcriptionProvider}</dt><dd>{modelLabel(details().transcription, props.t)}</dd>
-        <dt>{props.t.chatProvider}</dt><dd>{modelLabel(details().chat, props.t)}</dd>
-        <dt>{props.t.speechProvider}</dt><dd>{modelLabel(details().speech, props.t)}</dd>
+        <Show when={details().realtime} fallback={<>
+          <dt>{props.t.transcriptionProvider}</dt><dd>{modelLabel(details().transcription, props.t)}</dd>
+          <dt>{props.t.chatProvider}</dt><dd>{modelLabel(details().chat, props.t)}</dd>
+          <dt>{props.t.speechProvider}</dt><dd>{modelLabel(details().speech, props.t)}</dd>
+        </>}>{model => <><dt>GPT Live</dt><dd>{modelLabel(model(), props.t)}</dd></>}</Show>
         <Show when={details().playback}>{mode => <>
           <dt>{props.t.timingStages.playing}</dt><dd>{props.t.playbackModes[mode()]}</dd>
         </>}</Show>
@@ -253,6 +255,9 @@ function FailureAction(props: { t: Words; code: string; stage?: Stage }) {
         return { href: settingsSectionPath("activation"), label: t.microphone };
       case "playback":
         return { hint: t.playback };
+    }
+    if (panel.snapshot()?.settings.assistant.engine === "realtime") {
+      return { href: settingsSectionPath("assistant"), label: panel.t().modelsAndVoice };
     }
     switch (props.stage) {
       case "transcribing": return { href: assistantStagePath("transcription"), label: t.transcription };

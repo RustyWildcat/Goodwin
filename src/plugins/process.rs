@@ -203,7 +203,17 @@ impl Process {
 
     #[cfg(test)]
     pub fn mock_rpc(handler: impl Fn(&str, Value) -> Result<Value> + Send + 'static) -> Self {
-        let (requests, mut incoming) = mpsc::channel::<Call>(1);
+        Self::mock_async_rpc(move |method, params| std::future::ready(handler(method, params)))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn mock_async_rpc<F>(
+        handler: impl Fn(&'static str, Value) -> F + Send + 'static,
+    ) -> Self
+    where
+        F: Future<Output = Result<Value>> + Send + 'static,
+    {
+        let (requests, mut incoming) = mpsc::channel::<Call>(8);
         let (stop, mut stopping) = watch::channel(false);
         tokio::spawn(async move {
             loop {
@@ -211,10 +221,10 @@ impl Process {
                     _ = stopping.changed() => break,
                     call = incoming.recv() => {
                         let Some(call) = call else { break; };
-                        let result = serde_json::from_str(call.params.get())
-                            .map_err(goodwin_error::Error::from)
-                            .and_then(|params| handler(call.method, params))
-                            .and_then(|value| Ok(to_raw_value(&value)?));
+                        let result = match serde_json::from_str(call.params.get()) {
+                            Ok(params) => handler(call.method, params).await.and_then(|v| Ok(to_raw_value(&v)?)),
+                            Err(error) => Err(error.into()),
+                        };
                         complete(call.response, result);
                     }
                 }
@@ -368,6 +378,50 @@ impl Process {
     pub async fn stop(&self) {
         self.request_stop();
         self.requests.closed().await;
+    }
+
+    pub(crate) async fn realtime(
+        &self,
+        request: goodwin_plugin::realtime::Request,
+    ) -> Result<goodwin_plugin::realtime::Event> {
+        let reply = self
+            .call_with_limits(
+                goodwin_plugin::realtime::METHOD,
+                to_raw_value(&request)?,
+                CallLimits {
+                    request: 512 * 1024,
+                    response: 3 * 1024 * 1024,
+                    timeout: Duration::from_secs(12),
+                },
+            )
+            .await?;
+        Ok(serde_json::from_str(reply.get())?)
+    }
+
+    pub(crate) fn close_realtime(&self, session: u64) {
+        use goodwin_plugin::realtime::{Command, METHOD, Request};
+        let params = to_raw_value(&Request {
+            session,
+            command: Command::Close,
+        })
+        .expect("serialize close");
+        let call = Call {
+            method: METHOD,
+            params,
+            response: None,
+            chunks: None,
+            limits: CallLimits::STANDARD,
+            #[cfg(all(feature = "wasm-plugins", target_os = "linux"))]
+            connection: None,
+        };
+        if let Err(mpsc::error::TrySendError::Full(call)) = self.requests.try_send(call)
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            let queue = self.requests.clone();
+            runtime.spawn(async move {
+                let _ = queue.send(call).await;
+            });
+        }
     }
 
     pub async fn call(&self, method: &'static str, params: Value) -> Result<Value> {
@@ -533,7 +587,7 @@ impl NativeProcess {
         let ready = async {
             let initialize = json!({
                 "jsonrpc": "2.0", "id": 0, "method": "initialize",
-                "params": { "apiVersion": API_VERSION, "chatStreaming": true, "speechStreaming": true, "wakeEvents": true, "timerAlarms": true },
+                "params": { "apiVersion": API_VERSION, "realtimeVoice": true, "chatStreaming": true, "speechStreaming": true, "wakeEvents": true, "timerAlarms": true },
             });
             write(&mut input, &initialize, FRAME_LIMIT).await?;
             let reply = decode_reply(output.read(FRAME_LIMIT).await?, 0)??;
@@ -640,6 +694,15 @@ async fn run(
                     return Ok(true);
                 }
             }
+        } else if call.method == goodwin_plugin::realtime::METHOD {
+            // Finish an in-flight poll before the queued interrupt, even when playback drops its receiver.
+            match timeout(call.limits.timeout, exchange).await {
+                Ok(result) => result?,
+                Err(_) => {
+                    complete(response, Err(report!("Realtime plugin timed out")));
+                    return Ok(true);
+                }
+            }
         } else {
             tokio::select! {
                 biased;
@@ -692,7 +755,7 @@ fn complete(response: Option<CallResponse>, result: Result<Box<RawValue>>) {
     if let Some(response) = response {
         let _ = response.send(result);
     } else if let Err(error) = result {
-        log::warn!("Plugin wake event failed: {error}");
+        log::warn!("Plugin notification failed: {error}");
     }
 }
 

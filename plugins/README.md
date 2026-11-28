@@ -17,7 +17,7 @@ cargo build --locked -p goodwin-timers --release
 python scripts/package-plugin.py plugins/timers target/release/goodwin-timers.exe windows-x86_64 target/plugins/timers-windows-x86_64.tar.gz
 ```
 
-Use `./scripts/build-station.ps1` on Windows to produce the separate Station packages for Timers, the [OpenAI-compatible provider](openai-compatible/) and [Wake-word dataset](wake-dataset/). Open **Plugins** in the panel to upload an archive. The manifest ID identifies the plugin across updates.
+Use `./scripts/build-station.ps1` on Windows to produce the separate Station packages for Timers, [GPT Live](gpt-live/), the [OpenAI-compatible provider](openai-compatible/) and [Wake-word dataset](wake-dataset/). Open **Plugins** in the panel to upload an archive. The manifest ID identifies the plugin across updates.
 
 Open **…** beside an installed plugin and choose **Disable plugin** or **Enable plugin**. Goodwin keeps its package, settings and data. A disabled plugin stays off when Goodwin restarts or its package is updated. Its pages, assistant tools and providers become available again after it starts.
 
@@ -109,6 +109,8 @@ Use lowercase snake_case IDs and keep them stable across releases. Supported typ
 Read the current values with `goodwin_plugin::settings::read_settings::<T>()`, where `T` is your deserializable struct. Use Serde defaults for values the plugin can use before setup and read settings again at the start of a request if edits should take effect immediately. Goodwin saves atomically in the plugin's data directory and retains those values during package updates.
 
 ## Providers
+
+Native voice providers implement `Plugin::supports_realtime` and `Plugin::realtime`. During initialization the host and provider negotiate `realtimeVoice`. The host lists these packages in the realtime voice provider selector. The [SDK types](sdk/src/realtime.rs) define the `provider.realtime` request and event formats. Each request carries a session ID. The provider opens the upstream connection, configures each turn, accepts streaming 16 kHz microphone PCM and returns 24 kHz reply PCM through bounded polls. A voice interruption reports played samples, and the provider synchronizes its upstream conversation before accepting the next turn. Close releases only the matching session. See the [GPT Live provider](gpt-live/) for the implementation.
 
 Declare a `providers` array in the initialize result with any of `transcription`, `chat` and `speech`. The assistant's cascade engine selects one provider and one model for each stage. A model provider owns the connection to the upstream service. The default assignment uses the `openai-compatible:openrouter` connection.
 

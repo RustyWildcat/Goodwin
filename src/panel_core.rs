@@ -143,6 +143,9 @@ pub(crate) enum PlaybackMode {
 
 #[derive(Clone, Serialize)]
 pub(crate) struct VoiceDetails {
+    #[cfg(not(target_os = "espidf"))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) realtime: Option<VoiceModel>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) actions: Vec<ToolStep>,
     pub(crate) started_at_ms: u64,

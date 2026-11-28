@@ -7,6 +7,11 @@ export const stationPath = "/station";
 export const assistantPath = "/settings/assistant";
 export const capabilities = ["transcription", "chat", "speech"] as const;
 
+export function voiceCapabilities(snapshot?: Snapshot) {
+  // A realtime provider handles the entire voice check in one session.
+  return snapshot?.settings.assistant.engine === "realtime" ? ["speech"] as const : capabilities;
+}
+
 export function assistantStagePath(capability: Capability) {
   return `${assistantPath}?stage=${capability}`;
 }
@@ -32,6 +37,10 @@ export function createProviderReadiness(snapshot: () => Snapshot | undefined, re
     const plugins = capabilities.map(capability => stageProvider(state, capability))
       .flatMap(provider => provider && !provider.connection && provider.plugin.has_settings
         ? [[provider.plugin.id, [provider.plugin.revision, provider.plugin.settings_revision]] as const] : []);
+    const live = state.plugins.find(plugin => plugin.realtime_voice && plugin.id === state.settings.assistant.realtime?.provider);
+    if (state.settings.assistant.engine === "realtime" && live?.has_settings) {
+      plugins.push([live.id, [live.revision, live.settings_revision]]);
+    }
     return plugins.length ? JSON.stringify([...new Map(plugins)]) : "";
   });
   const [settings, setSettings] = createSignal<Record<string, PluginSettings | null>>({});
@@ -50,6 +59,15 @@ export function createProviderReadiness(snapshot: () => Snapshot | undefined, re
   function stageIssue(capability: Capability): StageIssue | undefined {
     const state = snapshot();
     if (!state) return { kind: "checking", href: setupPath };
+    const assistant = state.settings.assistant;
+    if (assistant.engine === "realtime" && capability !== "chat") {
+      const selected = state.plugins.find(p => p.id === assistant.realtime?.provider);
+      if (selected?.status === "disabled") return { kind: "enable", href: "/plugins" };
+      if (selected?.status === "starting" || selected?.status === "updating") return { kind: "checking", href: "/plugins" };
+      if (selected?.status === "ready" && selected.realtime_voice) return settingsIssue(selected);
+      return state.plugins.some(p => p.realtime_voice)
+        ? { kind: "select", href: assistantPath } : { kind: "install", href: "/plugins" };
+    }
     const provider = stageProvider(state, capability);
     if (!provider) {
       const [id] = state.settings.assistant.pipeline[capability].provider.split(":");
@@ -77,6 +95,11 @@ export function createProviderReadiness(snapshot: () => Snapshot | undefined, re
       return connection.protocol === "openrouter" && !connection.hasKey
         ? { kind: "configure", href: `${href}?connection=${encodeURIComponent(connection.id)}` } : undefined;
     }
+    return settingsIssue(plugin);
+  }
+
+  function settingsIssue(plugin: Snapshot["plugins"][number]): StageIssue | undefined {
+    const href = pluginSettingsPath(plugin.id);
     if (!plugin.has_settings) return;
     const status = settings()[plugin.id];
     if (status === undefined) return { kind: "checking", href };

@@ -4,12 +4,12 @@ import { PageHeader } from "../../components/PageHeader";
 import { Button, ButtonLink } from "../../components/ui-kit/Button";
 import { InlineError, StatusIndicator } from "../../components/ui-kit/Feedback";
 import { usePanel } from "../../helpers/panel";
-import { assistantStagePath, capabilities, stationPath } from "../../helpers/readiness";
+import { assistantStagePath, voiceCapabilities, stationPath } from "../../helpers/readiness";
 import { errorLabel } from "../../helpers/words";
 import { VoiceCheck, isVoiceTest } from "../settings/components/VoiceCheck";
 import styles from "./SetupPage.module.css";
 
-const providerPackage = "https://github.com/i7d3v3l0p3r/Goodwin/releases/latest/download/openai-compatible-wasm32.tar.gz";
+const releases = "https://github.com/i7d3v3l0p3r/Goodwin/releases/latest/download";
 const steps = ["service", "text", "voice"] as const;
 
 export function SetupPage() {
@@ -18,7 +18,9 @@ export function SetupPage() {
   const [selected, setSelected] = createSignal<typeof steps[number]>();
   const [uploading, setUploading] = createSignal(false);
   const copy = () => panel.t().firstRun;
-  const issues = () => capabilities.map(capability => ({ capability, issue: panel.stageIssue(capability) }));
+  const live = () => panel.snapshot()?.settings.assistant.engine === "realtime";
+  const visibleSteps = () => live() ? steps.filter(step => step !== "text") : steps;
+  const issues = () => voiceCapabilities(panel.snapshot()).map(capability => ({ capability, issue: panel.stageIssue(capability) }));
   const missing = () => issues().find(item => item.issue && item.issue.kind !== "checking");
   const providerReady = () => issues().every(item => !item.issue);
   const textReport = () => panel.snapshot()?.last_chat_test;
@@ -26,7 +28,7 @@ export function SetupPage() {
   const textCurrent = () => Boolean(panel.snapshot()?.chat_test_current);
   const textReply = () => textCurrent() && !textReport()?.error && textReport()?.chat_test?.answered;
   const textError = () => textCurrent() ? textReport()?.error : undefined;
-  const step = () => !providerReady() ? "service" : selected() ?? (textReply() ? "voice" : "text");
+  const step = () => !providerReady() ? "service" : selected() ?? (live() || textReply() ? "voice" : "text");
   const voiceReply = () => {
     const state = panel.snapshot();
     const test = state?.last_voice_test;
@@ -51,7 +53,7 @@ export function SetupPage() {
     <div class={["gw-page", styles.page]}>
       <div class={styles.progress}>
         <ol class={styles.steps}>
-          <For each={steps}>{name =>
+          <For each={visibleSteps()}>{name =>
             <li data-complete={steps.indexOf(name) < steps.indexOf(step()) ? "true" : undefined}
               aria-current={step() === name ? "step" : undefined}>{copy().steps[name]}</li>
           }</For>
@@ -71,9 +73,9 @@ export function SetupPage() {
         </h2>
         <Switch>
           <Match when={step() === "service" && providerReady()}>
-            <p>{copy().connectedHint}</p>
+            <p>{live() ? panel.t().voiceEngine + " · GPT Live" : copy().connectedHint}</p>
             <div class="gw-row">
-              <Button type="button" variant="primary" onClick={() => goTo("text")}>{copy().sendTestNext}</Button>
+              <Button type="button" variant="primary" onClick={() => goTo(live() ? "voice" : "text")}>{live() ? copy().voiceNext : copy().sendTestNext}</Button>
             </div>
           </Match>
           <Match when={step() === "service"}>
@@ -83,9 +85,9 @@ export function SetupPage() {
                   <ButtonLink variant="primary" href={issue().href}>{panel.t().plugins.enable}</ButtonLink>
                 </Match>
                 <Match when={issue().kind === "install"}>
-                  <p>{copy().packageHint}</p>
+                  <p>{live() ? copy().livePackageHint : copy().packageHint}</p>
                   <div class="gw-row">
-                    <ButtonLink href={providerPackage}>{copy().download}</ButtonLink>
+                    <ButtonLink href={releases + (live() ? "/gpt-live-linux-aarch64.tar.gz" : "/openai-compatible-wasm32.tar.gz")}>{live() ? copy().downloadLive : copy().download}</ButtonLink>
                     <Button type="button" variant="primary" disabled={panel.pending() || !panel.reachable()} onClick={() => archive?.click()}>
                       {uploading() ? copy().uploading : copy().upload}
                     </Button>
@@ -147,7 +149,7 @@ export function SetupPage() {
                 pending={panel.pending()} setup test={panel.testStation} />
             </>}</Show>
             <div class="gw-row">
-              <Button type="button" variant="quiet" onClick={() => goTo("text")}>{copy().back}</Button>
+              <Button type="button" variant="quiet" onClick={() => goTo(live() ? "service" : "text")}>{copy().back}</Button>
               <Show when={voiceReply()}>
                 <ButtonLink href={stationPath} variant="primary">{copy().finish}</ButtonLink>
               </Show>

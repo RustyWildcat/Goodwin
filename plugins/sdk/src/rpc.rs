@@ -214,4 +214,7 @@ pub(crate) struct Initialize {
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(default)]
     pub timer_alarms: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    #[serde(default)]
+    pub realtime_voice: bool,
 }

@@ -38,6 +38,8 @@ mod plugins;
 #[cfg(not(target_os = "espidf"))]
 mod providers;
 #[cfg(not(target_os = "espidf"))]
+mod realtime;
+#[cfg(not(target_os = "espidf"))]
 mod station;
 #[cfg(all(test, not(target_os = "espidf")))]
 mod test_support;

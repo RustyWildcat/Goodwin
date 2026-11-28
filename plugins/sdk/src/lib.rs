@@ -30,6 +30,8 @@ use serde_json::json;
 pub mod audio;
 pub use goodwin_json as json_codec;
 pub mod provider;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod realtime;
 #[doc(hidden)]
 pub mod rpc;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-guest"))]
@@ -55,6 +57,16 @@ pub trait Plugin {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn ready(&mut self, _host: Host) {}
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn supports_realtime(&self) -> bool {
+        false
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn realtime(&mut self, _request: realtime::Request) -> Result<realtime::Event> {
+        goodwin_error::bail!("Realtime voice is unavailable")
+    }
 
     #[cfg(not(target_arch = "wasm32"))]
     fn supports_timer_alarms(&self) -> bool {
@@ -246,6 +258,10 @@ fn run_protocol(
     let chat_streaming = params.chat_streaming && plugin.supports_chat_streaming();
     let wake_events = params.wake_events && plugin.supports_wake_events();
     let mut registration = plugin.registration();
+    let realtime = params.realtime_voice && plugin.supports_realtime();
+    if realtime {
+        registration["realtimeVoice"] = true.into();
+    }
     if timer_alarms {
         registration["timerAlarms"] = json!(true);
     }
@@ -266,6 +282,11 @@ fn run_protocol(
         let request = rpc::Frame::read(line.as_bytes())?;
         let previous_subscription = wake_events.then(|| plugin.wake_subscription());
         let result = match request.method.as_str() {
+            realtime::METHOD if realtime => dispatch(&request, |command| {
+                Ok(Payload::Json(serde_json::to_value(
+                    plugin.realtime(command)?,
+                )?))
+            }),
             timer::POLL_METHOD if timer_alarms => dispatch(&request, |poll| {
                 Ok(Payload::Json(serde_json::to_value(
                     plugin.poll_timer(poll)?,

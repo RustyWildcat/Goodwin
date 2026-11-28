@@ -27,6 +27,7 @@ use crate::{
     wake_catalog::Selection,
 };
 
+mod live;
 #[cfg(test)]
 mod tests;
 mod voice;
@@ -48,6 +49,7 @@ impl VoiceDetails {
                 .unwrap_or_default()
                 .as_millis() as u64,
             transcription: (&pipeline.transcription).into(),
+            realtime: None,
             chat: (&pipeline.chat).into(),
             speech: (&pipeline.speech).into(),
             transcript: None,
@@ -69,6 +71,9 @@ struct Turn {
     voice: Option<VoiceDetails>,
     voice_request: Option<VoiceRequest>,
     voice_providers: Option<Result<VoiceProviders<Provider>, (Stage, Failure)>>,
+    live_endpoint: Option<crate::realtime::Endpoint>,
+    live_session: Option<crate::realtime::Session>,
+    interruption: Option<live::Interruption>,
 }
 
 pub(crate) struct ActiveTurn {
@@ -79,6 +84,7 @@ pub(crate) struct ActiveTurn {
     pub sensitivity: f32,
     pub wake_gain: Option<f32>,
     pub transcription_gain: Option<f32>,
+    pub realtime: bool,
 }
 
 #[derive(Default)]
@@ -285,6 +291,20 @@ impl App {
                 &request.system_prompt,
                 providers,
             ))
+        } else if settings.assistant.engine == crate::assistant::Engine::Realtime {
+            let id = settings
+                .assistant
+                .realtime
+                .as_ref()
+                .map_or("", |live| &live.provider);
+            let providers = self.plugins.realtime_revision(id);
+            goodwin_json::to_vec(&(
+                settings,
+                &request.system_prompt,
+                providers,
+                runtime.model,
+                &runtime.wake_model,
+            ))
         } else {
             let providers = self.plugins.provider_revisions([
                 (&pipeline.transcription.provider, Capability::Transcription),
@@ -337,6 +357,13 @@ impl App {
     }
 
     fn end_capture(&self, runtime: &mut Runtime, error: Failure) {
+        if let Some(interruption) = runtime
+            .active
+            .as_mut()
+            .and_then(|turn| turn.interruption.as_mut())
+        {
+            interruption.reset_onset();
+        }
         if std::mem::take(&mut runtime.microphone) {
             self.changes.send_replace(());
         }
@@ -391,6 +418,7 @@ impl App {
             sensitivity: turn.request.settings.sensitivity,
             wake_gain: turn.request.settings.wake_gain,
             transcription_gain: turn.request.settings.transcription_gain,
+            realtime: turn.request.settings.assistant.engine == crate::assistant::Engine::Realtime,
         })
     }
 
@@ -483,6 +511,9 @@ impl App {
         } else {
             crate::voice_core::first_voice_stage(source)
         };
+        let assistant = &request.settings.assistant;
+        let voice = !matches!(source, Source::Chat | Source::WakeProbe);
+        let realtime = voice && assistant.engine == crate::assistant::Engine::Realtime;
         runtime.active = Some(Turn {
             id,
             started_after: runtime.next_message,
@@ -502,10 +533,27 @@ impl App {
                     || matches!(source, Source::ManualTest | Source::WakeTest))
                 .then(|| self.test_configuration(source, &request, runtime)),
             },
-            voice: (!matches!(source, Source::Chat | Source::WakeProbe))
-                .then(|| VoiceDetails::new(&request.settings.assistant.pipeline)),
+            voice: voice.then(|| {
+                let mut details = VoiceDetails::new(&assistant.pipeline);
+                if realtime && let Some(settings) = &assistant.realtime {
+                    let model = VoiceModel {
+                        provider: settings.provider.clone(),
+                        model: Some(settings.model.clone()),
+                    };
+                    details.realtime = Some(model);
+                }
+                details
+            }),
             voice_request: (source != Source::Chat).then(|| VoiceRequest::new(id)),
-            voice_providers: (!matches!(source, Source::Chat | Source::WakeProbe)).then(|| {
+            live_endpoint: realtime
+                .then(|| {
+                    self.plugins
+                        .bind_realtime(&assistant.realtime.as_ref()?.provider)
+                })
+                .flatten(),
+            live_session: None,
+            interruption: None,
+            voice_providers: (voice && !realtime).then(|| {
                 self.plugins
                     .bind_voice(&request.settings.assistant.pipeline)
             }),
@@ -522,7 +570,10 @@ impl App {
     }
 
     pub fn stage(&self, id: u64, stage: Stage) {
-        let mut runtime = self.runtime();
+        self.stage_locked(&mut self.runtime(), id, stage);
+    }
+
+    fn stage_locked(&self, runtime: &mut Runtime, id: u64, stage: Stage) {
         if let Some(turn) = runtime.active.as_mut().filter(|turn| {
             turn.id == id
                 && turn
@@ -552,6 +603,12 @@ impl App {
     fn finish_turn(&self, runtime: &mut Runtime, id: u64, error: Option<Failure>) {
         if runtime.active.as_ref().is_some_and(|turn| turn.id == id) {
             let mut turn = runtime.active.take().expect("matching active turn");
+            if turn.request.settings.assistant.engine == crate::assistant::Engine::Realtime
+                && turn.report.stage == Stage::Recording
+                && let (Some(reason), Some(request)) = (error, &turn.voice_request)
+            {
+                request.cancel(reason);
+            }
             let error = turn
                 .voice_request
                 .as_ref()
@@ -582,15 +639,26 @@ impl App {
                     Stage::Synthesizing | Stage::Playing => Some(Capability::Speech),
                     Stage::AwaitingWake | Stage::AwaitingSpeech | Stage::Recording => None,
                 };
-                let provider = capability.map_or("-", |capability| {
+                let provider = if source != Source::Chat
+                    && turn.request.settings.assistant.engine == crate::assistant::Engine::Realtime
+                {
                     turn.request
                         .settings
                         .assistant
-                        .pipeline
-                        .get(capability)
-                        .provider
-                        .as_str()
-                });
+                        .realtime
+                        .as_ref()
+                        .map_or("-", |live| live.provider.as_str())
+                } else {
+                    capability.map_or("-", |capability| {
+                        turn.request
+                            .settings
+                            .assistant
+                            .pipeline
+                            .get(capability)
+                            .provider
+                            .as_str()
+                    })
+                };
                 log::warn!(
                     "Request failed id={id} source={source:?} stage={stage:?} provider={provider} error={error:?} elapsed_ms={elapsed_ms}"
                 );
@@ -643,6 +711,16 @@ impl App {
             runtime.last = Some(turn.report);
             if !continue_dialogue || self.admit_turn(runtime, Source::FollowUp, false).is_err() {
                 self.indicators.finish(source);
+            } else if let Some(next) = runtime.active.as_mut()
+                && next.request.settings.assistant.realtime
+                    == turn.request.settings.assistant.realtime
+                && next
+                    .live_endpoint
+                    .as_ref()
+                    .zip(turn.live_endpoint.as_ref())
+                    .is_some_and(|(a, b)| a.same_connection(b))
+            {
+                next.live_session = turn.live_session.take();
             }
             self.changes.send_replace(());
         }

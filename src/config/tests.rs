@@ -148,6 +148,34 @@ fn speech_streaming_defaults_on_and_can_be_disabled_in_saved_settings() {
 }
 
 #[test]
+fn switching_to_realtime_preserves_the_chat_provider_and_round_trips_the_voice() {
+    use crate::assistant::{Engine, RealtimeSettings};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = Config {
+        access: Access::Open,
+        settings: Settings::default(),
+        system_prompt: String::new(),
+    };
+    config.settings.assistant.pipeline.chat.provider = "fixture-chat".into();
+    let mut settings = config.settings.clone();
+    settings.assistant.engine = Engine::Realtime;
+    assert!(settings.validate().is_err());
+    settings.assistant.realtime = Some(RealtimeSettings {
+        provider: "gpt-live".into(),
+        model: "gpt-realtime".into(),
+        voice: "marin".into(),
+    });
+    ConfigStore::new(dir.path(), config)
+        .update_settings(settings)
+        .unwrap();
+    let saved = Config::load(dir.path()).unwrap().settings.assistant;
+    assert!(saved.engine == Engine::Realtime);
+    assert_eq!(saved.pipeline.chat.provider, "fixture-chat");
+    assert_eq!(saved.realtime.unwrap().voice, "marin");
+}
+
+#[test]
 fn configuration_requires_settings_in_the_current_format() {
     let dir = tempfile::tempdir().unwrap();
     let config = serde_json::json!({

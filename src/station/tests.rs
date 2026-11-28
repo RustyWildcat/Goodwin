@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+mod realtime;
+
 use axum::http::StatusCode;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use goodwin_plugin::provider::{ModelParameters, ModelSelection};

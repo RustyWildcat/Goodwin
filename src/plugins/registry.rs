@@ -162,6 +162,7 @@ pub struct View {
     pages: Vec<Page>,
     providers: BTreeSet<Capability>,
     model_catalog: bool,
+    realtime_voice: bool,
     speech_streaming: bool,
     has_settings: bool,
     connection_settings: bool,
@@ -196,6 +197,7 @@ impl Entry {
             providers: active.map_or_else(BTreeSet::new, |active| {
                 active.registration.providers.clone()
             }),
+            realtime_voice: active.is_some_and(|a| a.registration.realtime_voice),
             model_catalog: active.is_some_and(|active| active.registration.model_catalog),
             speech_streaming: active.is_some_and(|active| active.registration.speech_streaming),
             has_settings: self.manifest.provider_connections || !self.manifest.settings.is_empty(),

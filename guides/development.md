@@ -109,7 +109,7 @@ Use a data directory with configured provider plugins and supply a WAV recording
 goodwin wav question.wav answer.wav goodwin-data
 ```
 
-This uses the same provider assignments and plugin settings as the panel and saves the spoken answer as WAV. If you omit the data directory, Goodwin uses `GOODWIN_DATA_DIR` or `goodwin-data`.
+This checks the three configured pipeline stages and saves the spoken answer as WAV. To exercise GPT Live and its microphone stream, run the voice check in the Station panel. If you omit the data directory, Goodwin uses `GOODWIN_DATA_DIR` or `goodwin-data`.
 
 ## Local verification
 
