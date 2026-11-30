@@ -27,7 +27,7 @@ To try a text conversation, install a provider package for your host and configu
 
 ## Update the Goodwin logo
 
-Edit [the shared SVG](../web/src/assets/goodwin.svg) to update the panel, browser tab and both project READMEs. To regenerate the desktop installer icons, install the export tools and run the script from the repository root. Commit the generated PNG, ICO and ICNS files with the SVG.
+The panel and browser tab use [the shared SVG](../web/src/assets/goodwin.svg) directly. After editing it, regenerate the installer icons and both README banners with the commands below. The banners use the illustration in `guides/images/speaker.webp` and the English and Russian text in the export script. Commit the updated exports alongside their sources.
 
 ```sh
 python -m pip install resvg-py Pillow

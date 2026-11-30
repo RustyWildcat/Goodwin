@@ -1,8 +1,6 @@
 [English](README.md) · **Русский**
 
-# <img src="web/src/assets/goodwin.svg" alt="" width="42" align="middle"> Гудвин
-
-<img src="guides/images/speaker.webp" alt="" width="160" align="right">
+# ![Гудвин — голосовой ассистент для умных колонок](guides/images/cover-ru.webp)
 
 [![Скачать релиз](guides/images/release-ru.svg)](https://github.com/i7d3v3l0p3r/Goodwin/releases/latest)
 [![Лицензия MIT](guides/images/mit.svg)](LICENSE)

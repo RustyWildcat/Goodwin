@@ -1,8 +1,6 @@
 **English** · [Русский](README.ru.md)
 
-# <img src="web/src/assets/goodwin.svg" alt="" width="42" align="middle"> Goodwin
-
-<img src="guides/images/speaker.webp" alt="" width="160" align="right">
+# ![Goodwin — a voice assistant for smart speakers](guides/images/cover-en.webp)
 
 [![Latest release](guides/images/release-en.svg)](https://github.com/i7d3v3l0p3r/Goodwin/releases/latest)
 [![MIT license](guides/images/mit.svg)](LICENSE)
