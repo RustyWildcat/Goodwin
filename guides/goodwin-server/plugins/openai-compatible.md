@@ -1,0 +1,9 @@
+# OpenAI-compatible
+
+**Baseline.** The [WASM provider](../../../plugins/openai-compatible/README.md) offers named connections for OpenAI-compatible services and OpenRouter. Goodwin selects a connection and model independently for each cascade stage.
+
+**Changes.** Run the provider and its host HTTP client on the home server by default. Advertise transcription, chat, speech, catalogues and negotiated streaming per connection/capability. Execute only stages assigned to that connection. Preserve buffered speech, streaming PCM when negotiated, panel text chat, tools and per-turn cancellation. Deliver output to the requesting session. A failure of one concurrent request must release its resources without cancelling another user's request.
+
+**Settings and migration.** Stable connection IDs, protocol, base URL and key belong to the execution connection. The host applies keys and local proxy policy. Model, voice, speed and streaming selection belong to the assistant stage. Keep local legacy and named configurations usable. Preview mappings when multiple Stations use the same ID for different endpoints. Preserve existing references where unambiguous and explicitly remap conflicting stage assignments. Verify migrated URLs from the server's network context, especially loopback. Enter or explicitly transfer credentials over the authorized path before activating the server role.
+
+**Acceptance.** Configure two named connections and route STT, LLM and TTS independently with loopback fixtures. Exercise OpenRouter buffered speech and compatible incremental PCM, and turn off streaming for a capable provider. Run overlapping voice and text requests, cancel one and inspect the other. Validate a migrated stage selection and confirm that Station inventories, browser payloads and diagnostic events expose only configured-secret status.

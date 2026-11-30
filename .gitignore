@@ -4,6 +4,7 @@
 /web/dist/
 /web/node_modules/
 /goodwin-data/
+/goodwin-server-data/
 /installer/target/
 /.embuild/
 /firmware/esp32s3/provisioning.csv

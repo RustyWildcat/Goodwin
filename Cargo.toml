@@ -6,7 +6,7 @@ description = "An alternative voice assistant for Yandex Station"
 license = "MIT"
 
 [workspace]
-members = ["plugins/elevenlabs-live", "plugins/gemini-live", "plugins/gpt-live", "plugins/memory", "plugins/qwen-omni-realtime", "plugins/openai-compatible", "plugins/sdk", "plugins/spotify", "plugins/timers", "plugins/vpn", "plugins/wake-dataset", "plugins/weather", "shared/error", "shared/json", "shared/realtime"]
+members = ["server", "plugins/elevenlabs-live", "plugins/gemini-live", "plugins/gpt-live", "plugins/memory", "plugins/qwen-omni-realtime", "plugins/openai-compatible", "plugins/sdk", "plugins/spotify", "plugins/timers", "plugins/vpn", "plugins/wake-dataset", "plugins/weather", "shared/error", "shared/json", "shared/realtime"]
 default-members = ["."]
 resolver = "3"
 

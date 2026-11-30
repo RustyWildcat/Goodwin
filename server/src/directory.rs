@@ -1,0 +1,322 @@
+use std::{
+    fs::{self, File},
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use goodwin_error::{Context, Result, ensure};
+use ring::digest::{SHA256, digest};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
+use serde_json::{Value, json};
+
+pub const LEASE_SECONDS: i64 = 30;
+const INVITE_SECONDS: i64 = 300;
+
+#[derive(Clone)]
+pub struct Directory(PathBuf);
+
+pub struct Enrollment {
+    pub home_id: String,
+    pub device_id: String,
+    pub credential: String,
+}
+
+pub struct Session {
+    pub home: String,
+    pub device: String,
+    pub id: String,
+}
+
+pub fn now() -> Result<i64> {
+    Ok(SystemTime::now()
+        .duration_since(UNIX_EPOCH)?
+        .as_secs()
+        .try_into()?)
+}
+
+fn token() -> Result<String> {
+    let mut bytes = [0; 32];
+    getrandom::fill(&mut bytes)?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn name(value: &str) -> Result<&str> {
+    let value = value.trim();
+    ensure!(
+        !value.is_empty() && value.len() <= 128 && !value.chars().any(char::is_control),
+        "Invalid display name"
+    );
+    Ok(value)
+}
+
+impl Directory {
+    pub fn new(path: &Path) -> Self {
+        Self(path.into())
+    }
+
+    fn open(&self, flags: OpenFlags) -> Result<Connection> {
+        let db = Connection::open_with_flags(self.0.join("homes.sqlite3"), flags)?;
+        db.pragma_update(None, "foreign_keys", true)?;
+        Ok(db)
+    }
+
+    fn db(&self) -> Result<Connection> {
+        self.open(OpenFlags::SQLITE_OPEN_READ_WRITE)
+    }
+
+    pub fn initialize(&self) -> Result<()> {
+        let mut builder = fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder.create(&self.0)?;
+        #[cfg(unix)]
+        ensure!(
+            std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&self.0)?.permissions()) & 0o077
+                == 0,
+            "Use a private data directory (mode 0700)"
+        );
+        let mut db =
+            self.open(OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        let tx = db.transaction()?;
+        tx.execute_batch(include_str!("schema.sql"))?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn start_server(&self) -> Result<File> {
+        let lock = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.0.join("server.lock"))?;
+        lock.try_lock().context("Lock Goodwin Server directory")?;
+        self.db()?.execute("UPDATE devices SET session=NULL, valid_until=NULL, revision=0 WHERE session IS NOT NULL", [])?;
+        Ok(lock)
+    }
+
+    pub fn add_home(&self, label: &str) -> Result<String> {
+        let id = token()?;
+        self.db()?.execute(
+            "INSERT INTO homes VALUES (?1, ?2)",
+            params![id, name(label)?],
+        )?;
+        Ok(id)
+    }
+
+    pub fn homes(&self) -> Result<Vec<Value>> {
+        let db = self.db()?;
+        let mut query = db.prepare("SELECT id, name FROM homes ORDER BY name, id")?;
+        Ok(query
+            .query_map([], named_row)?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn add_room(&self, home: &str, label: &str) -> Result<String> {
+        let id = token()?;
+        self.db()?.execute(
+            "INSERT INTO rooms VALUES (?1, ?2, ?3)",
+            params![home, id, name(label)?],
+        )?;
+        Ok(id)
+    }
+
+    pub fn rooms(&self, home: &str) -> Result<Vec<Value>> {
+        let db = self.db()?;
+        let mut query = db.prepare("SELECT id, name FROM rooms WHERE home=?1 ORDER BY name, id")?;
+        Ok(query
+            .query_map([home], named_row)?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn invite(&self, home: &str, room: &str, label: &str) -> Result<String> {
+        let code = token()?;
+        let mut db = self.db()?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let time = now()?;
+        tx.execute("DELETE FROM invites WHERE expires<=?1", [time])?;
+        tx.execute(
+            "INSERT INTO invites VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                digest(&SHA256, code.as_bytes()).as_ref(),
+                home,
+                room,
+                name(label)?,
+                time + INVITE_SECONDS
+            ],
+        )?;
+        tx.commit()?;
+        Ok(code)
+    }
+
+    pub fn enroll(&self, home: String, code: &str) -> Result<Option<Enrollment>> {
+        let key = digest(&SHA256, code.as_bytes());
+        let mut db = self.db()?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let device = token()?;
+        let credential = token()?;
+        let inserted = tx.execute(
+            "INSERT INTO devices(home,id,room,name,credential)
+            SELECT home,?1,room,name,?2 FROM invites WHERE digest=?3 AND home=?4 AND expires>?5",
+            params![
+                device,
+                digest(&SHA256, credential.as_bytes()).as_ref(),
+                key.as_ref(),
+                home,
+                now()?
+            ],
+        )?;
+        if inserted == 0 {
+            return Ok(None);
+        }
+        tx.execute("DELETE FROM invites WHERE digest=?1", [key.as_ref()])?;
+        tx.commit()?;
+        Ok(Some(Enrollment {
+            home_id: home,
+            device_id: device,
+            credential,
+        }))
+    }
+
+    pub fn connect(&self, home: String, credential: &str) -> Result<Option<Session>> {
+        let id = token()?;
+        let time = now()?;
+        let device = self
+            .db()?
+            .query_row(
+                "UPDATE devices SET session=?1,revision=0,last_seen=?2,valid_until=?3
+            WHERE home=?4 AND credential=?5 RETURNING id",
+                params![
+                    id,
+                    time,
+                    time + LEASE_SECONDS,
+                    home,
+                    digest(&SHA256, credential.as_bytes()).as_ref()
+                ],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(device.map(|device| Session { home, device, id }))
+    }
+
+    pub fn heartbeat(&self, s: &Session) -> Result<()> {
+        let time = now()?;
+        let updated = self.db()?.execute(
+            "UPDATE devices SET last_seen=?1,valid_until=?2
+            WHERE home=?3 AND id=?4 AND session=?5 AND valid_until>?1",
+            params![time, time + LEASE_SECONDS, s.home, s.device, s.id],
+        )?;
+        ensure!(updated == 1, "Inactive session");
+        Ok(())
+    }
+
+    pub fn inventory(&self, s: &Session, revision: i64, snapshot: &str) -> Result<bool> {
+        let mut db = self.db()?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let time = now()?;
+        let updated = tx.execute(
+            "UPDATE devices SET revision=?1,last_seen=?2
+            WHERE home=?3 AND id=?4 AND session=?5 AND valid_until>?2 AND revision<?1",
+            params![revision, time, s.home, s.device, s.id],
+        )?;
+        if updated == 0 {
+            tx.query_row(
+                "SELECT 1 FROM devices WHERE home=?1 AND id=?2 AND session=?3 AND valid_until>?4",
+                params![s.home, s.device, s.id, time],
+                |_| Ok(()),
+            )?;
+            return Ok(false);
+        }
+        tx.execute(
+            "INSERT INTO inventories VALUES (?1,?2,?3,?4,?5,?6)",
+            params![s.home, s.device, s.id, revision, time, snapshot],
+        )?;
+        tx.execute(
+            "DELETE FROM inventories WHERE rowid IN (SELECT rowid FROM inventories
+            WHERE home=?1 AND device=?2 ORDER BY rowid DESC LIMIT -1 OFFSET 16)",
+            params![s.home, s.device],
+        )?;
+        tx.commit()?;
+        Ok(true)
+    }
+
+    pub fn disconnect(&self, s: &Session) -> Result<()> {
+        self.db()?.execute("UPDATE devices SET session=NULL,valid_until=NULL,revision=0 WHERE home=?1 AND id=?2 AND session=?3",
+            params![s.home,s.device,s.id])?;
+        Ok(())
+    }
+
+    pub fn move_device(&self, home: &str, device: &str, room: &str) -> Result<()> {
+        let count = self.db()?.execute(
+            "UPDATE devices SET room=?3 WHERE home=?1 AND id=?2",
+            params![home, device, room],
+        )?;
+        ensure!(count == 1, "Unknown device in this home");
+        Ok(())
+    }
+
+    pub fn revoke(&self, home: &str, device: &str) -> Result<()> {
+        let count = self.db()?.execute("UPDATE devices SET credential=NULL,session=NULL,valid_until=NULL,revision=0 WHERE home=?1 AND id=?2", params![home,device])?;
+        ensure!(count == 1, "Unknown device in this home");
+        Ok(())
+    }
+
+    pub fn devices(&self, home: &str) -> Result<Vec<Value>> {
+        let db = self.db()?;
+        let mut query = db.prepare(
+            "SELECT d.id,d.name,d.room,d.credential IS NULL,d.last_seen,
+            coalesce(d.valid_until>?2 AND d.revision>0,0), i.snapshot
+            FROM devices d LEFT JOIN inventories i ON i.rowid=(SELECT max(rowid) FROM inventories
+                WHERE home=d.home AND device=d.id)
+            WHERE d.home=?1 ORDER BY d.name,d.id",
+        )?;
+        let mut rows = query.query(params![home, now()?])?;
+        let mut devices = Vec::new();
+        while let Some(row) = rows.next()? {
+            let snapshot = row
+                .get::<_, Option<String>>(6)?
+                .map(|v| serde_json::from_str::<Value>(&v))
+                .transpose()?;
+            devices.push(
+                json!({"id":row.get::<_,String>(0)?, "name":row.get::<_,String>(1)?,
+                "roomId":row.get::<_,String>(2)?, "revoked":row.get::<_,bool>(3)?,
+                "lastSeen":row.get::<_,Option<i64>>(4)?, "inventoryLive":row.get::<_,bool>(5)?,
+                "lastInventory":snapshot}),
+            );
+        }
+        Ok(devices)
+    }
+}
+
+fn named_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
+    Ok(json!({"id":row.get::<_,String>(0)?, "name":row.get::<_,String>(1)?}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expired_invites_and_leases_cannot_be_reused() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let dir = Directory::new(&temp.path().join("private"));
+        dir.initialize()?;
+        let home = dir.add_home("Home")?;
+        let room = dir.add_room(&home, "Kitchen")?;
+        let expired = dir.invite(&home, &room, "Mini")?;
+        dir.db()?
+            .execute("UPDATE invites SET expires=?1", [now()?])?;
+        assert!(dir.enroll(home.clone(), &expired)?.is_none());
+        let code = dir.invite(&home, &room, "Mini")?;
+        let paired = dir.enroll(home.clone(), &code)?.unwrap();
+        let session = dir.connect(home.clone(), &paired.credential)?.unwrap();
+        assert!(dir.inventory(&session, 1, "{}")?);
+        dir.db()?
+            .execute("UPDATE devices SET valid_until=?1", [now()?])?;
+        assert!(dir.heartbeat(&session).is_err());
+        assert!(dir.inventory(&session, 2, "{}").is_err());
+        assert_eq!(dir.devices(&home)?[0]["inventoryLive"], false);
+        Ok(())
+    }
+}

@@ -1,0 +1,53 @@
+mod directory;
+mod protocol;
+
+use std::{env, path::Path};
+
+use directory::Directory;
+use goodwin_error::{Result, bail};
+
+const USAGE: &str = "Usage: goodwin-server <command> <private-data-dir> [arguments]
+  init       <dir>
+  home       <dir> <name>
+  homes      <dir>
+  room       <dir> <home-id> <name>
+  rooms      <dir> <home-id>
+  invite     <dir> <home-id> <room-id> <station-name>
+  move       <dir> <home-id> <device-id> <room-id>
+  revoke     <dir> <home-id> <device-id>
+  devices    <dir> <home-id>
+  serve      <dir> <address:port> <certificate-chain.pem> <private-key.pem>";
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<()> {
+    let args: Vec<_> = env::args().skip(1).collect();
+    if args.as_slice() == ["--help"] {
+        println!("{USAGE}");
+        return Ok(());
+    }
+    let [command, dir, rest @ ..] = args.as_slice() else {
+        bail!("{USAGE}")
+    };
+    let directory = Directory::new(Path::new(dir));
+    match (command.as_str(), rest) {
+        ("init", []) => directory.initialize()?,
+        ("home", [name]) => println!("{}", directory.add_home(name)?),
+        ("homes", []) => println!("{}", serde_json::to_string_pretty(&directory.homes()?)?),
+        ("room", [home, name]) => println!("{}", directory.add_room(home, name)?),
+        ("rooms", [home]) => println!("{}", serde_json::to_string_pretty(&directory.rooms(home)?)?),
+        ("invite", [home, room, station]) => println!("{}", directory.invite(home, room, station)?),
+        ("move", [home, device, room]) => directory.move_device(home, device, room)?,
+        ("revoke", [home, device]) => directory.revoke(home, device)?,
+        ("devices", [home]) => println!(
+            "{}",
+            serde_json::to_string_pretty(&directory.devices(home)?)?
+        ),
+        ("serve", [addr, cert, key]) => {
+            let tls = protocol::tls(Path::new(cert), Path::new(key))?;
+            let listener = tokio::net::TcpListener::bind(addr).await?;
+            protocol::serve(listener, tls, directory).await?;
+        }
+        _ => bail!("{USAGE}"),
+    }
+    Ok(())
+}
