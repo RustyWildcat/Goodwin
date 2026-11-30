@@ -1,6 +1,8 @@
 **English** · [Русский](README.ru.md)
 
-# ![Goodwin — voice assistant for Mini 3 and ESP32-S3](guides/images/cover-en.webp)
+# <img src="web/src/assets/goodwin.svg" alt="" width="42" align="middle"> Goodwin
+
+<img src="guides/images/speaker.webp" alt="" width="160" align="right">
 
 [![Latest release](guides/images/release-en.svg)](https://github.com/i7d3v3l0p3r/Goodwin/releases/latest)
 [![MIT license](guides/images/mit.svg)](LICENSE)

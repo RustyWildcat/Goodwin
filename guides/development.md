@@ -25,6 +25,15 @@ The panel opens at `http://127.0.0.1:8787`. To edit the panel with live reload, 
 
 To try a text conversation, install a provider package for your host and configure a connection in the panel. The [OpenAI-compatible provider guide](../plugins/openai-compatible/README.md) includes packaging instructions for a native Windows build. The [plugin SDK guide](../plugins/README.md#wasm-plugins) covers WASM support on Linux.
 
+## Update the Goodwin logo
+
+Edit [the shared SVG](../web/src/assets/goodwin.svg) to update the panel, browser tab and both project READMEs. To regenerate the desktop installer icons, install the export tools and run the script from the repository root. Commit the generated PNG, ICO and ICNS files with the SVG.
+
+```sh
+python -m pip install resvg-py Pillow
+python scripts/export-logo.py
+```
+
 ## Build targets
 
 Goodwin also has a standalone [ESP32-S3 N16R8 build](../firmware/esp32s3/README.md).

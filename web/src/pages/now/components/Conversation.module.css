@@ -184,7 +184,6 @@
 
   .messageMark {
     --mark-width: 27px;
-    --mark-height: 29px;
   }
 
   .composeArea { padding: 8px 13px max(12px, env(safe-area-inset-bottom)); }

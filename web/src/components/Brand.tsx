@@ -1,8 +1,9 @@
 import { Show } from "solid-js";
+import logo from "../assets/goodwin.svg";
 import styles from "./Brand.module.css";
 
 export function SymbolMark(props: { class?: string }) {
-  return <span class={[styles.mark, props.class]} aria-hidden="true"><i /><i /></span>;
+  return <img class={[styles.mark, props.class]} src={logo} alt="" />;
 }
 
 export function Brand(props: { href?: string; class?: string }) {

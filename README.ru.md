@@ -1,6 +1,8 @@
 [English](README.md) · **Русский**
 
-# ![Гудвин — голосовой ассистент для Мини 3 и ESP32-S3](guides/images/cover-ru.webp)
+# <img src="web/src/assets/goodwin.svg" alt="" width="42" align="middle"> Гудвин
+
+<img src="guides/images/speaker.webp" alt="" width="160" align="right">
 
 [![Скачать релиз](guides/images/release-ru.svg)](https://github.com/i7d3v3l0p3r/Goodwin/releases/latest)
 [![Лицензия MIT](guides/images/mit.svg)](LICENSE)

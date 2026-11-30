@@ -26,6 +26,7 @@ const ERROR: Color32 = Color32::from_rgb(155, 53, 42);
 
 #[derive(Default)]
 pub(crate) struct InstallerWindow {
+    logo: Option<egui::TextureHandle>,
     stations: Vec<Station>,
     selected: Option<IpAddr>,
     search: Option<StationSearch>,
@@ -253,32 +254,18 @@ impl eframe::App for InstallerWindow {
     }
 }
 
-fn header(ui: &mut egui::Ui) {
+fn header(ui: &mut egui::Ui, logo: &mut Option<egui::TextureHandle>) {
+    let texture = logo.get_or_insert_with(|| {
+        let icon = crate::goodwin_icon();
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [icon.width as usize, icon.height as usize],
+            &icon.rgba,
+        );
+        ui.ctx()
+            .load_texture("goodwin-logo", image, egui::TextureOptions::LINEAR)
+    });
     ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(43.0, 43.0), egui::Sense::hover());
-        let painter = ui.painter();
-        painter.rect_filled(rect, 13, ACTIVE);
-        let left = rect.center() - egui::vec2(7.0, 0.0);
-        let right = rect.center() + egui::vec2(7.0, 0.0);
-        let center = rect.center();
-        painter.add(egui::epaint::QuadraticBezierShape::from_points_stroke(
-            [
-                center - egui::vec2(3.0, 0.0),
-                center - egui::vec2(0.0, 2.6),
-                center + egui::vec2(3.0, 0.0),
-            ],
-            false,
-            Color32::TRANSPARENT,
-            egui::Stroke::new(1.5_f32, ACCENT),
-        ));
-        for center in [left, right] {
-            painter.circle(
-                center,
-                4.8,
-                Color32::from_rgb(108, 201, 145),
-                egui::Stroke::new(1.4_f32, ACCENT),
-            );
-        }
+        ui.image((texture.id(), egui::vec2(43.0, 43.0)));
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(RichText::new("Установщик Goodwin").size(26.0).strong());
@@ -441,7 +428,7 @@ impl InstallerWindow {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(SURFACE).inner_margin(24))
             .show(ui, |ui| {
-                header(ui);
+                header(ui, &mut self.logo);
                 ui.add_space(10.0);
 
                 if self.stage.is_some() && busy {

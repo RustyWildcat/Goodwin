@@ -196,7 +196,14 @@
   border-bottom: 1px solid var(--edge);
 }
 
-.sheetHeader h2 { font-size: 1.12rem; letter-spacing: -.02em; }
+.sheetHeader h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  --mark-width: 28px;
+  font-size: 1.12rem;
+  letter-spacing: -.02em;
+}
 
 .sheet button {
   min-height: 44px;

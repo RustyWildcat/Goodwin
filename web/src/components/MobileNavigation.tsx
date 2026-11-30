@@ -1,5 +1,6 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { usePanel } from "../helpers/panel";
+import { SymbolMark } from "./Brand";
 import { Icon } from "./icons";
 import styles from "./PanelLayout.module.css";
 
@@ -40,7 +41,7 @@ export function MobileNavigation(props: { items: NavigationItem[]; pathname: str
       onClose={() => setOpen(false)} onClick={event => { if (event.target === sheet) sheet.close(); }}>
       <div class={styles.sheetContent}>
         <header class={styles.sheetHeader}>
-          <h2 id="mobile-menu-title">{panel.t().menuButton}</h2>
+          <h2 id="mobile-menu-title"><SymbolMark />{panel.t().menuButton}</h2>
           <button type="button" aria-label={panel.t().close} onClick={() => sheet.close()}><Icon name="close" /></button>
         </header>
         <div class={styles.sheetBody}>

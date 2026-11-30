@@ -4,11 +4,15 @@
 
 ### English
 
+- The panel, browser tab, desktop installer and project READMEs now share the green glasses logo.
+
 - The new headless `goodwin-server` can host separate homes such as Home and Work. Its local CLI manages rooms and Station invitations. Paired protocol clients report their inventory over TLS.
 - The optional Memory plugin lets Goodwin save facts about you and its own assigned background separately. A tool-capable model can recall relevant details, update them or forget them in voice conversations and panel chats. Open Memory in the panel to review, add, edit or delete facts in either profile.
 - GPT Live, ElevenLabs Live, Qwen Omni Realtime and Gemini Live now use WASM packages on Mini 3. Goodwin handles their WebSocket connections, keys and VPN routing. Update Goodwin first, then upload each replacement package to keep your existing settings.
 
 ### Русский
+
+- Панель, вкладка браузера, установщик и оба README теперь используют единый логотип Гудвина с зелёными очками.
 
 - Отдельный `goodwin-server` поддерживает несколько домов, например «Дом» и «Работа». Через локальную командную строку можно создавать комнаты и приглашения для Станций. Привязанные клиенты передают список своих возможностей по TLS.
 - С плагином «Память» Гудвин может запоминать факты о вас и отдельно о себе. Модель с поддержкой инструментов может вспоминать уместные детали, обновлять или забывать их в голосовом диалоге и чате панели. На странице «Память» можно посмотреть, добавить, исправить или удалить факт в любом из двух профилей.
