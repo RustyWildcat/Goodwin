@@ -99,7 +99,7 @@ pub(super) struct TimerAlarm {
 
 pub(super) struct VoiceTools<'a> {
     plugins: &'a Plugins,
-    request: &'a crate::voice_core::VoiceRequest,
+    request: Option<&'a crate::voice_core::VoiceRequest>,
     tools: BTreeMap<String, (String, String, Tool)>,
     context_tools: Vec<(String, String)>,
     turn: u32,
@@ -283,6 +283,17 @@ impl Plugins {
         &'a self,
         request: &'a crate::voice_core::VoiceRequest,
     ) -> VoiceTools<'a> {
+        self.assistant_tools(Some(request))
+    }
+
+    pub(super) fn chat_tools(&self) -> VoiceTools<'_> {
+        self.assistant_tools(None)
+    }
+
+    fn assistant_tools<'a>(
+        &'a self,
+        request: Option<&'a crate::voice_core::VoiceRequest>,
+    ) -> VoiceTools<'a> {
         let runtime = self.lock();
         let mut tools = BTreeMap::new();
         let mut context_tools = Vec::new();
@@ -290,9 +301,14 @@ impl Plugins {
             let Some(instance) = &entry.active else {
                 continue;
             };
+            if request.is_none() && !instance.registration.chat_tools {
+                continue;
+            }
             for tool in &instance.registration.tools {
                 let name = format!("{id}__{}", tool.name);
-                if instance.registration.voice_context_tool.as_deref() == Some(&tool.name) {
+                if request.is_some()
+                    && instance.registration.voice_context_tool.as_deref() == Some(&tool.name)
+                {
                     context_tools.push((id.clone(), name.clone()));
                 }
                 tools.insert(name, (id.clone(), instance.revision.clone(), tool.clone()));
@@ -303,7 +319,7 @@ impl Plugins {
             request,
             tools,
             context_tools,
-            turn: self.voice_turn.fetch_add(1, Ordering::Relaxed),
+            turn: request.map_or(0, |_| self.voice_turn.fetch_add(1, Ordering::Relaxed)),
         }
     }
 
@@ -632,7 +648,10 @@ impl VoiceTools<'_> {
         let mut context = BTreeMap::new();
         let mut remaining = 8_usize * 1024;
         for (id, name) in &self.context_tools {
-            if self.request.failure().is_some() {
+            if self
+                .request
+                .is_some_and(|request| request.failure().is_some())
+            {
                 break;
             }
             let value = self.call(name, "{}");
@@ -648,7 +667,10 @@ impl VoiceTools<'_> {
     }
 
     pub(super) fn call(&self, name: &str, arguments: &str) -> Value {
-        if self.request.failure().is_some() {
+        if self
+            .request
+            .is_some_and(|request| request.failure().is_some())
+        {
             return json!({"error": "cancelled"});
         }
         let Some((id, revision, tool)) = self.tools.get(name) else {
@@ -675,7 +697,7 @@ impl VoiceTools<'_> {
                 "name": tool.name, "arguments": args, "voiceTurn": self.turn,
             }),
             services::Call {
-                request: Some(self.request.clone()),
+                request: self.request.cloned(),
                 ..Default::default()
             },
         );
@@ -825,7 +847,7 @@ impl Instance {
             .invoke(
                 "initialize",
                 json!({
-                    "apiVersion": API_VERSION, "state": saved, "timerAlarms": true,
+                    "apiVersion": API_VERSION, "state": saved, "timerAlarms": true, "chatTools": true,
                 }),
                 services::Call::default(),
                 |value| serde_json::from_str(value),

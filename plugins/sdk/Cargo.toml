@@ -8,6 +8,7 @@ license = "MIT"
 default = ["plugin-api"]
 plugin-api = ["dep:goodwin-error"]
 wasm-guest = ["plugin-api", "serde/std", "serde_json/std"]
+wasm-realtime = ["wasm-guest"]
 
 [dependencies]
 serde = { version = "1", default-features = false, features = ["alloc", "derive"] }

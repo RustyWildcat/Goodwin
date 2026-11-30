@@ -2,7 +2,12 @@ use std::{sync::Arc, time::Duration};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use futures_util::{SinkExt, StreamExt};
-use goodwin_gpt_live::RealtimeApi;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RealtimeApi {
+    OpenAi,
+    ElevenLabs,
+    Qwen,
+}
 use serde_json::{Value, json};
 use tokio::{
     net::TcpStream,
@@ -454,36 +459,13 @@ async fn live_station(base: String, api: RealtimeApi) -> (tempfile::TempDir, Tes
         Player::recording_to(sink.clone()),
         1.0,
     );
-    let service = Arc::new(tokio::sync::Mutex::new(
-        goodwin_gpt_live::Provider::default(),
-    ));
-    let base: Arc<str> = base.into();
-    let process = Process::mock_async_rpc(move |method, params| {
-        let service = service.clone();
-        let base = base.clone();
-        let endpoint = move || {
-            Ok(goodwin_gpt_live::Endpoint {
-                api,
-                base_url: base.to_string(),
-                key: "fixture-key".into(),
-                proxy: None,
-            })
-        };
-        async move {
-            assert_eq!(method, goodwin_plugin::realtime::METHOD);
-            let event = service
-                .lock()
-                .await
-                .handle(serde_json::from_value(params)?, endpoint)
-                .await?;
-            Ok(serde_json::to_value(event)?)
-        }
-    });
     let (provider, model, voice) = match api {
         RealtimeApi::OpenAi => ("gpt-live", "gpt-realtime", "marin"),
         RealtimeApi::ElevenLabs => ("elevenlabs-live", "eleven_realtime_v1_max", "brian"),
         RealtimeApi::Qwen => ("qwen-omni-realtime", "qwen3.8-omni-flash-realtime", "Tina"),
     };
+    let process =
+        Process::realtime_fixture(dir.path(), provider, &format!("{base}/realtime")).await;
     app.plugins.mock_plugin(
         provider,
         process,

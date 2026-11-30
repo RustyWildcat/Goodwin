@@ -128,9 +128,25 @@ impl<'a> Cascade<'a> {
         &self,
         question: &str,
         history: Vec<Message>,
+        _use_tools: bool,
         consume: impl FnMut(&str),
     ) -> Result<String> {
         let instructions = self.languages.chat_instructions(self.prompt);
+        #[cfg(feature = "wasm-plugins")]
+        if _use_tools
+            && let Some(tools) = self.plugins.map(|plugins| plugins.chat_tools())
+            && tools.definitions().len() > 0
+        {
+            return esp_idf_svc::hal::task::block_on(crate::voice_core::tools::complete(
+                &instructions,
+                question,
+                history,
+                tools.definitions(),
+                Default::default(),
+                self,
+                |call| std::future::ready(tools.call(&call.name, &call.arguments)),
+            ));
+        }
         #[cfg(feature = "wasm-plugins")]
         if let Some(provider) = self.plugin(goodwin_plugin::provider::Capability::Chat)? {
             let mut request = chat::request(&instructions, question, history);

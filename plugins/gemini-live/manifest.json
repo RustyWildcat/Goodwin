@@ -1,9 +1,13 @@
 {
   "id": "gemini-live",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "title": { "en": "Gemini Live", "ru": "Gemini Live" },
   "apiVersion": 1,
-  "nativeProxy": true,
+  "wasmWebSocket": {
+    "url": "https://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent",
+    "keySetting": "key",
+    "keyHeader": "x-goog-api-key"
+  },
   "settings": [
     { "id": "key", "type": "secret", "required": true, "label": { "en": "Gemini API key", "ru": "Ключ API Gemini" } }
   ]

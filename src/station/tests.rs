@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+#[cfg(all(feature = "wasm-plugins", target_os = "linux"))]
 mod realtime;
 
 use axum::http::StatusCode;

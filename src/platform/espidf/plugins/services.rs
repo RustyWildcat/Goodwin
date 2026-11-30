@@ -160,6 +160,12 @@ impl HostServices for Host {
     fn execute(&mut self, request: Request, input: &[u8]) -> Result<Vec<u8>> {
         self.http_call().check()?;
         match request {
+            Request::SocketOpen { .. }
+            | Request::SocketSend { .. }
+            | Request::SocketRead { .. }
+            | Request::SocketClose { .. } => {
+                goodwin_error::bail!("WebSocket host service is unavailable on ESP-IDF")
+            }
             Request::Settings if self.has_connections => {
                 let connection = self.connection()?;
                 Ok(goodwin_json::to_vec(

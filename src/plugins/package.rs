@@ -45,6 +45,7 @@ pub struct Manifest {
     pub executable: String,
     pub(crate) wasm_state_file: Option<String>,
     pub(crate) wasm_http: Option<WasmHttp>,
+    pub(crate) wasm_web_socket: Option<WasmWebSocket>,
     #[serde(default)]
     pub(crate) provider_connections: bool,
     #[serde(default)]
@@ -73,6 +74,15 @@ pub(crate) struct WasmHttp {
         allow(dead_code)
     )]
     pub(crate) require_key: bool,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct WasmWebSocket {
+    pub(crate) url: String,
+    pub(crate) domain_setting: Option<String>,
+    pub(crate) key_setting: String,
+    pub(crate) key_header: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -148,7 +158,7 @@ impl Manifest {
         cfg!(target_os = "linux")
             && self.id != "vpn"
             && if self.is_wasm() {
-                self.wasm_http.is_some()
+                self.wasm_http.is_some() || self.wasm_web_socket.is_some()
             } else {
                 self.native_proxy
             }
@@ -187,6 +197,36 @@ impl Manifest {
             !manifest.provider_connections || (manifest.is_wasm() && manifest.wasm_http.is_some()),
             "Provider connections require WASM HTTP access"
         );
+        if let Some(socket) = &manifest.wasm_web_socket {
+            ensure!(
+                cfg!(target_os = "linux") && manifest.is_wasm(),
+                "WebSocket plugins require the Linux WASM host"
+            );
+            let url = Url::parse(&socket.url)?;
+            ensure!(
+                socket.url.len() <= 2048
+                    && url.scheme() == "https"
+                    && settings::valid_base_url(&socket.url)
+                    && settings::wasm_http_fields(&manifest.settings, None, &socket.key_setting)
+                    && socket
+                        .domain_setting
+                        .as_ref()
+                        .is_none_or(|name| url.domain().is_some()
+                            && settings::text_field(&manifest.settings, name)),
+                "Invalid WASM WebSocket configuration"
+            );
+            ensure!(
+                socket
+                    .key_header
+                    .as_deref()
+                    .is_none_or(|header| header.len() <= 64
+                        && (header == "api-key" || header.ends_with("-api-key"))
+                        && header
+                            .bytes()
+                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')),
+                "Invalid WebSocket API key header"
+            );
+        }
         if let Some(http) = &manifest.wasm_http {
             ensure!(
                 http.base_url.is_some() != http.base_url_setting.is_some()

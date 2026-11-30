@@ -777,13 +777,14 @@ impl App {
     }
 
     pub async fn chat(&self, id: u64, text: String) {
-        let (request, context) = {
+        let (request, context, is_test) = {
             let mut runtime = self.runtime();
             let Some(turn) = runtime.active.as_ref().filter(|turn| turn.id == id) else {
                 return;
             };
             let request = turn.request.clone();
-            let context: Vec<_> = if turn.report.chat_test.is_some() {
+            let is_test = turn.report.chat_test.is_some();
+            let context: Vec<_> = if is_test {
                 Vec::new()
             } else {
                 recent_chat(runtime.messages.iter().rev())
@@ -796,7 +797,7 @@ impl App {
                 .report
                 .message_id = Some(message_id);
             self.changes.send_replace(());
-            (request, context)
+            (request, context, is_test)
         };
         let instructions = request
             .settings
@@ -813,14 +814,41 @@ impl App {
                 return;
             }
         };
-        let answer = provider
-            .reply(
-                &text,
+        let tools = self.plugins.chat_tools();
+        let answer = if !is_test && tools.definitions().len() > 0 {
+            crate::voice_core::tools::complete(
                 &instructions,
+                &text,
                 context,
-                Some(&mut |text| self.append_chat(id, text)),
+                tools.definitions(),
+                Default::default(),
+                &provider,
+                |call| {
+                    let tools = &tools;
+                    async move {
+                        if !self
+                            .runtime()
+                            .active
+                            .as_ref()
+                            .is_some_and(|turn| turn.id == id)
+                        {
+                            return serde_json::json!({"error": "cancelled"});
+                        }
+                        tools.call(&call.name, &call.arguments).await
+                    }
+                },
             )
-            .await;
+            .await
+        } else {
+            provider
+                .reply(
+                    &text,
+                    &instructions,
+                    context,
+                    Some(&mut |text| self.append_chat(id, text)),
+                )
+                .await
+        };
         let mut runtime = self.runtime();
         if !runtime.active.as_ref().is_some_and(|turn| turn.id == id) {
             return;

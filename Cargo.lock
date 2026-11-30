@@ -1156,7 +1156,6 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "goodwin-error",
- "goodwin-gpt-live",
  "goodwin-json",
  "goodwin-plugin",
  "hotpath",
@@ -1187,10 +1186,12 @@ dependencies = [
 
 [[package]]
 name = "goodwin-elevenlabs-live"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "goodwin-error",
- "goodwin-gpt-live",
+ "goodwin-plugin",
+ "goodwin-realtime",
+ "serde_json",
 ]
 
 [[package]]
@@ -1199,36 +1200,23 @@ version = "0.1.0"
 
 [[package]]
 name = "goodwin-gemini-live"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64",
- "futures-util",
  "goodwin-error",
  "goodwin-plugin",
- "reqwest",
- "rustls",
- "serde",
+ "goodwin-realtime",
  "serde_json",
- "tokio",
- "tokio-tungstenite",
- "webpki-roots 1.0.12",
 ]
 
 [[package]]
 name = "goodwin-gpt-live"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
- "base64",
- "futures-util",
  "goodwin-error",
  "goodwin-plugin",
- "reqwest",
- "rustls",
- "serde",
+ "goodwin-realtime",
  "serde_json",
- "tokio",
- "tokio-tungstenite",
- "webpki-roots 1.0.12",
 ]
 
 [[package]]
@@ -1237,6 +1225,16 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde-json-core",
+]
+
+[[package]]
+name = "goodwin-memory"
+version = "0.2.0"
+dependencies = [
+ "goodwin-plugin",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -1268,10 +1266,22 @@ dependencies = [
 
 [[package]]
 name = "goodwin-qwen-omni-realtime"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "goodwin-error",
- "goodwin-gpt-live",
+ "goodwin-plugin",
+ "goodwin-realtime",
+ "serde_json",
+]
+
+[[package]]
+name = "goodwin-realtime"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "goodwin-error",
+ "goodwin-plugin",
+ "serde_json",
 ]
 
 [[package]]

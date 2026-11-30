@@ -6,7 +6,7 @@ description = "An alternative voice assistant for Yandex Station"
 license = "MIT"
 
 [workspace]
-members = ["plugins/elevenlabs-live", "plugins/gemini-live", "plugins/gpt-live", "plugins/qwen-omni-realtime", "plugins/openai-compatible", "plugins/sdk", "plugins/spotify", "plugins/timers", "plugins/vpn", "plugins/wake-dataset", "plugins/weather", "shared/error", "shared/json"]
+members = ["plugins/elevenlabs-live", "plugins/gemini-live", "plugins/gpt-live", "plugins/memory", "plugins/qwen-omni-realtime", "plugins/openai-compatible", "plugins/sdk", "plugins/spotify", "plugins/timers", "plugins/vpn", "plugins/wake-dataset", "plugins/weather", "shared/error", "shared/json", "shared/realtime"]
 default-members = ["."]
 resolver = "3"
 
@@ -36,7 +36,7 @@ hotpath-alloc = ["dep:hotpath", "hotpath/hotpath-alloc"]
 wake-bench = []
 wake-onnx = ["dep:livekit-wakeword", "dep:rustfft", "dep:tract-onnx"]
 wake-tflite = ["dep:sha2", "dep:url"]
-wasm-plugins = ["dep:wasmparser", "dep:flate2", "dep:url", "reqwest/multipart", "reqwest/query", "reqwest/socks"]
+wasm-plugins = ["dep:wasmparser", "dep:flate2", "dep:url", "reqwest/multipart", "reqwest/query", "reqwest/socks", "dep:tokio-tungstenite", "futures-util/sink"]
 
 [dependencies]
 goodwin-error = { path = "shared/error" }
@@ -76,6 +76,7 @@ url = "2"
 webpki-roots = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+tokio-tungstenite = { version = "0.28", optional = true }
 rustix = { version = "1", features = ["fs"] }
 
 [target.'cfg(target_os = "espidf")'.dependencies]
@@ -88,8 +89,6 @@ url = { version = "2", optional = true }
 embuild = { version = "0.33", features = ["espidf"] }
 
 [target.'cfg(not(target_os = "espidf"))'.dev-dependencies]
-goodwin-gpt-live = { path = "plugins/gpt-live" }
-tokio-tungstenite = "0.28"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
 
 [package.metadata.esp-idf-sys]

@@ -115,7 +115,7 @@ python "%~dp0zig-tool.py" ar %*
     }
     Invoke-Checked cargo @('build', '--locked', '--workspace', '--exclude', 'goodwin-vpn', '--bins', '--release', '--target', $target,
         '--jobs', "$Jobs", '--features', $features)
-    foreach ($plugin in @('timers', 'openai-compatible', 'gpt-live', 'gemini-live', 'qwen-omni-realtime', 'elevenlabs-live', 'spotify', 'weather', 'wake-dataset')) {
+    foreach ($plugin in @('timers', 'openai-compatible', 'spotify', 'weather', 'wake-dataset')) {
         Invoke-Checked python @('scripts/package-plugin.py', "plugins/$plugin", "target/$target/release/goodwin-$plugin",
             'linux-aarch64', "target/plugins/$plugin-linux-aarch64.tar.gz")
     }
@@ -134,9 +134,9 @@ python "%~dp0zig-tool.py" ar %*
     Invoke-Checked python @('scripts/package-plugin.py', 'plugins/timers',
         'target/wasm32-unknown-unknown/release/goodwin-timers.wasm', 'wasm32',
         'target/plugins/timers-wasm32.tar.gz', '--wasm-state-file', 'timers.json')
-    foreach ($plugin in @('openai-compatible', 'wake-dataset')) {
+    foreach ($plugin in @('memory', 'openai-compatible', 'wake-dataset', 'gpt-live', 'gemini-live', 'qwen-omni-realtime', 'elevenlabs-live')) {
         Invoke-Checked python @('scripts/package-plugin.py', "plugins/$plugin",
-            "target/wasm32-unknown-unknown/release/goodwin-$plugin.wasm", 'wasm32',
+            "target/wasm-plugins/$plugin.wasm", 'wasm32',
             "target/plugins/$plugin-wasm32.tar.gz")
     }
 }

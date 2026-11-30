@@ -43,10 +43,11 @@ pub(super) async fn start(
         Value::Null
     };
     let ready = async {
-        let host = (manifest.wasm_http.is_some() || manifest.wasm_storage)
+        let network = manifest.wasm_http.is_some() || manifest.wasm_web_socket.is_some();
+        let host = (network || manifest.wasm_storage)
             .then(|| services::Host::new(data.to_owned(), manifest, proxy))
             .transpose()?;
-        let memory_limit = if manifest.wasm_http.is_some() {
+        let memory_limit = if network {
             64 * 1024 * 1024
         } else if manifest.wasm_storage {
             8 * 1024 * 1024
@@ -63,7 +64,7 @@ pub(super) async fn start(
             jsonrpc: "2.0",
             id: 0,
             method: "initialize",
-            params: json!({ "apiVersion": API_VERSION, "state": state, "timerAlarms": true }),
+            params: json!({ "apiVersion": API_VERSION, "state": state, "timerAlarms": true, "chatTools": true, "realtimeVoice": manifest.wasm_web_socket.is_some() }),
             now: Some(now_ms()),
             timer_clock: Some(goodwin_plugin::timer::clock_sample()),
         };

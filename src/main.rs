@@ -19,6 +19,8 @@ mod http_tls;
 mod journal;
 mod journal_format;
 mod model;
+#[cfg(all(feature = "wasm-plugins", target_os = "linux"))]
+mod network;
 #[cfg(not(target_os = "espidf"))]
 mod panel;
 mod panel_core;

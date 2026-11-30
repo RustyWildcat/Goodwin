@@ -7,6 +7,19 @@ pub mod guest;
 #[serde(tag = "operation", rename_all = "snake_case", try_from = "RequestWire")]
 pub enum Request {
     Settings,
+    SocketOpen {
+        query: Vec<(String, String)>,
+    },
+    SocketSend {
+        handle: u64,
+    },
+    SocketRead {
+        handle: u64,
+        timeout_ms: u64,
+    },
+    SocketClose {
+        handle: u64,
+    },
     HttpStart {
         request: HttpRequest,
     },
@@ -44,6 +57,10 @@ pub enum Request {
 #[serde(rename_all = "snake_case")]
 enum Operation {
     Settings,
+    SocketOpen,
+    SocketSend,
+    SocketRead,
+    SocketClose,
     HttpStart,
     HttpRead,
     HttpClose,
@@ -60,6 +77,9 @@ enum Operation {
 #[derive(Deserialize)]
 struct RequestWire {
     operation: Operation,
+    query: Option<Vec<(String, String)>>,
+    handle: Option<u64>,
+    timeout_ms: Option<u64>,
     request: Option<HttpRequest>,
     length: Option<usize>,
     path: Option<String>,
@@ -76,6 +96,19 @@ impl TryFrom<RequestWire> for Request {
 
     fn try_from(wire: RequestWire) -> Result<Self, Self::Error> {
         Ok(match wire.operation {
+            Operation::SocketOpen => Self::SocketOpen {
+                query: wire.query.unwrap_or_default(),
+            },
+            Operation::SocketSend => Self::SocketSend {
+                handle: wire.handle.ok_or("Missing socket handle")?,
+            },
+            Operation::SocketRead => Self::SocketRead {
+                handle: wire.handle.ok_or("Missing socket handle")?,
+                timeout_ms: wire.timeout_ms.ok_or("Missing socket timeout")?,
+            },
+            Operation::SocketClose => Self::SocketClose {
+                handle: wire.handle.ok_or("Missing socket handle")?,
+            },
             Operation::Settings => Self::Settings,
             Operation::HttpStart => Self::HttpStart {
                 request: wire.request.ok_or("Missing HTTP request")?,

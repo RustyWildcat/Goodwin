@@ -88,10 +88,10 @@ export function SetupPage() {
                   <p>{live() ? copy().livePackageHint : copy().packageHint}</p>
                   <div class="gw-row">
                     <Show when={live()} fallback={<ButtonLink href={releases + "/openai-compatible-wasm32.tar.gz"}>{copy().download}</ButtonLink>}>
-                      <ButtonLink href={releases + "/gpt-live-linux-aarch64.tar.gz"}>{copy().downloadLive("GPT Live")}</ButtonLink>
-                      <ButtonLink href={releases + "/gemini-live-linux-aarch64.tar.gz"}>{copy().downloadLive("Gemini Live")}</ButtonLink>
-                      <ButtonLink href={releases + "/qwen-omni-realtime-linux-aarch64.tar.gz"}>{copy().downloadLive("Qwen Omni Realtime")}</ButtonLink>
-                      <ButtonLink href={releases + "/elevenlabs-live-linux-aarch64.tar.gz"}>{copy().downloadLive("ElevenLabs Live")}</ButtonLink>
+                      <ButtonLink href={releases + "/gpt-live-wasm32.tar.gz"}>{copy().downloadLive("GPT Live")}</ButtonLink>
+                      <ButtonLink href={releases + "/gemini-live-wasm32.tar.gz"}>{copy().downloadLive("Gemini Live")}</ButtonLink>
+                      <ButtonLink href={releases + "/qwen-omni-realtime-wasm32.tar.gz"}>{copy().downloadLive("Qwen Omni Realtime")}</ButtonLink>
+                      <ButtonLink href={releases + "/elevenlabs-live-wasm32.tar.gz"}>{copy().downloadLive("ElevenLabs Live")}</ButtonLink>
                     </Show>
                     <Button type="button" variant="primary" disabled={panel.pending() || !panel.reachable()} onClick={() => archive?.click()}>
                       {uploading() ? copy().uploading : copy().upload}

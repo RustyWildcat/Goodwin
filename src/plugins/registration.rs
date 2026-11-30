@@ -110,6 +110,8 @@ pub struct Registration {
     #[serde(default)]
     pub tools: Vec<Tool>,
     #[serde(default)]
+    pub chat_tools: bool,
+    #[serde(default)]
     pub voice_context_tool: Option<String>,
     #[serde(default)]
     pub providers: BTreeSet<Capability>,
@@ -137,8 +139,8 @@ impl Registration {
     pub(crate) fn validate_wasm(&self, manifest: &Manifest) -> Result<()> {
         self.validate(manifest)?;
         ensure!(
-            !self.realtime_voice,
-            "Realtime voice requires a native plugin"
+            !self.realtime_voice || manifest.wasm_web_socket.is_some(),
+            "WASM realtime voice requires WebSocket access"
         );
         ensure!(
             (manifest.wasm_http.is_some()

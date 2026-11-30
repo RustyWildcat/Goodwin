@@ -143,12 +143,14 @@ impl State {
         }
     }
 
-    pub fn chat_context(&self) -> Vec<Message> {
-        if self
-            .active
+    pub fn is_chat_test(&self) -> bool {
+        self.active
             .as_ref()
             .is_some_and(|request| request.report.chat_test.is_some())
-        {
+    }
+
+    pub fn chat_context(&self) -> Vec<Message> {
+        if self.is_chat_test() {
             return Vec::new();
         }
         recent_chat(self.messages.iter().rev().skip(1))

@@ -67,6 +67,45 @@ pub fn storage_limit() -> Result<u64> {
     Ok(crate::json_codec::from_slice(&output[..used])?)
 }
 
+/// A host-owned connection to the endpoint declared in the package manifest.
+pub struct WebSocket(u64);
+
+impl WebSocket {
+    pub fn open(query: Vec<(String, String)>) -> Result<Self> {
+        let mut handle = [0; 8];
+        ensure!(
+            call(Request::SocketOpen { query }, &[], &mut handle)? == 8,
+            "Invalid socket handle"
+        );
+        Ok(Self(u64::from_le_bytes(handle)))
+    }
+
+    pub fn send_text(&mut self, data: &[u8]) -> Result<()> {
+        call(Request::SocketSend { handle: self.0 }, data, &mut [])?;
+        Ok(())
+    }
+
+    /// A zero-length result signals the read budget for this RPC expired.
+    /// Repeated reads in the same RPC share the budget.
+    pub fn receive(&mut self, timeout_ms: u64) -> Result<Option<Vec<u8>>> {
+        let data = call_vec(
+            Request::SocketRead {
+                handle: self.0,
+                timeout_ms,
+            },
+            &[],
+            2 << 20,
+        )?;
+        Ok((!data.is_empty()).then_some(data))
+    }
+}
+
+impl Drop for WebSocket {
+    fn drop(&mut self) {
+        let _ = call(Request::SocketClose { handle: self.0 }, &[], &mut []);
+    }
+}
+
 pub fn http_read(buffer: &mut [u8]) -> io::Result<usize> {
     call(
         Request::HttpRead {
@@ -131,6 +170,8 @@ enum Call {
     Http(HttpRequest),
     Tool(ToolCall),
     Wake(wake::Observation),
+    #[cfg(feature = "wasm-realtime")]
+    Realtime(crate::realtime::Request),
     Models(provider::ModelsRequest),
     ChatStream(provider::ChatRequest),
     SpeechStream(provider::SpeechRequest),
@@ -145,6 +186,8 @@ impl Call {
             "initialize" => Self::Initialize(frame.params()?),
             "http" => Self::Http(frame.params()?),
             "tool" => Self::Tool(frame.params()?),
+            #[cfg(feature = "wasm-realtime")]
+            crate::realtime::METHOD => Self::Realtime(frame.params()?),
             wake::EVENT_METHOD => Self::Wake(frame.params()?),
             provider::MODELS_METHOD => Self::Models(frame.params()?),
             provider::CHAT_STREAM_METHOD => Self::ChatStream(frame.params()?),
@@ -174,6 +217,13 @@ fn execute<P: Plugin>(
         );
         let opened = open()?;
         let mut registration = opened.registration();
+        if params.chat_tools && opened.supports_chat_tools() {
+            registration["chatTools"] = true.into();
+        }
+        #[cfg(feature = "wasm-realtime")]
+        if params.realtime_voice && opened.supports_realtime() {
+            registration["realtimeVoice"] = true.into();
+        }
         if opened.supports_chat_streaming() {
             registration["chatStreaming"] = json!(true);
         }
@@ -190,6 +240,8 @@ fn execute<P: Plugin>(
     let plugin = plugin.as_mut().context("Plugin is not initialized")?;
     Ok(match request {
         Call::Initialize(_) => unreachable!(),
+        #[cfg(feature = "wasm-realtime")]
+        Call::Realtime(request) => Payload::Realtime(plugin.realtime(request)?),
         Call::Http(request) => Payload::Http(plugin.http(request)?),
         Call::Tool(request) => Payload::Json(plugin.tool(request)?),
         Call::Wake(request) => {

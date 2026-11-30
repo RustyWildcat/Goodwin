@@ -30,7 +30,7 @@ use serde_json::json;
 pub mod audio;
 pub use goodwin_json as json_codec;
 pub mod provider;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-realtime"))]
 pub mod realtime;
 #[doc(hidden)]
 pub mod rpc;
@@ -58,12 +58,12 @@ pub trait Plugin {
     #[cfg(not(target_arch = "wasm32"))]
     fn ready(&mut self, _host: Host) {}
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-realtime"))]
     fn supports_realtime(&self) -> bool {
         false
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-realtime"))]
     fn realtime(&mut self, _request: realtime::Request) -> Result<realtime::Event> {
         goodwin_error::bail!("Realtime voice is unavailable")
     }
@@ -96,6 +96,11 @@ pub trait Plugin {
 
     fn tool(&mut self, _call: ToolCall) -> Result<Value> {
         Ok(json!({"error": "unknown_tool"}))
+    }
+
+    /// Also offer this plugin's assistant tools in ordinary panel chats.
+    fn supports_chat_tools(&self) -> bool {
+        false
     }
 
     fn transcribe(&mut self, _request: TranscriptionRequest) -> Result<Transcription> {
@@ -258,6 +263,9 @@ fn run_protocol(
     let chat_streaming = params.chat_streaming && plugin.supports_chat_streaming();
     let wake_events = params.wake_events && plugin.supports_wake_events();
     let mut registration = plugin.registration();
+    if params.chat_tools && plugin.supports_chat_tools() {
+        registration["chatTools"] = true.into();
+    }
     let realtime = params.realtime_voice && plugin.supports_realtime();
     if realtime {
         registration["realtimeVoice"] = true.into();

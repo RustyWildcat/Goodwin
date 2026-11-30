@@ -537,17 +537,30 @@ impl Plugins {
     }
 
     pub fn voice_tools(&self, turn: u64) -> VoiceTools {
+        self.assistant_tools(Some(turn))
+    }
+
+    pub fn chat_tools(&self) -> VoiceTools {
+        self.assistant_tools(None)
+    }
+
+    fn assistant_tools(&self, voice_turn: Option<u64>) -> VoiceTools {
         let entries = self.0.registry.read();
         let mut voice = VoiceTools {
             tools: Default::default(),
             context_tools: Default::default(),
-            turn,
+            turn: voice_turn.unwrap_or_default(),
         };
         for (id, entry) in entries.iter() {
             let Some(active) = entry.live() else {
                 continue;
             };
-            if let Some(name) = &active.registration.voice_context_tool {
+            if voice_turn.is_none() && !active.registration.chat_tools {
+                continue;
+            }
+            if voice_turn.is_some()
+                && let Some(name) = &active.registration.voice_context_tool
+            {
                 voice
                     .context_tools
                     .insert(id.clone(), format!("{id}__{name}"));

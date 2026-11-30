@@ -1,9 +1,13 @@
 {
   "id": "qwen-omni-realtime",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "title": { "en": "Qwen Omni Realtime", "ru": "Qwen Omni Realtime" },
   "apiVersion": 1,
-  "nativeProxy": true,
+  "wasmWebSocket": {
+    "url": "https://maas.aliyuncs.com/api-ws/v1/realtime",
+    "keySetting": "key",
+    "domainSetting": "workspace_domain"
+  },
   "settings": [
     {
       "id": "workspace_domain", "type": "text", "required": true,

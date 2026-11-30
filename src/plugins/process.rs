@@ -587,7 +587,7 @@ impl NativeProcess {
         let ready = async {
             let initialize = json!({
                 "jsonrpc": "2.0", "id": 0, "method": "initialize",
-                "params": { "apiVersion": API_VERSION, "realtimeVoice": true, "chatStreaming": true, "speechStreaming": true, "wakeEvents": true, "timerAlarms": true },
+                "params": { "apiVersion": API_VERSION, "realtimeVoice": true, "chatStreaming": true, "chatTools": true, "speechStreaming": true, "wakeEvents": true, "timerAlarms": true },
             });
             write(&mut input, &initialize, FRAME_LIMIT).await?;
             let reply = decode_reply(output.read(FRAME_LIMIT).await?, 0)??;

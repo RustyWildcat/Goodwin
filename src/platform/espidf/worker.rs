@@ -126,7 +126,7 @@ impl RequestContext {
 }
 
 enum Job {
-    Chat(RequestContext, String, Vec<Message>),
+    Chat(RequestContext, String, Vec<Message>, bool),
     Voice(VoiceJob, VoiceInput),
 }
 
@@ -219,12 +219,16 @@ impl Worker {
     }
 
     pub(super) fn chat(&self, message: String, panel: &Panel) {
-        let (context, history) = {
+        let (context, history, use_tools) = {
             let state = State::lock(&panel.state);
-            (RequestContext::new(&state), state.chat_context())
+            (
+                RequestContext::new(&state),
+                state.chat_context(),
+                !state.is_chat_test(),
+            )
         };
         if crate::diagnostics::Queue::Provider
-            .send(&self.jobs, Job::Chat(context, message, history))
+            .send(&self.jobs, Job::Chat(context, message, history, use_tools))
             .is_err()
         {
             State::lock(&panel.state)
@@ -303,10 +307,10 @@ impl Worker {
 fn process(job: Job, panel: &Panel, output: &mpsc::SyncSender<PlaybackRequest>) {
     let state = &panel.state;
     match job {
-        Job::Chat(context, message, history) => {
+        Job::Chat(context, message, history, use_tools) => {
             let provider = context.provider(panel, None);
             let answer = wait_for_network(panel, provider.https(), || false).and_then(|()| {
-                provider.chat(&message, history, |_chunk| {
+                provider.chat(&message, history, use_tools, |_chunk| {
                     #[cfg(feature = "wasm-plugins")]
                     State::lock(state).chat_chunk(_chunk);
                 })

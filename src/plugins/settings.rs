@@ -79,6 +79,12 @@ pub(crate) fn valid_base_url(text: &str) -> bool {
     })
 }
 
+pub(crate) fn text_field(fields: &[Field], id: &str) -> bool {
+    fields
+        .iter()
+        .any(|field| field.id == id && field.kind == Kind::Text)
+}
+
 pub(crate) fn wasm_http_fields(fields: &[Field], base: Option<&str>, key: &str) -> bool {
     base.is_none_or(|id| {
         fields

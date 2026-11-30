@@ -1,6 +1,7 @@
 """Build the packaged WASM plugins and the host's WASM test fixture."""
 
 import argparse
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -19,14 +20,18 @@ def main():
          ROOT / "src/plugins/process/fixtures/limits.c", "-o", fixture_dir / "limits.wasm"],
         check=True,
     )
+    live = ("gpt-live", "elevenlabs-live", "qwen-omni-realtime", "gemini-live")
     for plugin, stack, memory in (
+        *((plugin, 256 * 1024, 64 * 1024 * 1024) for plugin in live),
         ("timers", 64 * 1024, 512 * 1024),
+        ("memory", 64 * 1024, 2 * 1024 * 1024),
         ("openai-compatible", 256 * 1024, 64 * 1024 * 1024),
         ("wake-dataset", 256 * 1024, 8 * 1024 * 1024),
     ):
+        target = ["--lib"] if plugin in live else ["--bin", f"goodwin-{plugin}"]
         subprocess.run(
-            ["cargo", "rustc", "--locked", "-p", f"goodwin-{plugin}", "--bin", f"goodwin-{plugin}",
-             "--release", "--target", "wasm32-unknown-unknown",
+            ["cargo", "rustc", "--locked", "-p", f"goodwin-{plugin}", *target,
+             "--release", "--target", "wasm32-unknown-unknown", "--target-dir", ROOT / "target",
              "--config", 'profile.release.lto="fat"', "--config", "profile.release.codegen-units=1",
              "--config", 'profile.release.opt-level="z"',
              "--jobs", str(args.jobs), "--", "-C", "strip=symbols",
@@ -34,6 +39,10 @@ def main():
             cwd=ROOT,
             check=True,
         )
+        artifact = f"goodwin-{plugin}"
+        if plugin in live:
+            artifact = artifact.replace("-", "_")
+        shutil.copyfile(ROOT / f"target/wasm32-unknown-unknown/release/{artifact}.wasm", fixture_dir / f"{plugin}.wasm")
 
 
 if __name__ == "__main__":

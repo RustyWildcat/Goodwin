@@ -33,6 +33,8 @@ def main():
     if args.target == "wasm32":
         manifest.pop("nativeProxy", None)
     if args.target != "wasm32":
+        if "wasmWebSocket" in manifest:
+            parser.error("WebSocket guest packages require wasm32")
         manifest.pop("providerConnections", None)
         manifest.pop("wasmHttp", None)
         manifest.pop("wasmStorage", None)

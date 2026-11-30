@@ -1,18 +1,15 @@
 [package]
 name = "goodwin-gemini-live"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 
-[dependencies]
-base64 = "0.23"
-futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
 goodwin-error = { path = "../../shared/error" }
-goodwin-plugin = { path = "../sdk" }
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "socks"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
-serde = { version = "1", features = ["derive"] }
+goodwin-plugin = { path = "../sdk", features = ["wasm-realtime"] }
+goodwin-realtime = { path = "../../shared/realtime" }
 serde_json = "1"
-tokio = { version = "1", features = ["rt", "net", "time"] }
-tokio-tungstenite = "0.28"
-webpki-roots = "1"
+base64 = "0.23"

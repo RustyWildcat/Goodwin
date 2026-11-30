@@ -12,6 +12,8 @@ use serde::de::DeserializeOwned;
 pub(crate) enum Payload {
     Empty(()),
     Json(serde_json::Value),
+    #[cfg(all(target_arch = "wasm32", feature = "wasm-realtime"))]
+    Realtime(crate::realtime::Event),
     Http(crate::HttpResponse),
     Models(crate::provider::ModelCatalog),
     Transcription(crate::provider::Transcription),
@@ -202,6 +204,8 @@ fn check_version(version: Option<&str>) -> Result<(), FrameError> {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Initialize {
     pub api_version: u32,
+    #[serde(default)]
+    pub chat_tools: bool,
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(default)]
     pub speech_streaming: bool,
@@ -214,7 +218,7 @@ pub(crate) struct Initialize {
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(default)]
     pub timer_alarms: bool,
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-realtime"))]
     #[serde(default)]
     pub realtime_voice: bool,
 }

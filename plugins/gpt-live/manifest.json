@@ -1,9 +1,12 @@
 {
   "id": "gpt-live",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "title": { "en": "GPT Live", "ru": "GPT Live" },
   "apiVersion": 1,
-  "nativeProxy": true,
+  "wasmWebSocket": {
+    "url": "https://api.openai.com/v1/realtime",
+    "keySetting": "key"
+  },
   "settings": [
     { "id": "key", "type": "secret", "required": true, "label": { "en": "OpenAI API key", "ru": "Ключ API OpenAI" } }
   ]

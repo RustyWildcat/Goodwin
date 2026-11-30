@@ -4,7 +4,6 @@ use std::{
     io::{Read, Seek, SeekFrom, Write},
     os::fd::{AsRawFd, OwnedFd},
     path::{Path, PathBuf},
-    sync::LazyLock,
     thread,
     time::Instant,
 };
@@ -14,16 +13,19 @@ use goodwin_plugin::{
     services::{HttpBody, HttpRequest, HttpResponse, Request},
     settings::SettingsData,
 };
-use reqwest::{Client, Method, Response, Url, header, multipart, redirect::Policy};
+use reqwest::{Client, Method, Response, Url, header, multipart};
 use rustix::fs::{self, AtFlags, Dir, Mode, OFlags};
 use tokio::sync::mpsc::error::TrySendError;
 
+mod websocket;
+
 use super::*;
+use crate::network::{self, Socket};
 use crate::{
     plugin_wasm::{HostServices, META_LIMIT},
     plugins::{
         ProviderConfig,
-        package::WasmHttp,
+        package::{WasmHttp, WasmWebSocket},
         store::{
             DATA_BYTES,
             quota::{Quota, file_size},
@@ -32,23 +34,6 @@ use crate::{
 };
 
 const STORAGE_LIMIT: usize = 128 * 1024;
-fn http_client(proxy: Option<&str>) -> Result<Client> {
-    fn builder() -> reqwest::ClientBuilder {
-        Client::builder()
-            .tls_backend_preconfigured(crate::http_tls::client_config())
-            .connect_timeout(Duration::from_secs(8))
-            .redirect(Policy::none())
-    }
-    static DIRECT: LazyLock<Result<Client, reqwest::Error>> = LazyLock::new(|| builder().build());
-    match proxy {
-        Some(proxy) => Ok(builder().proxy(reqwest::Proxy::all(proxy)?).build()?),
-        None => DIRECT
-            .as_ref()
-            .cloned()
-            .map_err(|_| report!("Initialize Goodwin HTTP client")),
-    }
-}
-
 const SPEECH_ERROR_LIMIT: usize = 8 * 1024;
 const DIRECTORY_FLAGS: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
@@ -59,6 +44,10 @@ pub(super) struct Host {
     client: Client,
     data: PathBuf,
     http: Option<WasmHttp>,
+    websocket: Option<WasmWebSocket>,
+    socket: Option<Socket>,
+    socket_id: u64,
+    read_started: Option<Instant>,
     has_connections: bool,
     config: Option<ProviderConfig>,
     storage: Option<OwnedFd>,
@@ -72,7 +61,7 @@ pub(super) struct Host {
 
 impl Host {
     pub(super) fn new(data: PathBuf, manifest: &Manifest, proxy: Option<&str>) -> Result<Self> {
-        let client = http_client(proxy)?;
+        let client = network::http_client(proxy, manifest.wasm_web_socket.is_some())?;
         let storage = manifest
             .wasm_storage
             .then(|| fs::open(&data, DIRECTORY_FLAGS, Mode::empty()))
@@ -81,6 +70,10 @@ impl Host {
             client,
             data,
             http: manifest.wasm_http.clone(),
+            websocket: manifest.wasm_web_socket.clone(),
+            socket: None,
+            socket_id: 0,
+            read_started: None,
             has_connections: manifest.provider_connections,
             config: None,
             storage,
@@ -94,6 +87,7 @@ impl Host {
     }
 
     pub(super) fn finish(&mut self) {
+        self.read_started = None;
         self.config = None;
         self.response = None;
         self.chunks = None;
@@ -144,6 +138,10 @@ impl HostServices for Host {
     fn execute(&mut self, request: Request, input: &[u8]) -> Result<Vec<u8>> {
         self.check_active()?;
         match request {
+            Request::SocketOpen { query } => self.socket_open(query),
+            Request::SocketSend { handle } => self.socket_send(handle, input),
+            Request::SocketRead { handle, timeout_ms } => self.socket_read(handle, timeout_ms),
+            Request::SocketClose { handle } => self.socket_close(handle),
             Request::Settings if self.has_connections => {
                 let connection = self.connection()?;
                 Ok(goodwin_json::to_vec(

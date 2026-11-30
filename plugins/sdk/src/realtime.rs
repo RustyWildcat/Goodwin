@@ -1,4 +1,4 @@
-//! Stateful voice provider RPC for native plugins. Audio is mono PCM16LE.
+//! Stateful voice provider RPC for plugins. Audio is mono PCM16LE.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

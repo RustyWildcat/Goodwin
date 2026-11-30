@@ -30,6 +30,143 @@ macro_rules! wasm {
     };
 }
 
+mod realtime;
+
+#[tokio::test]
+async fn panel_chat_can_remember_a_fact_and_voice_can_recall_it_after_restart() {
+    use crate::{
+        app::{App, Source},
+        config::{Access, Config, DEFAULT_MICROPHONE_GAIN},
+        station::Player,
+    };
+    let root = tempfile::tempdir().unwrap();
+    let app = App::new(
+        root.path().into(),
+        Config {
+            access: Access::Open,
+            settings: Default::default(),
+            system_prompt: String::new(),
+        },
+        Player::new(),
+        DEFAULT_MICROPHONE_GAIN,
+    );
+    let mut manifest: Value =
+        serde_json::from_str(include_str!("../../../../plugins/memory/manifest.json")).unwrap();
+    manifest["target"] = json!("wasm32");
+    manifest["executable"] = json!("bin/memory.wasm");
+    let manifest = serde_json::to_vec(&manifest).unwrap();
+    let archive = package_archive(&[
+        ("manifest.json", &manifest),
+        ("bin/memory.wasm", wasm!("memory")),
+        ("ui/index.mjs", b"export default () => null;"),
+        ("ui/style.css", b""),
+    ]);
+    assert!(app.plugins.upload(archive).await.is_ok());
+    app.plugins.mock_provider(crate::assistant::DEFAULT_PROVIDER, Process::mock_rpc(|_, body| {
+        let messages = body["messages"].as_array().unwrap();
+        let last = messages.last().unwrap();
+        let answer = match last["role"].as_str().unwrap() {
+            "tool" => {
+                assert_eq!(serde_json::from_str::<Value>(last["content"].as_str().unwrap()).unwrap()["status"], "saved");
+                json!({"role":"assistant","content":"Понял."})
+            }
+            _ if last["content"] == "Я обычно пью эспрессо" => {
+                assert_eq!(body["tools"].as_array().unwrap().len(), 3);
+                let args = json!({"subject":"user","key":"coffee","fact":"Предпочитает эспрессо","topics":"coffee espresso breakfast drink"});
+                json!({"role":"assistant","tool_calls":[{"id":"save","type":"function","function":{
+                    "name":"memory__remember","arguments":args.to_string()
+                }}]})
+            }
+            _ => {
+                assert!(!body.to_string().contains("эспрессо"));
+                json!({"role":"assistant","content":"Четыре."})
+            }
+        };
+        Ok(json!({"message":answer}))
+    }));
+    let turn = app.start(Source::Chat).unwrap();
+    app.chat(turn, "Я обычно пью эспрессо".into()).await;
+    let panel = serde_json::to_value(app.snapshot()).unwrap();
+    assert_eq!(panel["messages"][1]["text"], "Понял.");
+    assert!(app.plugins.set_enabled("memory", false).await.is_ok());
+    assert_eq!(app.plugins.chat_tools().definitions().len(), 0);
+    assert!(app.plugins.set_enabled("memory", true).await.is_ok());
+    let response = app
+        .plugins
+        .http(
+            "memory",
+            goodwin_plugin::HttpRequest {
+                method: "GET".into(),
+                path: "/facts/user".into(),
+                query: None,
+                body: Value::Null,
+            },
+        )
+        .await
+        .ok()
+        .unwrap();
+    assert_eq!(response.status, 200);
+    let previous = &response.body.unwrap()["facts"][0];
+    assert_eq!(previous["key"], "coffee");
+    let response = app.plugins.http("memory", goodwin_plugin::HttpRequest {
+        method: "PUT".into(), path: "/facts/user/coffee".into(), query: None,
+        body: json!({"fact":"Предпочитает латте","topics":"drink breakfast","previous":previous}),
+    }).await.ok().unwrap();
+    assert_eq!(response.status, 200);
+    let voice = app.plugins.voice_tools(1);
+    assert!(voice.context().await.is_empty());
+    for (subject, count) in [("assistant", 0), ("user", 1)] {
+        let lookup = voice
+            .call(
+                "memory__recall",
+                &json!({"subject":subject,"query":"drink breakfast"}).to_string(),
+            )
+            .await;
+        assert_eq!(lookup["facts"].as_array().unwrap().len(), count);
+        if count > 0 {
+            assert_eq!(lookup["facts"][0]["fact"], "Предпочитает латте");
+        }
+    }
+    app.clear_chat().unwrap();
+    let turn = app.start(Source::Chat).unwrap();
+    app.chat(turn, "Сколько будет два плюс два?".into()).await;
+    let panel = serde_json::to_value(app.snapshot()).unwrap();
+    assert_eq!(panel["messages"][1]["text"], "Четыре.");
+    app.plugins.shutdown().await;
+}
+
+impl Process {
+    pub(crate) async fn realtime_fixture(root: &Path, id: &str, url: &str) -> Self {
+        let project = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let manifest: Value = serde_json::from_slice(
+            &fs::read(project.join("plugins").join(id).join("manifest.json")).unwrap(),
+        )
+        .unwrap();
+        let module = fs::read(
+            project
+                .join("target/wasm-plugins")
+                .join(format!("{id}.wasm")),
+        )
+        .unwrap();
+        let mut manifest = install(root, manifest, &module);
+        // Override only the destination of the verified package to reach the loopback peer.
+        let socket = manifest.wasm_web_socket.as_mut().unwrap();
+        socket.url = url.into();
+        socket.domain_setting = None;
+        let mut settings = goodwin_plugin::settings::SettingsData::default();
+        settings.secrets.insert("key".into(), "fixture-key".into());
+        settings.save(root).unwrap();
+        let (process, registration) = plugin(root, root, &manifest).await;
+        assert!(registration.realtime_voice);
+        assert!(
+            !registration.chat_streaming
+                && !registration.speech_streaming
+                && registration.providers.is_empty()
+        );
+        process
+    }
+}
+
 fn install(root: &Path, mut manifest: Value, module: &[u8]) -> Manifest {
     fs::create_dir_all(root.join("bin")).unwrap();
     fs::write(root.join("bin/plugin.wasm"), module).unwrap();
@@ -44,6 +181,18 @@ fn install(root: &Path, mut manifest: Value, module: &[u8]) -> Manifest {
     )
     .unwrap();
     Manifest::read(root).unwrap()
+}
+
+fn package_archive(files: &[(&str, &[u8])]) -> Bytes {
+    let gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    let mut tar = tar::Builder::new(gzip);
+    for &(path, contents) in files {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(contents.len() as u64);
+        header.set_mode(0o644);
+        tar.append_data(&mut header, path, contents).unwrap();
+    }
+    tar.into_inner().unwrap().finish().unwrap().into()
 }
 
 #[tokio::test]
@@ -64,15 +213,7 @@ async fn upload_commits_a_started_package_and_restores_data_after_a_failed_updat
             ("ui/index.mjs", b"export default null;"),
             ("ui/style.css", b""),
         ];
-        let gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-        let mut tar = tar::Builder::new(gzip);
-        for (path, contents) in files {
-            let mut header = tar::Header::new_gnu();
-            header.set_size(contents.len() as u64);
-            header.set_mode(0o644);
-            tar.append_data(&mut header, path, contents).unwrap();
-        }
-        tar.into_inner().unwrap().finish().unwrap().into()
+        package_archive(&files)
     }
 
     use crate::plugins::Failure;

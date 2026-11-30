@@ -85,18 +85,6 @@ jobs:
               --config 'profile.release.package.goodwin.strip="symbols"' --release --target "$target"
 
           python scripts/package-station.py --output target/release-assets/goodwin-mini3-aarch64.tar.gz
-          cargo zigbuild --locked -p goodwin-gpt-live --release --target "$target"
-          python scripts/package-plugin.py plugins/gpt-live "target/$target/release/goodwin-gpt-live" \
-            linux-aarch64 target/release-assets/gpt-live-linux-aarch64.tar.gz
-          cargo zigbuild --locked -p goodwin-gemini-live --release --target "$target"
-          python scripts/package-plugin.py plugins/gemini-live "target/$target/release/goodwin-gemini-live" \
-            linux-aarch64 target/release-assets/gemini-live-linux-aarch64.tar.gz
-          cargo zigbuild --locked -p goodwin-qwen-omni-realtime --release --target "$target"
-          python scripts/package-plugin.py plugins/qwen-omni-realtime "target/$target/release/goodwin-qwen-omni-realtime" \
-            linux-aarch64 target/release-assets/qwen-omni-realtime-linux-aarch64.tar.gz
-          cargo zigbuild --locked -p goodwin-elevenlabs-live --release --target "$target"
-          python scripts/package-plugin.py plugins/elevenlabs-live "target/$target/release/goodwin-elevenlabs-live" \
-            linux-aarch64 target/release-assets/elevenlabs-live-linux-aarch64.tar.gz
           cargo zigbuild --locked -p goodwin-spotify --release --target "$target"
           python scripts/package-plugin.py plugins/spotify "target/$target/release/goodwin-spotify" \
             linux-aarch64 target/release-assets/spotify-linux-aarch64.tar.gz
@@ -110,8 +98,8 @@ jobs:
             --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
           python scripts/package-plugin.py plugins/timers target/wasm32-unknown-unknown/release/goodwin-timers.wasm \
             wasm32 target/release-assets/timers-wasm32.tar.gz --wasm-state-file timers.json
-          for plugin in openai-compatible wake-dataset; do
-            python scripts/package-plugin.py "plugins/$plugin" "target/wasm32-unknown-unknown/release/goodwin-$plugin.wasm" \
+          for plugin in memory openai-compatible wake-dataset gpt-live gemini-live qwen-omni-realtime elevenlabs-live; do
+            python scripts/package-plugin.py "plugins/$plugin" "target/wasm-plugins/$plugin.wasm" \
               wasm32 "target/release-assets/$plugin-wasm32.tar.gz"
           done
 
@@ -207,8 +195,8 @@ jobs:
           tag="$GITHUB_REF_NAME"
           installers=(goodwin-installer-windows-x64.exe goodwin-installer-linux-x64.tar.gz
             goodwin-installer-macos-arm64.tar.gz goodwin-installer-macos-x64.tar.gz)
-          assets=(goodwin-mini3-aarch64.tar.gz timers-wasm32.tar.gz openai-compatible-wasm32.tar.gz wake-dataset-wasm32.tar.gz
-            gpt-live-linux-aarch64.tar.gz qwen-omni-realtime-linux-aarch64.tar.gz gemini-live-linux-aarch64.tar.gz elevenlabs-live-linux-aarch64.tar.gz spotify-linux-aarch64.tar.gz weather-linux-aarch64.tar.gz vpn-linux-aarch64.tar.gz vless-{stream,http2,xtls}-linux-aarch64.gz "${installers[@]}" SHA256SUMS)
+          assets=(goodwin-mini3-aarch64.tar.gz timers-wasm32.tar.gz memory-wasm32.tar.gz openai-compatible-wasm32.tar.gz wake-dataset-wasm32.tar.gz
+            gpt-live-wasm32.tar.gz qwen-omni-realtime-wasm32.tar.gz gemini-live-wasm32.tar.gz elevenlabs-live-wasm32.tar.gz spotify-linux-aarch64.tar.gz weather-linux-aarch64.tar.gz vpn-linux-aarch64.tar.gz vless-{stream,http2,xtls}-linux-aarch64.gz "${installers[@]}" SHA256SUMS)
           sha256sum -- "${installers[@]}" >> SHA256SUMS
           sha256sum -c SHA256SUMS
 

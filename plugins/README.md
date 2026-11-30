@@ -6,7 +6,9 @@ The native [Spotify plugin](spotify/) searches the catalogue through the Web API
 
 The native [Weather plugin](weather/) adds current conditions to Now and a seven-day forecast to the panel and assistant.
 
-On Linux, install [VLESS VPN](vpn/) to route selected plugins through a shared profile. WASM packages using the host HTTP service support routing automatically. A native package can declare `"nativeProxy": true` when its external HTTP clients honor the authenticated `socks5h://` URL in `GOODWIN_PLUGIN_PROXY`. Resolve destination names through that proxy, keep its credentials private, and propagate errors when it is unreachable. Goodwin restarts the selected plugin when its routing changes. Native packages control their own sockets.
+The [Memory plugin](memory/) stores user preferences and Goodwin's assigned background locally. The model can save, recall and forget individual facts during voice conversations and panel chats.
+
+On Linux, install [VLESS VPN](vpn/) to route selected plugins through a shared profile. WASM packages using host HTTP or WebSocket services support routing automatically. A native package can declare `"nativeProxy": true` when its external HTTP clients honor the authenticated `socks5h://` URL in `GOODWIN_PLUGIN_PROXY`. Resolve destination names through that proxy, keep its credentials private, and propagate errors when it is unreachable. Goodwin restarts the selected plugin when its routing changes. Native packages control their own sockets.
 
 ## Build a package
 
@@ -33,6 +35,7 @@ Goodwin runs the executable in its data directory and sets `GOODWIN_PLUGIN_DATA`
 - Pages declare an `id`, a relative `path`, an English and Russian `title`, and an optional `navigation` flag. An empty path maps to `/plugins/{id}`. The host publishes registered endpoints and pages together after readiness. Set `navigation` to `true` to list a page in the sidebar and mobile menu. Use the optional `icon` field on that page, such as `"icon": "timer"`.
 - Tools declare a lowercase `name`, a `description` and an object `parameters` schema. Specify `properties`, `required`, and `additionalProperties: false`. Properties may be strings, integers, numbers or booleans. Validate domain constraints in the plugin handler. The `tool` request includes `name`, `arguments` and `voiceTurn`, a counter for successive voice requests during the service run.
 - Optionally set `voiceContextTool` to a registered read-only tool that accepts `{}`. Goodwin may call it before each voice request and send its result to the configured model as `pluginContext`, under the plugin ID. Return a small JSON object with current state. Keep credentials and private data out of this result. Provide the same validation in the action tools as for calls made without a snapshot.
+- Implement `supports_chat_tools` to offer the plugin's tools in panel chats as well. The host and guest negotiate `chatTools: true` during initialization. Panel tool calls use `voiceTurn: 0`. The panel uses buffered completions while chat tools are available because the streaming provider RPC cannot carry tool calls. The chat connection test still uses the ordinary provider path.
 - Send `play_timer_signal` as a JSON-RPC notification to request the host's short local timer sound.
 
 Supported Lucide names are `activity`, `audio-lines`, `calendar-days`, `database`, `download`, `headphones`, `house`, `list-checks`, `message-square-text`, `mic`, `monitor`, `plug`, `settings`, `sparkles`, and `timer`. Goodwin uses the plug icon when the name is omitted or unknown.
@@ -43,7 +46,7 @@ Station and ESP32-S3 builds use the same WAMR Fast adapter and guest contract. T
 
 The Timers WASM build uses `no_std` with `alloc` and enables full LTO in the build script.
 
-Use `wasm32` as the package target. The Station build packages Timers, OpenAI-compatible and Wake-word dataset as `target/plugins/<id>-wasm32.tar.gz`. To package Timers manually, run the following command and upload the archive from the panel.
+Use `wasm32` as the package target. The Station build packages Memory, Timers, OpenAI-compatible, Wake-word dataset and the four realtime voice providers as `target/plugins/<id>-wasm32.tar.gz`. To package Timers manually, run the following command and upload the archive from the panel.
 
 ```sh
 python scripts/package-plugin.py plugins/timers target/wasm32-unknown-unknown/release/goodwin-timers.wasm \
@@ -112,7 +115,11 @@ Read the current values with `goodwin_plugin::settings::read_settings::<T>()`, w
 
 ## Providers
 
-Native voice providers implement `Plugin::supports_realtime` and `Plugin::realtime`. During initialization the host and provider negotiate `realtimeVoice`. The host lists these packages in the realtime voice provider selector. The [SDK types](sdk/src/realtime.rs) define the `provider.realtime` request and event formats. Each request carries a session ID. The provider opens the upstream connection, configures each turn, accepts streaming 16 kHz microphone PCM and returns 24 kHz reply PCM through bounded polls. A voice interruption reports played samples, and the provider synchronizes its upstream conversation before accepting the next turn. Close releases only the matching session. See the [GPT Live provider](gpt-live/) for the implementation.
+Voice providers implement `Plugin::supports_realtime` and `Plugin::realtime`. During initialization the host and provider negotiate `realtimeVoice`. The host lists these packages in the realtime voice provider selector. The [SDK types](sdk/src/realtime.rs) define the `provider.realtime` request and event formats. Each request carries a session ID. The provider opens the upstream connection, configures each turn, accepts streaming 16 kHz microphone PCM and returns 24 kHz reply PCM through bounded polls. A voice interruption reports played samples, and the provider synchronizes its upstream conversation before accepting the next turn. Close releases only the matching session. See the [GPT Live provider](gpt-live/) for the implementation.
+
+The four bundled realtime voice providers are WASM guests on Linux. Install the updated Goodwin host before replacing a native package with its WASM package. The plugin ID, stored settings, VPN selection and assistant assignment carry over.
+
+A voice guest enables the SDK's `wasm-realtime` feature and declares `wasmWebSocket` with a fixed HTTPS upgrade URL, a secret `keySetting`, and an optional `keyHeader` such as `xi-api-key` or `x-goog-api-key`. The default is bearer authentication. An optional `domainSetting` selects a tenant and region under the declared domain. Goodwin resolves the destination, applies TLS, proxy routing and authentication, and keeps one socket per plugin instance across RPCs. The SDK's `services::guest::WebSocket` opens the connection with optional query pairs, sends text and receives text or binary payloads. Reads share a time budget within each RPC. Dropping the handle closes the connection. Opening another socket invalidates the old handle. The [shared realtime library](../shared/realtime/) implements the common OpenAI-compatible events. Each package defines its own protocol differences.
 
 Declare a `providers` array in the initialize result with any of `transcription`, `chat` and `speech`. The assistant's cascade engine selects one provider and one model for each stage. A model provider owns the connection to the upstream service. The default assignment uses the `openai-compatible:openrouter` connection.
 

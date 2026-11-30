@@ -1,61 +1,35 @@
-use std::{collections::VecDeque, time::Duration};
+#![cfg(target_arch = "wasm32")]
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use futures_util::{SinkExt, StreamExt};
-use goodwin_error::{Context, Result, bail, ensure};
+use goodwin_error::{Context, Result, ensure};
 use goodwin_plugin::{
     provider::{FunctionCall, MAX_SPEECH_BYTES},
     realtime::{Call, Command, Event, Request, Tool},
+    services::guest::WebSocket as Socket,
 };
+use goodwin_realtime::guest::{Live, RealtimeProvider, open};
 use serde_json::{Value, json};
-use tokio::time::timeout;
-use tokio_tungstenite::tungstenite::Message;
+use std::collections::VecDeque;
 
-use crate::realtime_socket::{self, Socket};
-
-pub(super) struct Endpoint {
-    pub url: String,
-    pub key: String,
-    pub proxy: Option<String>,
+fn send(socket: &mut Socket, message: Value) -> Result<()> {
+    socket.send_text(&serde_json::to_vec(&message)?)
 }
 
-impl Endpoint {
-    async fn connect(self) -> Result<Socket> {
-        let mut key = reqwest::header::HeaderValue::from_str(&self.key)?;
-        key.set_sensitive(true);
-        realtime_socket::connect(self.url.parse()?, self.proxy.as_deref(), |request| {
-            request.header("x-goog-api-key", key)
-        })
-        .await
-    }
+fn read(socket: &mut Socket, budget_ms: u64) -> Result<Option<Value>> {
+    let Some(bytes) = socket.receive(budget_ms)? else {
+        return Ok(None);
+    };
+    let message: Value = serde_json::from_slice(&bytes)?;
+    ensure!(
+        message.get("error").is_none(),
+        "Gemini Live API error ({})",
+        message["error"]["code"]
+    );
+    Ok(Some(message))
 }
 
-async fn send(socket: &mut Socket, message: Value) -> Result<()> {
-    socket.send(Message::text(message.to_string())).await?;
-    Ok(())
-}
-
-async fn receive(socket: &mut Socket) -> Result<Value> {
-    while let Some(frame) = socket.next().await {
-        let message: Value = match frame? {
-            Message::Text(text) => serde_json::from_str(&text)?,
-            Message::Binary(bytes) => serde_json::from_slice(&bytes)?,
-            Message::Ping(_) => {
-                socket.flush().await?;
-                continue;
-            }
-            Message::Pong(_) => continue,
-            Message::Close(Some(frame)) => bail!("Gemini Live connection closed ({})", frame.code),
-            _ => break,
-        };
-        ensure!(
-            message.get("error").is_none(),
-            "Gemini Live API error ({})",
-            message["error"]["code"]
-        );
-        return Ok(message);
-    }
-    bail!("Gemini Live connection closed");
+fn receive(socket: &mut Socket) -> Result<Value> {
+    read(socket, 10_000)?.context("Gemini Live response timed out")
 }
 
 fn setup(model: &str, voice: Option<&str>, instructions: &str, tools: &[Tool]) -> Value {
@@ -185,12 +159,14 @@ impl Turn {
         }
     }
 
-    async fn poll(&mut self, socket: &mut Socket) -> Result<Event> {
+    fn poll(&mut self, socket: &mut Socket) -> Result<Event> {
         loop {
             if let Some(event) = self.events.pop_front() {
                 return Ok(event);
             }
-            let message = receive(socket).await?;
+            let Some(message) = read(socket, 80)? else {
+                return Ok(Event::Pending);
+            };
             if let Some(content) = message.get("serverContent") {
                 self.content(content)?;
             }
@@ -211,13 +187,12 @@ struct Session {
 }
 
 impl Session {
-    async fn start_activity(&mut self) -> Result<()> {
+    fn start_activity(&mut self) -> Result<()> {
         if !self.activity {
             send(
                 &mut self.socket,
                 json!({"realtimeInput":{"activityStart":{}}}),
-            )
-            .await?;
+            )?;
             self.activity = true;
         }
         Ok(())
@@ -225,23 +200,19 @@ impl Session {
 }
 
 #[derive(Default)]
-pub(super) struct Provider {
+pub struct Provider {
     active: Option<Session>,
 }
 
-impl Provider {
-    pub async fn handle(
-        &mut self,
-        request: Request,
-        endpoint: impl FnOnce() -> Result<Endpoint>,
-    ) -> Result<Event> {
+impl RealtimeProvider for Provider {
+    fn handle(&mut self, request: Request) -> Result<Event> {
         let Request { session, command } = request;
         if let Command::Open { model } = command {
             self.active = None;
             self.active = Some(Session {
                 id: session,
                 model,
-                socket: endpoint()?.connect().await?,
+                socket: Socket::open(Vec::new())?,
                 config: None,
                 activity: false,
                 turn: Turn::default(),
@@ -282,12 +253,12 @@ impl Provider {
                         || c["generationConfig"] != config["generationConfig"]
                 });
                 if reconnect {
-                    live.socket = endpoint()?.connect().await?;
+                    live.socket = Socket::open(Vec::new())?;
                     live.activity = false;
                 }
                 if reconnect || live.config.is_none() {
-                    send(&mut live.socket, json!({"setup":config})).await?;
-                    let ack = receive(&mut live.socket).await?;
+                    send(&mut live.socket, json!({"setup":config}))?;
+                    let ack = receive(&mut live.socket)?;
                     ensure!(
                         ack["setupComplete"].is_object(),
                         "Gemini Live setup was not acknowledged"
@@ -302,34 +273,31 @@ impl Provider {
                     bytes > 0 && bytes.is_multiple_of(2),
                     "Invalid microphone PCM"
                 );
-                live.start_activity().await?;
+                live.start_activity()?;
                 let audio = json!({"mimeType": "audio/pcm;rate=16000", "data": pcm});
-                send(&mut live.socket, json!({"realtimeInput": {"audio": audio}})).await?;
+                send(&mut live.socket, json!({"realtimeInput": {"audio": audio}}))?;
             }
             Command::Commit => {
                 ensure!(live.activity, "No Gemini Live input to commit");
                 send(
                     &mut live.socket,
                     json!({"realtimeInput":{"activityEnd":{}}}),
-                )
-                .await?;
+                )?;
                 live.activity = false;
             }
             Command::Text { text } => {
                 let content = json!({"turns": [{"role": "user", "parts": [{"text": text}]}], "turnComplete": true});
-                send(&mut live.socket, json!({"clientContent": content})).await?;
+                send(&mut live.socket, json!({"clientContent": content}))?;
             }
             Command::Poll => {
-                return timeout(Duration::from_millis(80), live.turn.poll(&mut live.socket))
-                    .await
-                    .unwrap_or(Ok(Event::Pending));
+                return live.turn.poll(&mut live.socket);
             }
             Command::Interrupt { .. } => {
                 // The activity boundary interrupts generation upstream and also opens
                 // the next microphone turn. Discard any old audio still in flight.
-                live.start_activity().await?;
+                live.start_activity()?;
                 while !live.turn.complete {
-                    let message = receive(&mut live.socket).await?;
+                    let message = receive(&mut live.socket)?;
                     if let Some(content) = message.get("serverContent") {
                         live.turn.content(content)?;
                         live.turn.events.clear();
@@ -364,8 +332,7 @@ impl Provider {
                 send(
                     &mut live.socket,
                     json!({"toolResponse":{"functionResponses":responses}}),
-                )
-                .await?;
+                )?;
                 live.turn.tools_disabled = !allow_tools;
             }
             Command::Finish => return Ok(live.turn.transcripts()),
@@ -375,5 +342,4 @@ impl Provider {
     }
 }
 
-#[cfg(test)]
-mod tests;
+goodwin_plugin::wasm_plugin!(Live<Provider>, open);

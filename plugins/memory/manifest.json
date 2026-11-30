@@ -1,0 +1,13 @@
+{
+  "id": "memory",
+  "version": "0.2.0",
+  "title": { "en": "Memory", "ru": "Память" },
+  "apiVersion": 1,
+  "wasmStorage": true,
+  "web": {
+    "uiKitVersion": 1,
+    "solidRuntimeVersion": 1,
+    "entry": "ui/index.mjs",
+    "styles": ["ui/style.css"]
+  }
+}
