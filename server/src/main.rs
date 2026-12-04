@@ -14,6 +14,8 @@ mod alarm_command;
 mod commands;
 mod directory;
 mod discovery;
+#[path = "../../shared/home_voice.rs"]
+mod home_voice;
 mod members;
 mod protocol;
 mod timers;
@@ -44,7 +46,7 @@ const USAGE: &str = "Usage: goodwin-server <command> <private-data-dir> [argumen
   play-alarm <dir> <home-id> <device-id> <operation-id> <ttl-seconds>
   command    <dir> <home-id> <command-id>
   presence   <dir> <home-id> <user-id> <device-id>
-  serve      <dir> <address:port> <certificate-chain.pem> <private-key.pem>";
+  serve      <dir> <address:port> <certificate-chain.pem> <private-key.pem> [--voice-worker <program> [args...]]";
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
@@ -121,10 +123,17 @@ async fn main() -> Result<()> {
             "{}",
             serde_json::to_string_pretty(&directory.devices(home)?)?
         ),
-        ("serve", [addr, cert, key]) => {
+        ("serve", [addr, cert, key, options @ ..]) => {
+            let worker = match options {
+                [] => None,
+                [flag, args @ ..] if flag == "--voice-worker" && !args.is_empty() => {
+                    Some(std::sync::Arc::from(args))
+                }
+                _ => bail!("{USAGE}"),
+            };
             let tls = protocol::tls(Path::new(cert), Path::new(key))?;
             let listener = tokio::net::TcpListener::bind(addr).await?;
-            protocol::serve(listener, tls, directory).await?;
+            protocol::serve(listener, tls, directory, worker).await?;
         }
         _ => bail!("{USAGE}"),
     }

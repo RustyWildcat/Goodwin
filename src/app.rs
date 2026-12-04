@@ -48,6 +48,7 @@ impl VoiceDetails {
                 .duration_since(UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_millis() as u64,
+            home_server: None,
             transcription: (&pipeline.transcription).into(),
             realtime: None,
             chat: (&pipeline.chat).into(),
@@ -70,6 +71,7 @@ struct Turn {
     wake_word: Option<String>,
     voice: Option<VoiceDetails>,
     voice_request: Option<VoiceRequest>,
+    home_voice: Option<crate::platform::linux::home_server::voice::Link>,
     voice_providers: Option<Result<VoiceProviders<Provider>, (Stage, Failure)>>,
     live_endpoint: Option<crate::realtime::Endpoint>,
     live_session: Option<crate::realtime::Session>,
@@ -236,7 +238,7 @@ impl App {
             .as_ref()
             .and_then(|report| report.tested_configuration)
             .is_some_and(|tested| {
-                tested == self.test_configuration(Source::Chat, &request, &runtime)
+                tested == self.test_configuration(Source::Chat, &request, &runtime, None)
             });
         let voice_test_current = runtime
             .last_voice_test
@@ -247,7 +249,14 @@ impl App {
                     .map(|tested| (test.report.source, tested))
             })
             .is_some_and(|(source, tested)| {
-                tested == self.test_configuration(source, &request, &runtime)
+                let home = self.home_connection.voice();
+                tested
+                    == self.test_configuration(
+                        source,
+                        &request,
+                        &runtime,
+                        home.as_ref().map(|(_, url)| url.as_str()),
+                    )
             });
         let RequestSettings {
             settings,
@@ -280,6 +289,7 @@ impl App {
         source: Source,
         request: &RequestSettings,
         runtime: &Runtime,
+        server_url: Option<&str>,
     ) -> [u8; 32] {
         let settings = &request.settings;
         let pipeline = &settings.assistant.pipeline;
@@ -292,6 +302,16 @@ impl App {
                 settings.languages.reply,
                 &request.system_prompt,
                 providers,
+            ))
+        } else if let Some(url) = server_url {
+            goodwin_json::to_vec(&(
+                url,
+                settings.transcription_gain,
+                self.default_microphone_gain,
+                settings.wake_gain,
+                settings.sensitivity,
+                runtime.model,
+                &runtime.wake_model,
             ))
         } else if settings.assistant.engine == crate::assistant::Engine::Realtime {
             let id = settings
@@ -420,7 +440,8 @@ impl App {
             sensitivity: turn.request.settings.sensitivity,
             wake_gain: turn.request.settings.wake_gain,
             transcription_gain: turn.request.settings.transcription_gain,
-            realtime: turn.request.settings.assistant.engine == crate::assistant::Engine::Realtime,
+            realtime: turn.home_voice.is_some()
+                || turn.request.settings.assistant.engine == crate::assistant::Engine::Realtime,
         })
     }
 
@@ -515,7 +536,13 @@ impl App {
         };
         let assistant = &request.settings.assistant;
         let voice = !matches!(source, Source::Chat | Source::WakeProbe);
-        let realtime = voice && assistant.engine == crate::assistant::Engine::Realtime;
+        let home_voice = if voice && needs_mic {
+            self.home_connection.voice()
+        } else {
+            None
+        };
+        let realtime =
+            voice && home_voice.is_none() && assistant.engine == crate::assistant::Engine::Realtime;
         runtime.active = Some(Turn {
             id,
             started_after: runtime.next_message,
@@ -533,10 +560,18 @@ impl App {
                 }),
                 tested_configuration: (chat_test
                     || matches!(source, Source::ManualTest | Source::WakeTest))
-                .then(|| self.test_configuration(source, &request, runtime)),
+                .then(|| {
+                    self.test_configuration(
+                        source,
+                        &request,
+                        runtime,
+                        home_voice.as_ref().map(|(_, url)| url.as_str()),
+                    )
+                }),
             },
             voice: voice.then(|| {
                 let mut details = VoiceDetails::new(&assistant.pipeline);
+                details.home_server = home_voice.as_ref().map(|(_, url)| url.clone());
                 if realtime && let Some(settings) = &assistant.realtime {
                     let model = VoiceModel {
                         provider: settings.provider.clone(),
@@ -555,10 +590,11 @@ impl App {
                 .flatten(),
             live_session: None,
             interruption: None,
-            voice_providers: (voice && !realtime).then(|| {
+            voice_providers: (voice && !realtime && home_voice.is_none()).then(|| {
                 self.plugins
                     .bind_voice(&request.settings.assistant.pipeline)
             }),
+            home_voice: home_voice.map(|(link, _)| link),
             request,
             wake_word: runtime
                 .wake_model
@@ -605,8 +641,9 @@ impl App {
     fn finish_turn(&self, runtime: &mut Runtime, id: u64, error: Option<Failure>) {
         if runtime.active.as_ref().is_some_and(|turn| turn.id == id) {
             let mut turn = runtime.active.take().expect("matching active turn");
-            if turn.request.settings.assistant.engine == crate::assistant::Engine::Realtime
-                && turn.report.stage == Stage::Recording
+            if (turn.home_voice.is_some()
+                || (turn.request.settings.assistant.engine == crate::assistant::Engine::Realtime
+                    && turn.report.stage == Stage::Recording))
                 && let (Some(reason), Some(request)) = (error, &turn.voice_request)
             {
                 request.cancel(reason);
@@ -641,7 +678,9 @@ impl App {
                     Stage::Synthesizing | Stage::Playing => Some(Capability::Speech),
                     Stage::AwaitingWake | Stage::AwaitingSpeech | Stage::Recording => None,
                 };
-                let provider = if source != Source::Chat
+                let provider = if turn.home_voice.is_some() {
+                    "home-server"
+                } else if source != Source::Chat
                     && turn.request.settings.assistant.engine == crate::assistant::Engine::Realtime
                 {
                     turn.request

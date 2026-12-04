@@ -4,6 +4,7 @@
 
 ### English
 
+- Paired Stations can send voice requests to a configured home server PCM worker. Each speaker plays its own reply and can interrupt it locally while conversations in other rooms continue.
 - Goodwin Server gives each Companion phone a revocable sign-in. Users can select a home they belong to and list its rooms and speakers. Administrators can remove a phone's access while other devices stay signed in.
 - The installer selects the Mini 3 package from the Station's board ID and checks the binary before uploading it. Panel updates also verify the board and build target. Desktop builds report their own profile and hardware capabilities.
 - The headless installer accepts a local wake-model release with `--model-dir` and can install on a prepared Station with an empty `/data`. The KUYASE CI scenario checks first-time installation, settings after restart and the audio reply on an emulated Mini 3.
@@ -32,6 +33,7 @@
 
 ### Русский
 
+- Привязанные Станции могут отправлять голосовые запросы обработчику PCM на домашнем сервере. Каждая колонка воспроизводит свой ответ. Его можно перебить голосом, пока в другой комнате продолжается разговор.
 - В Goodwin Server у каждого телефона Companion появился отдельный доступ. Пользователь может выбрать доступный ему дом и получить список его комнат и колонок. Администратор может отозвать доступ одного телефона, сохранив сеансы на других устройствах.
 - Установщик выбирает пакет Мини 3 по идентификатору платы и проверяет бинарник до передачи на Станцию. Обновления из панели также проверяют плату и целевую сборку. Сборка для компьютера сообщает панели собственный профиль и возможности.
 - Headless-установщик принимает локальный релиз wake-моделей через `--model-dir` и устанавливает Goodwin на подготовленную Станцию с пустым `/data`. Сценарий CI в КУЯСЭ проверяет первую установку, сохранение настроек после перезапуска и звук ответа на эмулируемой Мини 3.

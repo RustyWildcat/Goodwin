@@ -37,14 +37,20 @@ const SESSION_SECONDS: i64 = 30 * 24 * 3600;
 struct Panel {
     dir: Directory,
     trust_pem: Arc<str>,
+    voice_worker: Option<Arc<[String]>>,
     sessions: Arc<Semaphore>,
     next_login: Arc<Mutex<Option<Instant>>>,
 }
 
-pub(super) fn router(dir: Directory, trust_pem: Arc<str>) -> Router {
+pub(super) fn router(
+    dir: Directory,
+    trust_pem: Arc<str>,
+    voice_worker: Option<Arc<[String]>>,
+) -> Router {
     let panel = Panel {
         dir,
         trust_pem,
+        voice_worker,
         sessions: Arc::new(Semaphore::new(64)),
         next_login: Default::default(),
     };
@@ -105,7 +111,7 @@ async fn index(
             .max_write_buffer_size(2 * protocol::FRAME_BYTES)
             .on_upgrade(move |socket| async move {
                 let _slot = slot;
-                let _ = protocol::connection(socket, panel.dir).await;
+                let _ = protocol::connection(socket, panel.dir, panel.voice_worker).await;
             });
     }
     crate::panel_http::index().await

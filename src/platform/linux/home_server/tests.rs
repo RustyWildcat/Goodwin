@@ -55,12 +55,129 @@ async fn send(peer: &mut Peer, value: Value) {
     peer.send(Message::text(value.to_string())).await.unwrap();
 }
 
+async fn next_voice_frame(peer: &mut Peer) -> Message {
+    loop {
+        let frame = peer.next().await.unwrap().unwrap();
+        if let Message::Text(text) = &frame
+            && serde_json::from_str::<Value>(text).unwrap()["type"] == "ping"
+        {
+            send(peer, json!({"type":"pong"})).await;
+            continue;
+        }
+        return frame;
+    }
+}
+
+#[tokio::test]
+async fn a_delayed_reply_never_reaches_the_next_turn_and_a_sequence_gap_ends_playback() {
+    use crate::{realtime::Input, station::PcmStream, voice_core::RecordingGain};
+    use tokio::sync::mpsc;
+
+    let server = Server::new().await;
+    let endpoint = Endpoint::new(&server.url, &server.ca).unwrap();
+    let (link, mut calls) = mpsc::channel(1);
+    let transport = async {
+        let mut socket = endpoint.connect().await.unwrap();
+        for turn in 1..=2 {
+            let result =
+                voice::serve(&mut socket, turn, calls.recv().await.unwrap(), IO_TIMEOUT).await;
+            if turn == 1 {
+                result.unwrap();
+            } else {
+                assert_eq!(result.unwrap_err().to_string(), "Voice reply sequence gap");
+            }
+        }
+    };
+    let player = async {
+        for turn in 1..=2 {
+            let (tx, rx) = mpsc::channel(2);
+            tx.send(Input::Audio(vec![turn])).await.unwrap();
+            tx.send(Input::Commit).await.unwrap();
+            let mut reply = voice::Reply::open(&link, rx, RecordingGain::Fixed(2.0))
+                .await
+                .unwrap();
+            let first = reply.next_pcm().await.unwrap().unwrap();
+            assert_eq!(first.data, turn.to_le_bytes());
+            if turn == 2 {
+                assert!(reply.next_pcm().await.is_err());
+            }
+        }
+    };
+    let host = async {
+        let mut peer = server.client().await;
+        for turn in 1u64..=2 {
+            assert_eq!(
+                read(&mut peer).await,
+                json!({"type":"voice.start","turn":turn})
+            );
+            send(
+                &mut peer,
+                json!({"type":"voice.ready","turn":turn,"inputRate":16000,"outputRate":24000}),
+            )
+            .await;
+            let frame = next_voice_frame(&mut peer).await;
+            assert_eq!(
+                wire::unpack(&frame.into_data()).unwrap(),
+                (turn, 0, (2 * turn as i16).to_le_bytes().as_slice())
+            );
+            let control = async |peer: &mut Peer| {
+                serde_json::from_str::<Value>(next_voice_frame(peer).await.to_text().unwrap())
+                    .unwrap()
+            };
+            assert_eq!(
+                control(&mut peer).await,
+                json!({"type":"voice.commit","turn":turn,"chunks":1})
+            );
+            assert_eq!(
+                control(&mut peer).await,
+                json!({"type":"voice.pull","turn":turn})
+            );
+            if turn == 2 {
+                peer.send(Message::binary(wire::packet(1, 1, &[99, 99])))
+                    .await
+                    .unwrap();
+                send(&mut peer, json!({"type":"voice.end","turn":1,"chunks":2})).await;
+            }
+            peer.send(Message::binary(wire::packet(
+                turn,
+                0,
+                &(turn as i16).to_le_bytes(),
+            )))
+            .await
+            .unwrap();
+            if turn == 1 {
+                assert_eq!(
+                    control(&mut peer).await,
+                    json!({"type":"voice.stop","turn":1})
+                );
+                peer.send(Message::binary(wire::packet(1, 1, &[88, 88])))
+                    .await
+                    .unwrap();
+                send(&mut peer, json!({"type":"voice.stopped","turn":1})).await;
+            } else {
+                assert_eq!(
+                    control(&mut peer).await,
+                    json!({"type":"voice.pull","turn":2})
+                );
+                peer.send(Message::binary(wire::packet(2, 2, &[77, 77])))
+                    .await
+                    .unwrap();
+            }
+        }
+    };
+    timeout(IO_TIMEOUT, async {
+        tokio::join!(transport, player, host);
+    })
+    .await
+    .unwrap();
+}
+
 async fn inventory(server: &Server) -> (Peer, Value) {
     let mut peer = server.client().await;
     assert_eq!(
         read(&mut peer).await,
         json!({"type":"hello","homeId":"home",
-        "credential":"device-secret","features":["inventory",alarm_command::FEATURE],"versions":[1]})
+        "credential":"device-secret","features":["inventory",alarm_command::FEATURE,wire::FEATURE],"versions":[1]})
     );
     send(
         &mut peer,
@@ -100,7 +217,11 @@ async fn saved_pairing_republishes_current_inventory_after_disconnect_and_stops_
             assert_eq!(fs::metadata(dir.path().join(FILE)).unwrap().permissions().mode() & 0o077, 0);
         }
         let plugins = Plugins::new(dir.path(), Player::new());
-        let worker = tokio::spawn(run(dir.path().into(), plugins.clone(), Player::new(), Default::default()));
+        let worker_dir = dir.path().to_owned();
+        let worker_plugins = plugins.clone();
+        let worker = tokio::spawn(async move {
+            run(worker_dir, worker_plugins, Player::new(), &HomeConnection::default()).await
+        });
         let (mut peer, packages) = inventory(&server).await;
         assert_eq!(packages, json!([]));
         assert_eq!(read(&mut peer).await["type"], "ping");

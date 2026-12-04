@@ -57,8 +57,69 @@ impl App {
         // A bounded queue lets capture continue during the handshake without blocking wake processing.
         let (tx, rx) = mpsc::channel(500);
         let app = self.clone();
-        tokio::spawn(async move { app.live_turn(id, TurnInput::Microphone(rx)).await });
+        let home = self
+            .runtime()
+            .active
+            .as_ref()
+            .filter(|turn| turn.id == id)
+            .and_then(|turn| {
+                Some((
+                    turn.home_voice.clone()?,
+                    turn.voice_request.clone()?,
+                    RecordingGain::new(
+                        turn.request.settings.transcription_gain,
+                        self.default_microphone_gain,
+                    ),
+                ))
+            });
+        tokio::spawn(async move {
+            if let Some((link, request, gain)) = home {
+                app.home_turn(link, request, rx, gain).await;
+            } else {
+                app.live_turn(id, TurnInput::Microphone(rx)).await;
+            }
+        });
         tx
+    }
+
+    async fn home_turn(
+        &self,
+        link: crate::platform::linux::home_server::voice::Link,
+        request: crate::voice_core::VoiceRequest,
+        mut input: mpsc::Receiver<Input>,
+        gain: RecordingGain,
+    ) {
+        let id = request.id;
+        loop {
+            let work = async {
+                let mut reply =
+                    crate::platform::linux::home_server::voice::Reply::open(&link, input, gain)
+                        .await
+                        .map_err(|_| Failure::ProviderUnavailable)?;
+                let first = reply
+                    .next_pcm()
+                    .await
+                    .map_err(|_| Failure::ProviderFailed)?
+                    .ok_or(Failure::ProviderFailed)?;
+                self.play_interruptible(id, first, &mut reply)
+                    .await
+                    .map(|(next, _)| next)
+            };
+            let result = request.step(async {
+                tokio::select! {
+                    biased;
+                    () = link.closed() => Err(Failure::ProviderUnavailable),
+                    result = timeout(Duration::from_secs(180), work) => result.unwrap_or(Err(Failure::ProviderFailed)),
+                }
+            }).await;
+            match result {
+                Ok(Some(next)) => input = next,
+                result => {
+                    self.finish(id, result.err());
+                    return;
+                }
+            }
+        }
     }
 
     pub(super) async fn live_turn(&self, id: u64, mut input: TurnInput) {
@@ -203,6 +264,22 @@ impl App {
         first: crate::wav::PcmAudio,
         reply: &mut Reply<'_>,
     ) -> Result<Option<mpsc::Receiver<Input>>, Failure> {
+        let (next, played) = self.play_interruptible(id, first, reply).await?;
+        if next.is_some() {
+            timeout(Duration::from_secs(8), reply.interrupt(played))
+                .await
+                .map_err(|_| Failure::ProviderFailed)?
+                .map_err(Provider::failure)?;
+        }
+        Ok(next)
+    }
+
+    async fn play_interruptible(
+        &self,
+        id: u64,
+        first: crate::wav::PcmAudio,
+        reply: &mut impl PcmStream,
+    ) -> Result<(Option<mpsc::Receiver<Input>>, u64), Failure> {
         let monitor = Arc::new(PlaybackMonitor::default());
         let (started, mut onset) = oneshot::channel();
         {
@@ -244,15 +321,6 @@ impl App {
             }
         }
         playback?;
-        if next.is_some() {
-            timeout(
-                Duration::from_secs(8),
-                reply.interrupt(monitor.played_samples()),
-            )
-            .await
-            .map_err(|_| Failure::ProviderFailed)?
-            .map_err(Provider::failure)?;
-        }
-        Ok(next)
+        Ok((next, monitor.played_samples()))
     }
 }

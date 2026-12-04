@@ -23,6 +23,7 @@ use tokio_rustls::TlsAcceptor;
 
 use crate::alarm_command::{FEATURE, Outcome};
 use crate::directory::{Directory, LEASE_SECONDS, Session, now};
+mod voice;
 
 pub(super) const FRAME_BYTES: usize = 32 * 1024;
 const HANDSHAKE: Duration = Duration::from_secs(8);
@@ -72,6 +73,8 @@ enum FirstFrame {
 #[derive(Deserialize)]
 #[serde(tag = "type", deny_unknown_fields)]
 enum ClientFrame {
+    #[serde(rename = "voice.start")]
+    VoiceStart { turn: u64 },
     #[serde(rename = "timer.request")]
     Timer {
         interaction: String,
@@ -157,7 +160,12 @@ fn snapshot(
     )?)
 }
 
-pub async fn serve(listener: TcpListener, identity: Identity, dir: Directory) -> Result<()> {
+pub async fn serve(
+    listener: TcpListener,
+    identity: Identity,
+    dir: Directory,
+    worker: Option<Arc<[String]>>,
+) -> Result<()> {
     let _server_lock = dir.start_server()?;
     let scheduler = dir.clone();
     tokio::spawn(async move {
@@ -173,7 +181,7 @@ pub async fn serve(listener: TcpListener, identity: Identity, dir: Directory) ->
         "Goodwin Server listening on wss://{}",
         listener.local_addr()?
     );
-    let router = crate::panel::router(dir, identity.trust_pem);
+    let router = crate::panel::router(dir, identity.trust_pem, worker);
     loop {
         let (tcp, peer) = listener.accept().await?;
         let Ok(slot) = slots.clone().try_acquire_owned() else {
@@ -218,7 +226,11 @@ async fn read(socket: &mut Socket) -> Result<String> {
     }
 }
 
-pub(super) async fn connection(mut socket: Socket, dir: Directory) -> Result<()> {
+pub(super) async fn connection(
+    mut socket: Socket,
+    dir: Directory,
+    worker: Option<Arc<[String]>>,
+) -> Result<()> {
     let first = serde_json::from_str(&timeout(HANDSHAKE, read(&mut socket)).await??)?;
     let session = match first {
         FirstFrame::Pair { home_id, invite } => {
@@ -245,6 +257,7 @@ pub(super) async fn connection(mut socket: Socket, dir: Directory) -> Result<()>
                     Arc::new(s),
                     features.iter().any(|f| f == FEATURE),
                     features.iter().any(|f| f == "timers-v1"),
+                    worker.filter(|_| features.iter().any(|f| f == crate::home_voice::FEATURE)),
                 ),
                 None => {
                     return send(&mut socket, json!({"type":"error","code":"unauthorized"})).await;
@@ -252,8 +265,8 @@ pub(super) async fn connection(mut socket: Socket, dir: Directory) -> Result<()>
             }
         }
     };
-    let (session, alarms, timers) = session;
-    let result = active(&mut socket, &dir, &session, alarms, timers).await;
+    let (session, alarms, timers, worker) = session;
+    let result = active(&mut socket, &dir, &session, alarms, timers, worker.as_ref()).await;
     database(&dir, move |db| db.disconnect(&session)).await?;
     result
 }
@@ -264,9 +277,13 @@ async fn active(
     s: &Arc<Session>,
     alarms: bool,
     timers: bool,
+    worker: Option<&Arc<[String]>>,
 ) -> Result<()> {
     let mut deadline = Instant::now() + LEASE;
     let mut features = vec!["inventory"];
+    if worker.is_some() {
+        features.push(crate::home_voice::FEATURE);
+    }
     if timers {
         features.push("timers-v1");
     }
@@ -280,10 +297,17 @@ async fn active(
         "maxFrameBytes":FRAME_BYTES,"maxInFlight":1,"serverTime":now()?}),
     )
     .await?;
+    let mut last_turn = 0;
     loop {
         let frame = timeout_at(deadline, read(socket)).await??;
         let session = s.clone();
         match serde_json::from_str(&frame)? {
+            ClientFrame::VoiceStart { turn } => {
+                let worker = worker.context("Voice feature not negotiated")?;
+                ensure!(turn > last_turn, "Replayed voice turn");
+                last_turn = turn;
+                voice::run(socket, dir, s, turn, worker, &mut deadline).await?;
+            }
             ClientFrame::Timer {
                 interaction,
                 request,

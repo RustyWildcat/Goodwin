@@ -120,6 +120,18 @@ Each installed package entry contains `id`, `version` and `state` (`ready`, `dis
 
 Run `cargo test --locked -p goodwin-server` for the loopback fixture. It starts the binary, generates a temporary TLS identity, pairs simulated Stations, publishes inventories and restarts the server with the same data.
 
+## Voice sessions
+
+To route activated microphones to a server-side audio handler, append `--voice-worker <program> [args...]` to the server's `serve` command. The server starts one instance of the configured program per committed utterance. The program reads mono signed 16-bit little-endian PCM at 16 kHz from standard input until EOF and writes a mono PCM reply at 24 kHz to standard output. Exit successfully after the last sample. The server terminates the worker when the turn is interrupted or its socket closes. With the option omitted, speakers use their configured local assistants.
+
+Both peers must negotiate `voice-pcm-v1` in the authenticated control handshake. The Station opens a turn with `{"type":"voice.start","turn":1}` and waits for `voice.ready` with the matching turn and input/output rates. Turn numbers start above zero and increase on the same connection. Wake detection, microphone mute, recognition gain, speech-end detection and playback interruption run on the Station.
+
+Each binary message contains an eight-byte turn number and a four-byte sequence number, both unsigned big-endian, followed by up to 4096 bytes of whole PCM samples. Each direction has its own sequence starting at zero. The server accepts up to 18 seconds of microphone PCM per turn. The Station sends `voice.commit` with the turn and the total number of input `chunks`, then sends `voice.pull` with that turn for each output chunk. One pull permits one binary chunk or a terminal `voice.end` or `voice.error` carrying the output chunk count. A sequence gap aborts the stream. Heartbeats continue during capture and playback.
+
+On completion or interruption the Station drops the player, sends `voice.stop` with the turn, and discards outstanding audio until the matching `voice.stopped` acknowledgement. A reconnect starts with fresh queues and turn numbers. Audio is held in memory during transport.
+
+After building both debug binaries, run `python server/tests/voice.py` with Python's `cryptography` package installed. The fixture starts two paired Stations with synthetic microphones and independent players, interrupts one speaker with new speech, and breaks its connection while the other completes playback.
+
 ## Home timers
 
 Sign in to the server panel, select a home, and open **Home timers**. Choose an origin speaker and duration. **Follow me** uses the owner's most recent confirmed room observation within five minutes and falls back to the original room when needed. Selecting a room explicitly restricts delivery to that room. The speaker panel and its voice tools continue to manage local plugin timers, including timers created before pairing.

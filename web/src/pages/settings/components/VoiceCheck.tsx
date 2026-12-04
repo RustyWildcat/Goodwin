@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { Button } from "../../../components/ui-kit/Button";
 import { Disclosure } from "../../../components/ui-kit/Disclosure";
 import { SaveActions } from "../../../components/ui-kit/SaveActions";
@@ -236,7 +236,7 @@ export function RequestDetails(props: Omit<ReportProps, "report"> & { report: Vo
     <Show when={props.stale} fallback={
       <Show when={props.report.error} fallback={<StatusIndicator tone="success">{props.t.completed}</StatusIndicator>}>{code => <>
         <InlineError announce={false}>{failure(code())}</InlineError>
-        <FailureAction t={props.t} code={code()} stage={details().error_stage ?? props.report.stage} />
+        <FailureAction t={props.t} code={code()} stage={details().error_stage ?? props.report.stage} homeServer={details().home_server} />
       </>}</Show>
     }>
       <StatusIndicator tone="pending">{props.t.firstRun.repeatTest}</StatusIndicator>
@@ -252,11 +252,14 @@ export function RequestDetails(props: Omit<ReportProps, "report"> & { report: Vo
     </Show>
     <Disclosure title={props.t.requestConfiguration} open={props.showConfiguration}>
       <dl class={styles.configuration}>
-        <Show when={details().realtime} fallback={<>
+        <Switch fallback={<>
           <dt>{props.t.transcriptionProvider}</dt><dd>{modelLabel(details().transcription, props.t)}</dd>
           <dt>{props.t.chatProvider}</dt><dd>{modelLabel(details().chat, props.t)}</dd>
           <dt>{props.t.speechProvider}</dt><dd>{modelLabel(details().speech, props.t)}</dd>
-        </>}>{model => <><dt>{props.t.realtimeVoice}</dt><dd>{modelLabel(model(), props.t)}</dd></>}</Show>
+        </>}>
+          <Match when={details().home_server}>{url => <><dt>{props.t.homeServer}</dt><dd>{url()}</dd></>}</Match>
+          <Match when={details().realtime}>{model => <><dt>{props.t.realtimeVoice}</dt><dd>{modelLabel(model(), props.t)}</dd></>}</Match>
+        </Switch>
         <Show when={details().playback}>{mode => <>
           <dt>{props.t.timingStages.playing}</dt><dd>{props.t.playbackModes[mode()]}</dd>
         </>}</Show>
@@ -265,10 +268,13 @@ export function RequestDetails(props: Omit<ReportProps, "report"> & { report: Vo
   </div>;
 }
 
-function FailureAction(props: { t: Words; code: string; stage?: Stage }) {
+function FailureAction(props: { t: Words; code: string; stage?: Stage; homeServer?: string }) {
   const panel = usePanel();
   const recovery = () => {
     const t = props.t.voiceRecovery;
+    if (props.homeServer && (props.code === "provider_unavailable" || props.code === "provider_failed")) {
+      return { href: settingsSectionPath("home-server"), label: props.t.homeServer };
+    }
     if (panel.builtinProvider()) {
       if (props.code === "microphone" || props.code === "no_speech") {
         return { hint: props.t.embedded.pushToTalkHint };

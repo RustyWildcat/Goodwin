@@ -29,6 +29,9 @@ use crate::{plugins::Plugins, station::Player};
 #[path = "../../../shared/alarm_command.rs"]
 mod alarm_command;
 mod alarms;
+pub(crate) mod voice;
+#[path = "../../../shared/home_voice.rs"]
+mod wire;
 use alarms::AlarmExecutor;
 
 const FILE: &str = "home-server.json";
@@ -88,6 +91,7 @@ impl Endpoint {
         let port = self.url.port().unwrap_or(443);
         timeout(IO_TIMEOUT, async {
             let tcp = TcpStream::connect((host, port)).await?;
+            tcp.set_nodelay(true)?;
             let tls = self
                 .tls
                 .connect(ServerName::try_from(host.to_owned())?, tcp)
@@ -179,6 +183,8 @@ pub(crate) struct LinkStatus {
     url: Option<String>,
     home: Option<String>,
     state: LinkState,
+    #[serde(skip)]
+    voice: Option<voice::Link>,
 }
 
 #[derive(Default, Clone, Copy, Serialize)]
@@ -194,6 +200,12 @@ enum LinkState {
 }
 
 impl HomeConnection {
+    pub(crate) fn voice(&self) -> Option<(voice::Link, String)> {
+        let status = self.status.borrow();
+        let link = status.voice.as_ref().filter(|link| !link.is_closed())?;
+        Some((link.clone(), status.url.clone()?))
+    }
+
     pub(crate) fn status(&self) -> LinkStatus {
         self.status.borrow().clone()
     }
@@ -218,7 +230,7 @@ impl HomeConnection {
             tokio::select! {
                 biased;
                 _ = reload.changed() => {}
-                () = run(dir.clone(), plugins.clone(), player.clone(), self.status.clone()) => {
+                () = run(dir.clone(), plugins.clone(), player.clone(), self) => {
                     // With no binding or a revoked credential, wait for a successful pairing.
                     let _ = reload.changed().await;
                 }
@@ -227,7 +239,8 @@ impl HomeConnection {
     }
 }
 
-async fn run(dir: PathBuf, plugins: Plugins, player: Player, status: watch::Sender<LinkStatus>) {
+async fn run(dir: PathBuf, plugins: Plugins, player: Player, connection: &HomeConnection) {
+    let status = &connection.status;
     let file = match fs::File::open(dir.join(FILE)) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return,
@@ -246,6 +259,7 @@ async fn run(dir: PathBuf, plugins: Plugins, player: Player, status: watch::Send
         url: Some(enrollment.url.clone()),
         home: Some(enrollment.home.clone()),
         state: LinkState::Connecting,
+        voice: None,
     });
     let Ok(endpoint) = Endpoint::new(&enrollment.url, &enrollment.ca) else {
         status.send_modify(|s| s.state = LinkState::Invalid);
@@ -261,7 +275,7 @@ async fn run(dir: PathBuf, plugins: Plugins, player: Player, status: watch::Send
             &plugins,
             &alarms,
             &mut delay,
-            &status,
+            connection,
         )
         .await
         .is_ok()
@@ -284,13 +298,13 @@ async fn session(
     plugins: &Plugins,
     alarms: &AlarmExecutor,
     delay: &mut Duration,
-    status: &watch::Sender<LinkStatus>,
+    connection: &HomeConnection,
 ) -> Result<()> {
     let mut socket = endpoint.connect().await?;
     let welcome = exchange(
         &mut socket,
         json!({"type":"hello","homeId":enrollment.home,
-        "credential":enrollment.credential,"versions":[1],"features":["inventory",alarm_command::FEATURE]}),
+        "credential":enrollment.credential,"versions":[1],"features":["inventory",alarm_command::FEATURE,wire::FEATURE]}),
     )
     .await?;
     if welcome["type"] == "error" && welcome["code"] == "unauthorized" {
@@ -330,6 +344,12 @@ async fn session(
     };
     let mut previous = None;
     let mut revision = 0u64;
+    let (link, mut calls) = tokio::sync::mpsc::channel(1);
+    let voice_enabled = welcome["features"]
+        .as_array()
+        .is_some_and(|features| features.iter().any(|f| f == wire::FEATURE));
+    let heartbeat = Duration::from_secs(heartbeat);
+    let mut turn = 0;
     loop {
         let packages = plugins.inventory_packages();
         if previous.as_ref() != Some(&packages) {
@@ -347,7 +367,10 @@ async fn session(
                     && ack["applied"] == true,
                 "Inventory rejected"
             );
-            status.send_modify(|s| s.state = LinkState::Online);
+            connection.status.send_modify(|s| {
+                s.state = LinkState::Online;
+                s.voice = voice_enabled.then(|| link.clone());
+            });
             previous = Some(packages);
             *delay = Duration::from_secs(1);
         }
@@ -362,7 +385,17 @@ async fn session(
                 )
                 .await?;
         }
-        sleep(Duration::from_secs(heartbeat)).await;
+        tokio::select! {
+            Some(call) = calls.recv(), if voice_enabled => {
+                turn += 1;
+                voice::serve(&mut socket, turn, call, heartbeat).await?;
+            }
+            frame = socket.next() => match frame.transpose()? {
+                Some(Message::Ping(_) | Message::Pong(_)) => {}
+                _ => bail!("Home server closed or sent an unexpected message"),
+            },
+            () = sleep(heartbeat) => {}
+        }
     }
 }
 

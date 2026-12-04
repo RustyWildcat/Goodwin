@@ -264,6 +264,15 @@ impl Directory {
         Ok(())
     }
 
+    pub fn check_session(&self, s: &Session) -> Result<()> {
+        self.db()?.query_row(
+            "SELECT 1 FROM devices WHERE home=?1 AND id=?2 AND session=?3 AND valid_until>?4",
+            params![s.home, s.device, s.id, now()?],
+            |_| Ok(()),
+        )?;
+        Ok(())
+    }
+
     pub fn inventory(&self, s: &Session, revision: i64, snapshot: &str) -> Result<bool> {
         let mut db = self.db()?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;

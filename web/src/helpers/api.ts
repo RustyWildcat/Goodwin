@@ -116,6 +116,7 @@ export interface Report {
 }
 
 export interface VoiceReport extends Report {
+  home_server?: string;
   realtime?: VoiceModel;
   actions?: { tool: string; status: string; failed: boolean }[];
   started_at_ms: number;
