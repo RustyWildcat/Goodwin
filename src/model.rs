@@ -2,6 +2,8 @@
 mod esp32s3_generic;
 #[cfg(goodwin_model = "mini3")]
 mod mini3;
+#[cfg(any(test, goodwin_model = "esp32s3-generic"))]
+pub(crate) mod voice_light;
 
 #[cfg(goodwin_model = "esp32s3-generic")]
 pub(crate) use esp32s3_generic::*;

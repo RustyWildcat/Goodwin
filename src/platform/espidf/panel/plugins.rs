@@ -3,7 +3,10 @@ use std::io::{self, Read};
 use esp_idf_svc::{http::Method, io::Write};
 use goodwin_error::{Result, ensure};
 use goodwin_plugin::HttpRequest;
+use goodwin_plugin::provider::{Capability, Model, ModelCatalog};
+use serde::Serialize;
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 use crate::plugins::{Failure, connections, settings::BODY_LIMIT as SETTINGS_BODY_LIMIT};
 
@@ -12,7 +15,45 @@ use crate::platform::espidf::plugins::Plugins;
 
 type PanelRequest<'a, 'b> = Request<&'a mut EspHttpConnection<'b>>;
 
-pub(super) fn handle(mut request: PanelRequest<'_, '_>, plugins: &Plugins) -> Result<()> {
+type CatalogKey = (String, Capability, (String, u64));
+
+#[derive(Default)]
+pub(super) struct ModelLists {
+    cache: Arc<super::catalogs::Cache<CatalogKey, ModelCatalog, 3>>,
+    jobs: super::Jobs<Vec<u8>>,
+}
+
+#[derive(Serialize)]
+struct ModelsPage<'a> {
+    models: &'a [Model],
+    default: Option<&'a str>,
+    available: bool,
+    next: Option<usize>,
+    selected: Option<&'a Model>,
+}
+
+fn models_page<'a>(catalog: &'a ModelCatalog, page: &super::catalogs::Page) -> ModelsPage<'a> {
+    let (models, next) = page.slice(&catalog.models);
+    let default = catalog.default.as_deref();
+    let selected = page
+        .selected
+        .as_deref()
+        .or(default)
+        .and_then(|id| catalog.models.iter().find(|m| m.id == id));
+    ModelsPage {
+        models,
+        default,
+        available: catalog.available,
+        next,
+        selected,
+    }
+}
+
+pub(super) fn handle(
+    mut request: PanelRequest<'_, '_>,
+    plugins: &Arc<Plugins>,
+    lists: &ModelLists,
+) -> Result<()> {
     let method = request.method();
     let uri = request.uri().to_owned();
     let (path, query) = uri
@@ -20,6 +61,16 @@ pub(super) fn handle(mut request: PanelRequest<'_, '_>, plugins: &Plugins) -> Re
         .map_or((uri.as_str(), None), |(path, query)| (path, Some(query)));
     let result: Result<(), Failure> = match (method, path) {
         (Method::Get, "/api/plugins") => return send_json(request, &plugins.catalog()),
+        (Method::Post, "/api/plugin-models/result") => {
+            let Ok(ticket) = super::read_json::<super::OperationTicket>(&mut request) else {
+                return problem(request, 400, "invalid_request");
+            };
+            return match lists.jobs.take(&ticket.operation, "plugin_unavailable") {
+                Ok(None) => super::send_pending(request),
+                Ok(Some(bytes)) => send(request, 200, "application/json", &bytes, &[]),
+                Err((status, code)) => problem(request, status, code),
+            };
+        }
         (Method::Put, path) if path.starts_with("/api/plugin-enabled/") => {
             let Ok(enabled) = super::read_json::<bool>(&mut request) else {
                 return failure(request, Failure::InvalidSettings);
@@ -38,6 +89,40 @@ pub(super) fn handle(mut request: PanelRequest<'_, '_>, plugins: &Plugins) -> Re
                 return failure(request, Failure::NotFound);
             };
             let provider = provider.replace("%3A", ":").replace("%3a", ":");
+            if query.is_some() {
+                let Some(page) = super::catalogs::Page::parse(query) else {
+                    return problem(request, 400, "invalid_request");
+                };
+                let revision = match plugins.catalog_revision(&provider, capability) {
+                    Ok(revision) => revision,
+                    Err(error) => return failure(request, error),
+                };
+                let key = (provider, capability, revision);
+                if let Some(catalog) = lists.cache.get(&key) {
+                    return send_json(request, &models_page(&catalog, &page));
+                }
+                let cache = Arc::clone(&lists.cache);
+                let plugins = Arc::clone(plugins);
+                let ticket =
+                    lists
+                        .jobs
+                        .submit("goodwin-model-list", 24 * 1024, (409, "busy"), || {
+                            Ok(move || {
+                                let catalog = Arc::new(
+                                    plugins
+                                        .models(&key.0, capability)
+                                        .map_err(|e| (e.status(), e.code()))?,
+                                );
+                                let bytes = goodwin_json::to_vec(&models_page(&catalog, &page))
+                                    .map_err(|_| (500, "internal"))?;
+                                if catalog.available {
+                                    cache.put(key, catalog);
+                                }
+                                Ok(bytes)
+                            })
+                        });
+                return super::send_ticket(request, ticket);
+            }
             return match plugins.models(&provider, capability) {
                 Ok(models) => send_json(request, &models),
                 Err(error) => failure(request, error),

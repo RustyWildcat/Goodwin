@@ -1,5 +1,5 @@
 import { useLocation } from "@solidjs/router";
-import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { PageHeader } from "../../components/PageHeader";
 import { Button } from "../../components/ui-kit/Button";
 import { ChoicePicker } from "../../components/ui-kit/ChoicePicker";
@@ -36,7 +36,7 @@ export function ProviderConnectionsPage(props: { plugin: Plugin }) {
   const changedEndpoint = () => Boolean(current() && (current()!.protocol !== draft().protocol || current()!.baseUrl !== baseUrl()));
   const dirty = () => Boolean(draft().key || draft().clearKey || draft().name !== (current()?.name ?? "") ||
     draft().protocol !== (current()?.protocol ?? "openai") || draft().baseUrl !== (current()?.baseUrl ?? ""));
-  const route = () => `plugin-connections/${encodeURIComponent(props.plugin.id)}`;
+  const route = createMemo(() => `plugin-connections/${encodeURIComponent(props.plugin.id)}`);
   protectDraft(dirty, pathname => pathname.replace(/\/$/, "") === pluginSettingsPath(props.plugin.id));
   let generation = 0;
 
@@ -65,7 +65,7 @@ export function ProviderConnectionsPage(props: { plugin: Plugin }) {
     }
   }
 
-  createEffect(() => [props.plugin.id, location.search], () => { void load(); });
+  createEffect(() => [route(), location.search], () => { void load(); });
   onCleanup(() => { generation++; });
 
   function edit(changes: Partial<Draft>) {

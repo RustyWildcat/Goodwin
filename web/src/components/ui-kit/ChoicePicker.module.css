@@ -59,6 +59,10 @@
 .list li[data-active=true] { background: var(--active-soft); outline: 1px solid var(--gw-color-control-border); outline-offset: -1px; }
 .list li[aria-selected=true] svg { color: var(--accent); }
 .empty { padding: 16px; text-align: center; }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 12px; border-top: 1px solid var(--edge); }
+.pager span { font-size: .82rem; text-align: center; }
+.pager button { min-height: 44px; padding-inline: 8px; color: var(--accent); background: transparent; border: 0; }
+.pager button:disabled { color: var(--muted); opacity: .6; }
 .action { padding: 12px 18px; min-height: 46px; border-top: 1px solid var(--edge); font-size: .87rem; font-weight: 620; }
 .action:focus-visible { outline-offset: -4px; }
 @media (hover: hover) {

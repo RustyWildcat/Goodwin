@@ -1,3 +1,12 @@
+#[cfg(any(
+    test,
+    all(
+        target_os = "espidf",
+        any(feature = "wasm-plugins", feature = "wake-tflite")
+    )
+))]
+pub(crate) mod catalogs;
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]

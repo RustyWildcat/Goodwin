@@ -304,20 +304,24 @@ impl Worker {
     }
 }
 
-fn process(job: Job, panel: &Panel, output: &mpsc::SyncSender<PlaybackRequest>) {
+fn process(job: Job, panel: &Arc<Panel>, output: &mpsc::SyncSender<PlaybackRequest>) {
     let state = &panel.state;
     match job {
         Job::Chat(context, message, history, use_tools) => {
             let provider = context.provider(panel, None);
             let answer = wait_for_network(panel, provider.https(), || false).and_then(|()| {
-                provider.chat(&message, history, use_tools, |_chunk| {
+                #[cfg(feature = "wasm-plugins")]
+                let updates = Arc::clone(panel);
+                provider.chat(&message, history, use_tools, move |_chunk| {
                     #[cfg(feature = "wasm-plugins")]
-                    State::lock(state).chat_chunk(_chunk);
+                    State::lock(&updates.state).chat_chunk(_chunk);
                 })
             });
             State::lock(state).finish_chat(answer);
         }
         Job::Voice(job, wav) => {
+            #[cfg(feature = "wasm-plugins")]
+            let _connections = super::plugins::services::VoiceConnections;
             let provider = job.provider(panel);
             let streaming = provider.streaming();
             let ready =
@@ -464,38 +468,32 @@ impl Turn for EspTurn<'_> {
                     incoming,
                     done,
                 ));
-                let streamed = self.provider.stream_speech(&text, |pcm| {
-                    goodwin_error::ensure!(
-                        self.request.failure().is_none(),
-                        "Voice request cancelled"
-                    );
+                let request = self.request.clone();
+                let output = self.output.clone();
+                let data = chunks.clone();
+                let streamed = self.provider.stream_speech(&text, move |pcm| {
+                    goodwin_error::ensure!(request.failure().is_none(), "Voice request cancelled");
                     if pcm.is_empty() {
                         return Ok(());
                     }
                     if let Some(request) = pending.take() {
-                        self.output
+                        output
                             .send(request)
                             .map_err(|_| goodwin_error::report!("Audio task stopped"))?;
                     }
-                    chunks
-                        .send(Chunk::Pcm(pcm.to_vec()))
+                    data.send(Chunk::Pcm(pcm.to_vec()))
                         .map_err(|_| goodwin_error::report!("Audio task stopped"))?;
                     Ok(())
                 });
-                if pending.is_some() {
-                    streamed.map_err(provider_failure)?;
-                    return Err(Failure::Playback);
-                }
                 if streamed.is_ok() {
                     let _ = chunks.send(Chunk::End);
                 }
                 drop(chunks);
-                finished
-                    .recv()
-                    .map_err(|_| Failure::Playback)?
-                    .map_err(playback_failure)?;
+                let played = finished.recv();
                 streamed.map_err(provider_failure)?;
-                return Ok(());
+                return played
+                    .map_err(|_| Failure::Playback)?
+                    .map_err(playback_failure);
             }
         }
         finished

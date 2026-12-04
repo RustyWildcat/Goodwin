@@ -36,6 +36,7 @@ macro_rules! embedded_asset {
 
 pub(crate) const ASSETS: &[Asset] = &[
     embedded_asset!("panel.js", "text/javascript; charset=utf-8"),
+    embedded_asset!("openrouter-models.js", "text/javascript; charset=utf-8"),
     embedded_asset!("plugin-runtime-v1.js", "text/javascript; charset=utf-8"),
     embedded_asset!("panel.css", "text/css; charset=utf-8"),
     embedded_asset!("panel-licenses.md", "text/plain; charset=utf-8"),

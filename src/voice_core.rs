@@ -244,7 +244,11 @@ pub(crate) use gain::RecordingGain;
 pub(crate) const CAPTURE_HZ: u32 = 16_000;
 pub(crate) const RECORDING_LIMIT: usize = CAPTURE_HZ as usize * 16;
 
-#[cfg(any(not(target_os = "espidf"), feature = "wasm-plugins"))]
+#[cfg(any(test, target_os = "espidf"))]
+pub(crate) fn speaker_slot(sample: i32, percent: u8) -> [u8; 4] {
+    ((sample * i32::from(percent) / 100) << 16).to_le_bytes()
+}
+
 pub(crate) fn timer_signal_pcm(sample_rate: u32) -> Vec<u8> {
     let count = sample_rate / 3;
     let fade = sample_rate as f32 / 50.0;
@@ -414,6 +418,19 @@ pub(crate) fn strip_wake_word<'a>(text: &'a str, wake_word: &str) -> &'a str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn speaker_volume_scales_signed_samples_before_packing_the_i2s_slot() {
+        for sample in [-32768, -16000, 0, 16000, 32767] {
+            for percent in [0, 1, 25, 50, 100] {
+                let slot = super::speaker_slot(sample, percent);
+                assert_eq!(&slot[..2], &[0, 0]);
+                assert_eq!(
+                    i32::from(i16::from_le_bytes([slot[2], slot[3]])),
+                    sample * i32::from(percent) / 100
+                );
+            }
+        }
+    }
     use super::*;
 
     #[test]

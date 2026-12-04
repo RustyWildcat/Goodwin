@@ -76,6 +76,7 @@ pub(super) struct State {
     #[cfg(feature = "wake-tflite")]
     pub wake_model: Option<crate::wake_catalog::Selection>,
     active: Option<Request>,
+    voice_failed_at: Option<Instant>,
     last: Option<Report>,
     last_probe: Option<Report>,
     last_voice: Option<VoiceReport>,
@@ -109,6 +110,14 @@ impl State {
 
     pub fn busy(&self) -> bool {
         self.active.is_some()
+    }
+
+    pub fn voice_indicator(&self) -> (Option<Stage>, Option<Instant>) {
+        let stage = self.active.as_ref().and_then(|active| {
+            active.voice_request.as_ref()?.check().ok()?;
+            Some(active.report.stage)
+        });
+        (stage, self.voice_failed_at)
     }
 
     pub fn awaiting_speech(&self) -> bool {
@@ -158,6 +167,7 @@ impl State {
 
     pub fn start_voice(&mut self, source: Source) -> VoiceRequest {
         use goodwin_plugin::provider::Capability;
+        self.voice_failed_at = None;
         if source != Source::FollowUp {
             self.voice_history_after = self.next_message;
         }
@@ -265,6 +275,19 @@ impl State {
             return false;
         }
         let error = request.failure().or(error);
+        if matches!(
+            error,
+            Some(
+                Failure::Microphone
+                    | Failure::Model
+                    | Failure::ProviderFailed
+                    | Failure::ProviderUnavailable
+                    | Failure::Playback
+                    | Failure::NoSpeech
+            )
+        ) {
+            self.voice_failed_at = Some(Instant::now());
+        }
         let continue_dialogue = error.is_none()
             && active.report.stage == Stage::Playing
             && matches!(

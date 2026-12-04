@@ -15,7 +15,11 @@ use crate::{
 #[derive(Clone, Serialize)]
 #[serde(untagged)]
 pub(super) enum Completion {
-    Catalog { tag: String, models: Vec<Selection> },
+    Catalog {
+        tag: String,
+        models: Vec<Selection>,
+        next: Option<usize>,
+    },
     Installed(Selection),
 }
 
@@ -37,13 +41,22 @@ pub(super) fn handle(
     } else {
         None
     };
+    let Some(page) = super::catalogs::Page::parse(request.uri().split_once('?').map(|(_, q)| q))
+    else {
+        return problem(request, 400, "invalid_request");
+    };
+    if install.is_none()
+        && let Some(catalog) = panel.wake_cache.get(&())
+    {
+        return send_json(request, &catalog_page(&catalog, &page));
+    }
     let ticket = panel.wake_jobs.submit(
         "goodwin-wake-model",
         20 * 1024,
         (409, "wake_model_busy"),
         || {
             let panel = Arc::clone(panel);
-            Ok(move || process(&panel, install))
+            Ok(move || process(&panel, install, page))
         },
     );
     send_ticket(request, ticket)
@@ -63,20 +76,30 @@ pub(super) fn result(
     }
 }
 
-fn process(panel: &Panel, install: Option<InstallWakeModel>) -> Outcome<Completion> {
-    let catalog = wake_models::catalog().map_err(|error| {
+fn catalog_page(
+    catalog: &crate::wake_catalog::Catalog,
+    page: &super::catalogs::Page,
+) -> Completion {
+    let (models, next) = page.slice(&catalog.models);
+    Completion::Catalog {
+        tag: catalog.tag.clone(),
+        models: models.iter().map(|m| m.selection.clone()).collect(),
+        next,
+    }
+}
+
+fn process(
+    panel: &Panel,
+    install: Option<InstallWakeModel>,
+    page: super::catalogs::Page,
+) -> Outcome<Completion> {
+    let catalog = Arc::new(wake_models::catalog().map_err(|error| {
         log::warn!("Fetch wake model catalog: {error:#}");
         (502, "wake_catalog_unavailable")
-    })?;
+    })?);
+    panel.wake_cache.put((), Arc::clone(&catalog));
     let Some(install) = install else {
-        return Ok(Completion::Catalog {
-            tag: catalog.tag,
-            models: catalog
-                .models
-                .into_iter()
-                .map(|model| model.selection)
-                .collect(),
-        });
+        return Ok(catalog_page(&catalog, &page));
     };
     if catalog.tag != install.tag {
         return Err((409, "wake_catalog_changed"));

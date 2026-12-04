@@ -4,6 +4,14 @@
 
 ### English
 
+- Fixed distorted ESP32-S3 speaker output at low volume by correcting the I²S transmit clock divider.
+- ESP32-S3 speaker volume can be set from 0 to 100% in Diagnostics. The setting also applies to the test tone and timer alarms and survives a restart.
+- On ESP32-S3 boards with an RGB LED on GPIO48, colors show wake detection, recording, recognition, response generation, synthesis, playback and voice errors.
+- ESP32-S3 diagnostics can play a local test tone to check the amplifier and speaker wiring.
+- ESP32-S3 keeps the I²S clock running while the amplifier plays a reply. Streamed provider calls now reuse the cloud task, saving 28 KiB of internal stack memory.
+- Voice requests on ESP32-S3 take priority over model catalog downloads. Consecutive stages reuse the connection when the provider supports HTTP keep-alive.
+- Provider and wake-word model pickers page through cached catalogs. On ESP32-S3, the browser loads OpenRouter's public lists without an API key. The board fetches other catalogs in the background and returns up to 20 models per page.
+- Editing a provider connection on ESP32-S3 now keeps unsaved changes and keyboard focus while the panel refreshes.
 - Home timers survive server restarts and can ring in a selected room or follow the owner's recent presence. The server panel shows delivery outcomes and supports creating and cancelling timers.
 - Goodwin Server can play a timer sound on a selected paired speaker. After a disconnect it recovers the recorded outcome without sounding the same alarm twice.
 - Pair Mini 3 from the server and speaker web panels. Owners can create a room and invitation, see the connected speaker and its plugins, and revoke access without restarting either service.
@@ -19,6 +27,14 @@
 
 ### Русский
 
+- Исправлен хрип динамика ESP32-S3 на малой громкости: скорректирован делитель тактовой частоты передатчика I²S.
+- В диагностике ESP32-S3 можно установить громкость динамика от 0 до 100%. Настройка действует также на тестовый сигнал и таймеры и сохраняется после перезагрузки.
+- На ESP32-S3 с RGB-светодиодом на GPIO48 цвет показывает срабатывание вейк-слова, запись, распознавание, подготовку ответа, синтез, воспроизведение и ошибки голосового запроса.
+- В диагностике ESP32-S3 можно воспроизвести локальный сигнал для проверки подключения усилителя и динамика.
+- ESP32-S3 подаёт тактовый сигнал I²S на усилитель до конца воспроизведения ответа. Потоковые ответы провайдера обрабатываются в существующей задаче, что экономит 28 КиБ внутренней памяти под стек.
+- На ESP32-S3 голосовой запрос получает приоритет перед загрузкой каталога моделей. Последовательные этапы используют одно соединение, если провайдер поддерживает HTTP keep-alive.
+- Списки моделей провайдера и активации поддерживают постраничный просмотр и кэширование. В панели ESP32-S3 публичные списки OpenRouter загружает браузер без API-ключа. Остальные каталоги плата загружает в фоне и отдаёт до 20 моделей за запрос.
+- При редактировании подключения провайдера на ESP32-S3 фоновое обновление панели сохраняет введённые значения и фокус в поле.
 - Домашние таймеры сохраняются после перезапуска сервера и могут прозвучать в выбранной комнате или там, где недавно был владелец. В панели сервера можно поставить и отменить таймер и увидеть результат доставки.
 - Goodwin Server может подать сигнал таймера на выбранной колонке. После обрыва связи сервер запрашивает сохранённый результат, и колонка не повторяет сигнал.
 - Мини 3 можно привязать через веб-панели сервера и колонки. Владелец может создать комнату и приглашение, увидеть подключённую колонку и её плагины и отозвать доступ без перезапуска служб.

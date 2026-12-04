@@ -191,7 +191,13 @@ class Provider(BaseHTTPRequestHandler):
             if not headers_sent:
                 self.send_response(status)
                 self.send_header("Content-Type", content_type)
-            self.send_header("Connection", "close")
+            keep = (self.server.plugin_provider and self.path == "/v1/chat/completions"
+                    and content_type == "application/json")
+            if keep:
+                self.server.voice_peer = self.client_address
+            elif self.path == "/v1/audio/speech" and self.server.plugin_provider:
+                assert self.client_address == self.server.voice_peer, "Speech opened a second connection"
+            self.send_header("Connection", "keep-alive" if keep else "close")
             if content_type in ("audio/pcm", "text/event-stream"):
                 self.send_header("Transfer-Encoding", "chunked")
                 self.end_headers()
@@ -1173,6 +1179,7 @@ def run_emulator(args, flash, board, output, server):
                             panel.verify_panel_contract()
                             panel.verify_asset_cache()
                             panel.set_system_prompt()
+                        panel.request("/api/test/speaker", "POST", {}, 204)
                         panel.configure_and_chat(args.stream_speech, args.provider_package, server.release_chat, args.dialogue)
                         if args.timers_package:
                             panel.install_timers(args.timers_package)

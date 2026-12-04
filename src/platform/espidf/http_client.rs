@@ -15,10 +15,17 @@ pub(super) struct HttpClient<'a>(pub(super) Option<&'a VoiceRequest>);
 pub(super) struct HttpCall<'a> {
     pub(super) deadline: Instant,
     pub(super) request: Option<&'a VoiceRequest>,
+    pub(super) catalog_cancel: Option<&'a std::sync::atomic::AtomicBool>,
 }
 
 impl HttpCall<'_> {
     pub(super) fn check(&self) -> Result<()> {
+        ensure!(
+            !self
+                .catalog_cancel
+                .is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed)),
+            "Model catalog interrupted by a provider request"
+        );
         ensure!(
             self.request
                 .is_none_or(|request| request.failure().is_none()),
@@ -37,6 +44,7 @@ impl HttpCall<'_> {
 pub(super) struct ProviderHttp {
     raw: sys::esp_http_client_handle_t,
     headers: Box<ResponseHeaders>,
+    request_headers: Vec<CString>,
 }
 
 #[derive(Default)]
@@ -45,16 +53,7 @@ struct ResponseHeaders {
 }
 
 impl ProviderHttp {
-    pub(super) fn start(
-        url: &str,
-        get: bool,
-        headers: &[(&str, &str)],
-        body: &[&[u8]],
-        timeout: Duration,
-        call: HttpCall<'_>,
-    ) -> Result<(Self, u16)> {
-        call.check()?;
-        let url = CString::new(url)?;
+    fn new(url: &CStr, get: bool, timeout: Duration) -> Result<Self> {
         let mut response = Box::<ResponseHeaders>::default();
         // SAFETY: init copies the URL. The callback data has a stable address until cleanup.
         let raw = unsafe {
@@ -75,10 +74,14 @@ impl ProviderHttp {
             })
         };
         ensure!(!raw.is_null(), "Initialize provider HTTP client");
-        let client = Self {
+        Ok(Self {
             raw,
             headers: response,
-        };
+            request_headers: Vec::new(),
+        })
+    }
+
+    fn apply_headers(&mut self, headers: &[(&str, &str)]) -> Result<i32> {
         let mut length = 0;
         for &(name, value) in headers {
             if name.eq_ignore_ascii_case("Content-Length") {
@@ -90,14 +93,70 @@ impl ProviderHttp {
             let name = CString::new(name)?;
             let value = CString::new(value)?;
             // SAFETY: the live client copies both NUL-terminated header strings.
-            esp!(unsafe { sys::esp_http_client_set_header(raw, name.as_ptr(), value.as_ptr()) })?;
+            esp!(unsafe {
+                sys::esp_http_client_set_header(self.raw, name.as_ptr(), value.as_ptr())
+            })?;
+            self.request_headers.push(name);
         }
+        Ok(length)
+    }
+
+    #[cfg(feature = "wasm-plugins")]
+    pub(super) fn prepare_for_reuse(&mut self) -> bool {
+        // SAFETY: the previous request reached EOF on this task.
+        if !unsafe { sys::esp_http_client_is_persistent_connection(self.raw) } {
+            return false;
+        }
+        for name in self.request_headers.drain(..) {
+            if unsafe { sys::esp_http_client_delete_header(self.raw, name.as_ptr()) } != sys::ESP_OK
+            {
+                return false;
+            }
+        }
+        self.headers.content_type.clear();
+        true
+    }
+
+    pub(super) fn start(
+        previous: Option<Self>,
+        url: &str,
+        get: bool,
+        headers: &[(&str, &str)],
+        body: &[&[u8]],
+        timeout: Duration,
+        call: HttpCall<'_>,
+    ) -> Result<(Self, u16)> {
+        call.check()?;
+        let url = CString::new(url)?;
+        let reused = previous.is_some();
+        let mut client = match previous {
+            Some(client) => {
+                // Only POST connections to the same configured base URL are retained.
+                esp!(unsafe { sys::esp_http_client_set_url(client.raw, url.as_ptr()) })?;
+                client.set_timeout(timeout.as_millis().max(1) as i32)?;
+                client
+            }
+            None => Self::new(&url, get, timeout)?,
+        };
+        let length = client.apply_headers(headers)?;
         ensure!(
             length >= 0 && length as usize == body.iter().map(|part| part.len()).sum::<usize>(),
             "Invalid provider request length"
         );
+        let started = Instant::now();
         // SAFETY: this task owns the live client and writes at most the declared length.
-        esp!(unsafe { sys::esp_http_client_open(raw, length) })?;
+        let opened = unsafe { sys::esp_http_client_open(client.raw, length) };
+        if opened != sys::ESP_OK && reused && length > 0 {
+            // A peer may close an idle socket. No POST body has been submitted yet.
+            drop(client);
+            client = Self::new(&url, get, timeout)?;
+            client.apply_headers(headers)?;
+            esp!(unsafe { sys::esp_http_client_open(client.raw, length) })?;
+        } else {
+            esp!(opened)?;
+        }
+        let raw = client.raw;
+        let connected = started.elapsed();
         for mut part in body.iter().copied() {
             while !part.is_empty() {
                 call.check()?;
@@ -112,7 +171,9 @@ impl ProviderHttp {
                 part = &part[sent as usize..];
             }
         }
-        if call.request.is_some() {
+        let submitted = started.elapsed();
+        let interruptible = call.request.is_some() || call.catalog_cancel.is_some();
+        if interruptible {
             client.set_timeout(250)?;
         }
         let mut status = None;
@@ -126,10 +187,18 @@ impl ProviderHttp {
                 status = Some(code as u16);
             }
             if result >= 0 {
+                if call.request.is_some() {
+                    log::info!(
+                        "Voice HTTP: {length} bytes, connect {} ms, upload {} ms, response headers {} ms",
+                        connected.as_millis(),
+                        (submitted - connected).as_millis(),
+                        (started.elapsed() - submitted).as_millis()
+                    );
+                }
                 return Ok((client, status.context("Missing provider HTTP status")?));
             }
             ensure!(
-                call.request.is_some() && result == -i64::from(sys::ESP_ERR_HTTP_EAGAIN),
+                interruptible && result == -i64::from(sys::ESP_ERR_HTTP_EAGAIN),
                 "Read provider HTTP headers"
             );
         }
@@ -227,9 +296,17 @@ impl HttpTransport for HttpClient<'_> {
         let call = HttpCall {
             deadline: Instant::now() + Duration::from_secs(60),
             request: self.0,
+            catalog_cancel: None,
         };
-        let (mut connection, status) =
-            ProviderHttp::start(url, false, headers, body, Duration::from_secs(15), call)?;
+        let (mut connection, status) = ProviderHttp::start(
+            None,
+            url,
+            false,
+            headers,
+            body,
+            Duration::from_secs(15),
+            call,
+        )?;
         ensure!((200..300).contains(&status), "HTTP {status}");
         let content_type = connection.content_type().map(str::to_owned);
         let length = connection.content_length();

@@ -2,7 +2,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    sync::mpsc::SyncSender,
+    sync::{Arc, atomic::AtomicBool},
     time::{Duration, Instant},
 };
 
@@ -29,6 +29,7 @@ use crate::{
 };
 
 mod http;
+pub(in crate::platform::espidf) use http::VoiceConnections;
 
 const STORAGE_LIMIT: usize = 128 * 1024;
 
@@ -40,6 +41,7 @@ pub(super) struct Host {
     has_connections: bool,
     config: Option<ProviderConfig>,
     request: Option<VoiceRequest>,
+    catalog_cancel: Option<Arc<AtomicBool>>,
     deadline: Instant,
     chunks: Option<StreamChunks>,
 }
@@ -49,11 +51,13 @@ pub(super) struct Call {
     pub(super) config: Option<ProviderConfig>,
     pub(super) chunks: Option<StreamChunks>,
     pub(super) request: Option<VoiceRequest>,
+    pub(super) catalog_cancel: Option<Arc<AtomicBool>>,
 }
 
+type ChatSink = Box<dyn FnMut(&str) -> Result<()> + Send>;
 pub(super) enum StreamChunks {
-    Chat(SyncSender<String>),
-    Speech(SyncSender<SpeechAudio>),
+    Chat(ChatSink),
+    Speech(Box<dyn FnMut(SpeechAudio) -> Result<()> + Send>),
 }
 
 impl Host {
@@ -66,6 +70,7 @@ impl Host {
             has_connections: manifest.provider_connections,
             config: None,
             request: None,
+            catalog_cancel: None,
             deadline: Instant::now(),
             chunks: None,
         }
@@ -74,6 +79,7 @@ impl Host {
     pub(super) fn begin(&mut self, call: Call, timeout: Duration) -> http::Invocation {
         self.config = call.config;
         self.request = call.request;
+        self.catalog_cancel = call.catalog_cancel;
         self.deadline = Instant::now() + timeout;
         self.chunks = call.chunks;
         http::Invocation::new()
@@ -82,6 +88,7 @@ impl Host {
     pub(super) fn finish(&mut self) {
         self.config = None;
         self.request = None;
+        self.catalog_cancel = None;
         self.chunks = None;
     }
 
@@ -103,6 +110,7 @@ impl Host {
         super::super::http_client::HttpCall {
             deadline: self.deadline,
             request: self.request.as_ref(),
+            catalog_cancel: self.catalog_cancel.as_deref(),
         }
     }
 
@@ -186,29 +194,25 @@ impl HostServices for Host {
                 Ok(Vec::new())
             }
             Request::Chat => {
-                let Some(StreamChunks::Chat(sender)) = &self.chunks else {
+                let Some(StreamChunks::Chat(consume)) = &mut self.chunks else {
                     bail!("Unexpected chat chunk");
                 };
                 ensure!(
                     !input.is_empty() && input.len() <= MAX_CHAT_CHUNK_BYTES,
                     "Invalid chat chunk"
                 );
-                sender
-                    .send(std::str::from_utf8(input)?.to_owned())
-                    .context("Chat stream closed")?;
+                consume(std::str::from_utf8(input)?)?;
                 Ok(Vec::new())
             }
             Request::Speech => {
-                let Some(StreamChunks::Speech(sender)) = &self.chunks else {
+                let Some(StreamChunks::Speech(consume)) = &mut self.chunks else {
                     bail!("Unexpected speech chunk");
                 };
                 ensure!(
                     input.len() <= crate::plugin_wasm::META_LIMIT,
                     "Invalid speech chunk"
                 );
-                sender
-                    .send(goodwin_json::from_slice::<SpeechAudio>(input)?)
-                    .context("Speech stream closed")?;
+                consume(goodwin_json::from_slice::<SpeechAudio>(input)?)?;
                 Ok(Vec::new())
             }
             Request::StorageLimit => {

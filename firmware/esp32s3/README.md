@@ -19,9 +19,34 @@ panel.
 | 15 | I²S WS/LRCLK on the microphone and amplifier |
 | 7 | INMP441 SD, with the microphone set to its left slot |
 | 6 | MAX98357A DIN |
+| 48 | Onboard WS2812 RGB data (YD-ESP32-S3) |
+
+The RGB LED flashes green when the wake word is detected, including during a
+wake-only check. Cyan means recording, blue means speech recognition, amber
+means generating the answer, violet means synthesis, and white means playback
+(including the local test tone). Dim cyan means the microphone is waiting for
+a follow-up. Red for one second signals a voice request failure, including when
+no speech was captured. The LED is off while waiting for the wake word.
+On YD-ESP32-S3 revisions with an RGB solder jumper, the jumper must be closed
+for GPIO48 to reach the LED.
+
+Connect INMP441 VDD to 3.3 V and L/R to ground. Give the amplifier and ESP a
+common ground. For a MAX98357A breakout with a 5 V VIN input, use a regulated
+5 V supply and connect one speaker across OUT+ and OUT−. Both outputs are
+driven. Keep them isolated from ground and from any other amplifier.
+With the amplifier powered, a high SD/EN input selects the left channel.
+Goodwin sends identical samples to both channels.
+
+Open **Settings → Diagnostics → Play a test tone** to check the amplifier with
+a local signal, including before configuring a provider or microphone.
+The **Speaker volume** slider on the same page sets the PCM amplitude for
+replies, alarms and the test tone. Save to apply the setting during playback
+and across reboots. The range is 0% (mute) to 100% (original level).
 
 The adapter uses 16 kHz I²S with 32-bit stereo slots. The cloud receives 16-bit
 mono WAV. The provider's 24 kHz mono PCM is resampled to the I²S rate.
+The receive channel supplies the shared clocks. BCLK is 1.024 MHz, and the
+internal MCLK is 8.192 MHz so the transmit channel has eight ticks per bit.
 
 Say «Гудвин» and ask a question, or hold the GPIO 4 button while speaking.
 By default, you have eight seconds after each answer to start a follow-up without
@@ -122,6 +147,14 @@ version 0.1.2 or later to capture microWakeWord frames. For OpenAI-compatible, a
 connection in the plugin settings and select it for any of the three stages
 in **Settings → Provider**. The built-in provider remains available for the
 other stages.
+
+The model pickers show 20 entries per page and search across the catalog.
+For OpenRouter connections, the browser fetches the public catalog directly
+from OpenRouter without credentials and caches it in the tab for 15 minutes.
+Private provider catalogs use the plugin on the board. The board keeps up to
+three provider catalogs and one wake-word catalog in RAM for 15 minutes.
+Changing a provider connection invalidates its cached list. Installing a wake
+model checks the current release and the model checksum.
 
 For automated Wi-Fi provisioning, copy `provisioning.example.csv` to the
 ignored `provisioning.csv` and fill in the credentials. Keep the CSV and

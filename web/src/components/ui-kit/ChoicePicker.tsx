@@ -9,11 +9,18 @@ interface Choice {
   detail?: string;
 }
 
+const pageSize = 20;
+
 export function ChoicePicker(props: {
   id: string;
   title: string;
   value: string;
   options: Choice[];
+  more?: boolean;
+  loading?: boolean;
+  loadFailed?: boolean;
+  loadMore?: () => Promise<void>;
+  selectedLabel?: string;
   action?: Choice & { queryLabel?: string };
   disabled?: boolean;
   "aria-describedby"?: string;
@@ -42,7 +49,18 @@ export function ChoicePicker(props: {
     });
   });
   const active = () => Math.min(cursor(), matches().length - 1);
-  const customQuery = () => props.action?.queryLabel && !matches().length ? query().trim() || undefined : undefined;
+  const start = () => Math.floor(Math.max(0, active()) / pageSize) * pageSize;
+  const visible = () => matches().slice(start(), start() + pageSize);
+  const label = () => selected()?.label ?? (props.selectedLabel || props.value);
+  const customQuery = () => props.action?.queryLabel && !props.more && !matches().length ? query().trim() || undefined : undefined;
+  createEffect(() => open() && props.more && !props.loading && !props.loadFailed &&
+    (query().trim() !== "" || cursor() + pageSize > matches().length), load => {
+    if (load) void props.loadMore?.();
+  });
+  function move(index: number) {
+    const last = matches().length - (props.more ? 0 : 1);
+    setCursor(Math.max(0, Math.min(last, index)));
+  }
   createEffect(() => [active(), matches()] as const, ([index]) => {
     if (index >= 0) document.getElementById(optionId(index))?.scrollIntoView({ block: "nearest" });
   });
@@ -64,7 +82,10 @@ export function ChoicePicker(props: {
     if (event.isComposing) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      setCursor(Math.max(0, Math.min(matches().length - 1, active() + (event.key === "ArrowDown" ? 1 : -1))));
+      move(active() + (event.key === "ArrowDown" ? 1 : -1));
+    } else if (event.key === "PageDown" || event.key === "PageUp") {
+      event.preventDefault();
+      move(start() + (event.key === "PageDown" ? pageSize : -pageSize));
     } else if (event.key === "Enter") {
       event.preventDefault();
       const item = matches()[active()];
@@ -72,7 +93,7 @@ export function ChoicePicker(props: {
     }
   }
 
-  return <Show when={props.action || props.options.length > 8} fallback={
+  return <Show when={props.action || props.more || props.options.length > 8} fallback={
     <select id={props.id} class="gw-control" aria-describedby={props["aria-describedby"]}
       value={props.value} disabled={props.disabled} onChange={event => {
         props.onSelect(event.currentTarget.value);
@@ -82,10 +103,10 @@ export function ChoicePicker(props: {
     </select>
   }>
     <button ref={trigger} type="button" id={props.id} class={["gw-control", styles.trigger]} disabled={props.disabled}
-      title={[selected()?.label ?? props.value, selected()?.detail].filter(Boolean).join(" · ")}
-      aria-label={`${props.title} · ${selected()?.label ?? props.value}`} aria-describedby={props["aria-describedby"]}
+      title={[label(), selected()?.detail].filter(Boolean).join(" · ")}
+      aria-label={`${props.title} · ${label()}`} aria-describedby={props["aria-describedby"]}
       aria-haspopup="dialog" aria-expanded={open() ? "true" : "false"} onClick={show}>
-      <span>{selected()?.label ?? props.value}</span><Icon name="chevronDown" size={16} />
+      <span>{label()}</span><Icon name="chevronDown" size={16} />
     </button>
     <dialog ref={dialog} class={styles.dialog} aria-labelledby={`${listId}-title`}
       onClose={() => {
@@ -108,16 +129,26 @@ export function ChoicePicker(props: {
         </div>
         <div class={styles.results}>
           <ul class={styles.list} role="listbox" id={listId} aria-label={props.title}>
-            <For each={matches()} keyed={item => item.value}>{(item, index) =>
-              <li role="option" id={optionId(index())} aria-selected={props.value === item().value ? "true" : "false"}
-                data-active={index() === active() ? "true" : undefined} onMouseDown={event => event.preventDefault()} onClick={() => choose(item().value)}>
+            <For each={visible()} keyed={item => item.value}>{(item, index) =>
+              <li role="option" id={optionId(start() + index())} aria-selected={props.value === item().value ? "true" : "false"}
+                data-active={start() + index() === active() ? "true" : undefined} onMouseDown={event => event.preventDefault()} onClick={() => choose(item().value)}>
                 <span><strong>{item().label}</strong><Show when={item().detail}><small>{item().detail}</small></Show></span>
                 <Show when={props.value === item().value}><Icon name="check" size={17} /></Show>
               </li>
             }</For>
           </ul>
-          <Show when={open() && !matches().length}><p class={styles.empty} role="status">{props.t.noOptions}</p></Show>
+          <Show when={open() && !matches().length && !props.more && !props.loading}><p class={styles.empty} role="status">{props.t.noOptions}</p></Show>
         </div>
+        <Show when={matches().length > pageSize || props.more}>
+          <div class={styles.pager}>
+            <button type="button" disabled={!start()} onClick={() => move(start() - pageSize)}>{props.t.previousPage}</button>
+            <span role="status">{props.loading ? props.t.modelCatalogLoading : props.t.catalogPage(Math.floor(start() / pageSize) + 1)}</span>
+            <Show when={props.loadFailed} fallback={
+              <button type="button" disabled={start() + pageSize >= matches().length && !props.more}
+                onClick={() => move(start() + pageSize)}>{props.t.nextPage}</button>
+            }><button type="button" onClick={() => void props.loadMore?.()}>{props.t.plugins.retry}</button></Show>
+          </div>
+        </Show>
         <Show when={props.action}>{action => <button class={styles.action} type="button"
           onClick={() => choose(action().value, customQuery())}>{customQuery() ? action().queryLabel : action().label}<Icon name="arrowRight" size={16} /></button>}</Show>
       </div>

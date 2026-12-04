@@ -3,6 +3,7 @@ mod auth;
 mod cascade;
 mod firmware;
 mod http_client;
+mod indicator;
 mod journal;
 #[cfg(feature = "wasm-plugins")]
 mod memory;
@@ -72,7 +73,9 @@ fn run_device() -> Result<()> {
         log::warn!("Read Wi-Fi settings: {error:#}");
         None
     });
-    let mut audio = model::audio(peripherals.i2s0, peripherals.pins)?;
+    let volume = Arc::new(std::sync::atomic::AtomicU8::new(store.speaker_volume()?));
+    let (mut audio, rgb_pin) =
+        model::audio_and_rgb(peripherals.i2s0, peripherals.pins, volume.clone())?;
     let network = Network::new(peripherals.modem, nvs)?;
     let _advertisement = store
         .discovery_id()
@@ -116,6 +119,7 @@ fn run_device() -> Result<()> {
     let (sender, command) = mpsc::sync_channel(1);
     let panel = Arc::new(Panel::new(
         store,
+        volume,
         sender,
         #[cfg(feature = "wake-tflite")]
         detector.as_ref().map(|detector| detector.selection.clone()),
@@ -123,6 +127,8 @@ fn run_device() -> Result<()> {
         storage_ready,
     )?);
     let _server = panel::serve(panel.clone())?;
+    // Reserve the cloud stack before plugin startup and Wi-Fi fragment internal RAM.
+    let mut worker = Worker::start(panel.clone())?;
     #[cfg(feature = "wasm-plugins")]
     if storage_ready {
         match plugins::Plugins::start() {
@@ -144,7 +150,7 @@ fn run_device() -> Result<()> {
     let healthy = !cfg!(feature = "wake-tflite") || wake_loaded;
     #[cfg(feature = "wasm-plugins")]
     let healthy = healthy && (panel.plugins.get().is_some() || !storage::has_partition());
-    let mut worker = Worker::start(panel.clone())?;
+    audio.indicator.attach(rgb_pin);
     firmware::verify_boot(healthy)?;
     #[cfg(feature = "wake-tflite")]
     let mut wake_test = None;
@@ -152,6 +158,8 @@ fn run_device() -> Result<()> {
 
     log::info!("Ready for push-to-talk");
     loop {
+        let (stage, failed) = State::lock(&panel.state).voice_indicator();
+        audio.indicator.update(stage, failed);
         if panel.reboot.load(Ordering::Acquire) {
             FreeRtos::delay_ms(1500);
             esp_idf_svc::hal::reset::restart();
@@ -207,6 +215,15 @@ fn run_device() -> Result<()> {
                 log::warn!("Stop idle audio capture: {error:#}");
             }
             match command {
+                Command::SpeakerTest(deadline, done) => {
+                    if std::time::Instant::now() < deadline && !State::lock(&panel.state).busy() {
+                        let played = audio.play_timer_signal();
+                        if let Err(error) = &played {
+                            log::warn!("Speaker test: {error:#}");
+                        }
+                        let _ = done.send(played);
+                    }
+                }
                 Command::Chat(message) => {
                     worker.chat(message, &panel);
                 }
@@ -329,6 +346,7 @@ fn run_device() -> Result<()> {
                     profile.sensitivity as f32,
                 ) {
                     Ok(Some(recording)) => {
+                        audio.indicator.wake_detected();
                         let job = wake_test
                             .take()
                             .map(|(_, job)| job)

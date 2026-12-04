@@ -3,6 +3,7 @@ import { ApiError, api, apiOperation, type Access, type NodeCapabilities, type M
 import { initialLanguage, words, type Language } from "./words";
 import { createProviderReadiness, voiceCapabilities, wakeReady } from "./readiness";
 import { readPinnedPlugins } from "./plugins";
+import { clearCatalogCache } from "./catalogs";
 
 export function createPanel() {
   const [pinnedPlugins, setPinnedPlugins] = createSignal(readPinnedPlugins());
@@ -48,6 +49,7 @@ export function createPanel() {
   function updateAccess(state: Access) {
     setAccess(state);
     if (!state.authorized) {
+      clearCatalogCache();
       setSnapshot(undefined);
       setChatDraft(undefined);
       setDraftMessage("");
@@ -99,9 +101,7 @@ export function createPanel() {
     source.addEventListener("state", (event: MessageEvent<string>) => {
       if (events !== source) return;
       const next = JSON.parse(event.data) as Snapshot;
-      setSnapshot(previous => previous && JSON.stringify(previous.plugins) === JSON.stringify(next.plugins)
-        ? { ...next, plugins: previous.plugins }
-        : next);
+      applySnapshot(next);
       setChatDraft(next.chat_draft);
     });
     source.addEventListener("chat_delta", (event: MessageEvent<string>) => {
@@ -111,6 +111,12 @@ export function createPanel() {
         id, role: "assistant", text: previous?.id === id ? previous.text + text : text,
       }));
     });
+  }
+
+  function applySnapshot(next: Snapshot) {
+    setSnapshot(previous => previous && JSON.stringify(previous.plugins) === JSON.stringify(next.plugins)
+      ? { ...next, plugins: previous.plugins }
+      : next);
   }
 
   function scheduleProfileRefresh(current: number) {
@@ -151,7 +157,7 @@ export function createPanel() {
       if (authorized && !server()) {
         const next = await api<Snapshot>("state");
         if (generation !== current) return;
-        setSnapshot(next);
+        applySnapshot(next);
       }
       retryDelay = 1000;
       setReachable(true);
@@ -297,6 +303,10 @@ export function createPanel() {
     clearChat: () => action(() => api("chat/clear", "POST", {})),
     saveSettings: (settings: Settings, options?: { showError?: boolean }) =>
       action(() => api("settings", "PUT", { settings }), options),
+    saveSpeakerVolume: (percent: number) => action(async () => {
+      await api("settings/speaker-volume", "PUT", { percent });
+      setSnapshot(current => current && { ...current, speaker_volume: percent });
+    }),
     saveAssistant: (settings: Settings) =>
       action(() => api("settings/assistant", "PUT", settings.assistant)),
     saveSystemPrompt: (systemPrompt: string) =>

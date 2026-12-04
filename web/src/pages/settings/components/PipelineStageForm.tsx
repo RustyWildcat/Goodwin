@@ -5,7 +5,9 @@ import { Icon } from "../../../components/icons";
 import { Disclosure } from "../../../components/ui-kit/Disclosure";
 import { Field } from "../../../components/ui-kit/Field";
 import { Switch } from "../../../components/ui-kit/Switch";
-import { api, type Capability, type ModelCatalog, type ModelParameters, type Plugin } from "../../../helpers/api";
+import type { Capability, ModelCatalog, ModelParameters, Plugin } from "../../../helpers/api";
+import { createCatalogList } from "../../../helpers/catalogs";
+import { publicOpenRouterCatalog } from "../../../helpers/openrouter";
 import type { Language, Words } from "../../../helpers/words";
 import styles from "./AssistantForm.module.css";
 
@@ -39,38 +41,35 @@ export function PipelineStageForm(props: {
     const entries = available.flatMap(plugin => {
       if (plugin.connection_settings) return (plugin.connections ?? []).map(connection => ({
         id: connection.providerId, name: connection.name, model_catalog: plugin.model_catalog,
+        publicCatalog: props.builtin && plugin.id === "openai-compatible" && connection.protocol === "openrouter",
         speech_streaming: connection.speechStreaming && plugin.speech_streaming === true,
         revision: `${plugin.revision}:${connection.revision}`,
       }));
       if (ids.has(plugin.id)) return [];
-      return [{ id: plugin.id, name: plugin.title[props.language], revision: plugin.revision ?? "",
+      return [{ id: plugin.id, name: plugin.title[props.language], revision: plugin.revision ?? "", publicCatalog: false,
         model_catalog: plugin.model_catalog, speech_streaming: plugin.speech_streaming === true }];
     });
     if (props.builtin) entries.unshift({
       id: "builtin", name: props.t.embedded.builtinProvider, revision: "",
-      model_catalog: false, speech_streaming: true,
+      model_catalog: false, speech_streaming: true, publicCatalog: false,
     });
     return entries;
   });
   const current = () => providers().find(plugin => plugin.id === props.draft.provider);
-  const [catalog, setCatalog] = createSignal<ModelCatalog>();
-  const [loading, setLoading] = createSignal(false);
+  const list = createCatalogList<ModelCatalog["models"][number], ModelCatalog>();
+  const { catalog, loading } = list;
   const [manual, setManual] = createSignal(false);
-  const [reloadCount, setReloadCount] = createSignal(0);
   const [visited, setVisited] = createSignal(false);
   const revision = createMemo(() => visited() && current()?.model_catalog ? current()?.revision : undefined);
   let stage!: HTMLDetailsElement;
 
-  createEffect(() => [props.draft.provider, revision(), reloadCount()] as const, ([provider, revision]) => {
-    setCatalog(undefined);
-    setLoading(Boolean(revision));
-    if (!revision) return;
-    let current = true;
-    void api<ModelCatalog>(`plugin-models/${encodeURIComponent(provider)}/${props.capability}`)
-      .then(response => { if (current) setCatalog(response); })
-      .catch(() => {})
-      .finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
+  const source = createMemo(() => revision() === undefined ? undefined
+    : JSON.stringify([props.draft.provider, revision(), props.capability]));
+  createEffect(source, key => {
+    const stage = props.capability;
+    list.start(key ? { route: `plugin-models/${encodeURIComponent(props.draft.provider)}/${props.capability}`,
+      revision: key, result: "plugin-models/result", selected: props.draft.model,
+      publicList: current()?.publicCatalog ? () => publicOpenRouterCatalog(stage) : undefined } : undefined);
   });
   createEffect(() => props.focusOnOpen, focus => {
     if (!focus) return;
@@ -80,7 +79,9 @@ export function PipelineStageForm(props: {
 
   const models = () => catalog()?.models ?? [];
   const defaultLabel = () => catalog()?.default ? `${props.t.defaultModel} · ${catalog()!.default}` : props.t.defaultModel;
-  const manualActive = () => manual() || Boolean(props.draft.model && !models().some(model => model.id === props.draft.model));
+  const selectedModel = () => models().find(model => model.id === (props.draft.model || catalog()?.default))
+    ?? (catalog()?.selected?.id === (props.draft.model || catalog()?.default) ? catalog()?.selected : undefined);
+  const manualActive = () => manual() || Boolean(props.draft.model && !selectedModel());
   const modelValue = () => manualActive() ? manualModel : props.draft.model ? `model:${props.draft.model}` : "";
   const modelOptions = createMemo(() => [
     { value: "", label: props.t.defaultModel, detail: catalog()?.default || undefined },
@@ -89,7 +90,7 @@ export function PipelineStageForm(props: {
       detail: model.name && model.name !== model.id ? model.id : undefined,
     })),
   ]);
-  const voices = () => models().find(model => model.id === (props.draft.model || catalog()?.default))?.voices ?? [];
+  const voices = () => selectedModel()?.voices ?? [];
   const voiceList = () => `voices-${props.capability}`;
   const edit = (field: "model" | "voice", value: string) => props.change({ [field]: value });
   const parameter = <K extends keyof ModelParameters,>(key: K, value: ModelParameters[K]) =>
@@ -123,7 +124,8 @@ export function PipelineStageForm(props: {
       <Show when={current()?.model_catalog}>
         <Field class={styles.primaryField} label={props.t.modelName}>
           {control => <ChoicePicker {...control} title={props.t.modelName} t={props.t} searchHint={props.t.searchModels}
-            options={modelOptions()} action={{ value: manualModel, label: props.t.manualModel, queryLabel: props.t.now.useId }} value={modelValue()}
+            options={modelOptions()} more={catalog()?.next != null} loading={loading()} loadMore={list.more} loadFailed={list.failed()}
+            selectedLabel={selectedModel()?.name || props.draft.model} action={{ value: manualModel, label: props.t.manualModel, queryLabel: props.t.now.useId }} value={modelValue()}
             onSelect={(value, query) => {
               setManual(value === manualModel);
               if (query) edit("model", query);
@@ -131,10 +133,10 @@ export function PipelineStageForm(props: {
             }} />}
         </Field>
         <Show when={loading()}><p class={styles.note} role="status">{props.t.modelCatalogLoading}</p></Show>
-        <Show when={visited() && !loading() && !catalog()?.available}>
+        <Show when={visited() && !loading() && (list.failed() || !catalog()?.available)}>
           <div class="gw-row">
             <p class={styles.note}>{props.t.modelCatalogMissing}</p>
-            <Button type="button" variant="quiet" onClick={() => setReloadCount(value => value + 1)}>{props.t.plugins.retry}</Button>
+            <Button type="button" variant="quiet" onClick={() => void list.more()}>{props.t.plugins.retry}</Button>
           </div>
         </Show>
         <Show when={manualActive()}>

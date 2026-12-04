@@ -108,10 +108,10 @@ impl Upstream {
                     temperature: parameters.temperature,
                     prompt: parameters.prompt.as_deref(),
                 };
-                let capacity = request.wav_base64.len()
-                    + 6 * (model.len() + request.language.len() + body.prompt.map_or(0, str::len))
-                    + 256;
-                transport::json(post, json_codec::to_vec_with_capacity(&body, capacity)?)
+                // The streaming serializer copies unescaped spans of the recording in bulk.
+                let mut payload = Vec::with_capacity(request.wav_base64.len() + 256);
+                serde_json::to_writer(&mut payload, &body)?;
+                transport::json(post, payload)
             }
             Protocol::OpenAi => {
                 let wav = STANDARD.decode(request.wav_base64)?;

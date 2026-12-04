@@ -129,7 +129,7 @@ impl<'a> Cascade<'a> {
         question: &str,
         history: Vec<Message>,
         _use_tools: bool,
-        consume: impl FnMut(&str),
+        consume: impl FnMut(&str) + Send + 'static,
     ) -> Result<String> {
         let instructions = self.languages.chat_instructions(self.prompt);
         #[cfg(feature = "wasm-plugins")]
@@ -199,7 +199,7 @@ impl<'a> Cascade<'a> {
     pub(super) fn stream_speech(
         &self,
         answer: &str,
-        consume: impl FnMut(&[u8]) -> Result<()>,
+        consume: impl FnMut(&[u8]) -> Result<()> + Send + 'static,
     ) -> Result<()> {
         #[cfg(feature = "wasm-plugins")]
         if let Some(provider) = self.plugin(goodwin_plugin::provider::Capability::Speech)? {

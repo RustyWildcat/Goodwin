@@ -1,14 +1,21 @@
+use super::indicator::Indicator;
+use crate::panel_core::Stage;
 use esp_idf_svc::hal::{
     delay::{FreeRtos, TickType},
     gpio::{AnyIOPin, Input, PinDriver, Pull},
     i2s::{
         I2S0, I2sBiDir, I2sDriver,
         config::{
-            Config, DataBitWidth, SlotMode, StdClkConfig, StdConfig, StdGpioConfig, StdSlotConfig,
+            Config, DataBitWidth, MclkMultiple, SlotMode, StdClkConfig, StdConfig, StdGpioConfig,
+            StdSlotConfig,
         },
     },
 };
 use goodwin_error::{Result, ensure};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU8, Ordering},
+};
 
 use crate::{
     builtin_assistant::SPEECH_HZ,
@@ -29,11 +36,15 @@ pub(crate) struct Wiring<'d> {
 }
 
 pub(crate) struct Audio<'d> {
+    volume: Arc<AtomicU8>,
+    pub(super) indicator: Indicator<'d>,
     i2s: I2sDriver<'d, I2sBiDir>,
     button: PinDriver<'d, Input>,
     mic_slot: usize,
     was_pressed: bool,
     receiving: bool,
+    capturing: bool,
+    transmitting: bool,
 }
 
 pub(super) enum Recording {
@@ -46,14 +57,16 @@ pub(super) enum Recording {
 }
 
 impl<'d> Audio<'d> {
-    pub(crate) fn new(i2s: I2S0<'d>, wiring: Wiring<'d>) -> Result<Self> {
+    pub(crate) fn new(i2s: I2S0<'d>, volume: Arc<AtomicU8>, wiring: Wiring<'d>) -> Result<Self> {
         ensure!(wiring.mic_slot < 2, "Invalid I2S microphone slot");
         let config = StdConfig::new(
             Config::new()
                 .dma_buffer_count(DMA_BUFFERS as u32)
                 .frames_per_buffer(FRAME_PAIRS as u32)
                 .auto_clear(true),
-            StdClkConfig::from_sample_rate_hz(CAPTURE_HZ),
+            // RX supplies BCLK. The slave TX needs at least 8 MCLK ticks per bit;
+            // 2 stereo slots × 32 bits × 8 ticks = 512 ticks per sample period.
+            StdClkConfig::from_sample_rate_hz(CAPTURE_HZ).mclk_multiple(MclkMultiple::M512),
             StdSlotConfig::philips_slot_default(DataBitWidth::Bits32, SlotMode::Stereo),
             StdGpioConfig::default(),
         );
@@ -69,11 +82,15 @@ impl<'d> Audio<'d> {
         )?;
         let was_pressed = button.is_low();
         Ok(Self {
+            volume,
+            indicator: Indicator::default(),
             i2s,
             button,
             mic_slot: wiring.mic_slot,
             was_pressed,
             receiving: false,
+            capturing: false,
+            transmitting: false,
         })
     }
 
@@ -88,6 +105,13 @@ impl<'d> Audio<'d> {
     }
 
     pub(super) fn set_receiving(&mut self, receive: bool) -> Result<()> {
+        self.capturing = receive;
+        self.update_clock()
+    }
+
+    fn update_clock(&mut self) -> Result<()> {
+        // The HAL initializes RX first, making it the BCLK/WS master for both channels.
+        let receive = self.capturing || self.transmitting;
         if self.receiving != receive {
             if receive {
                 self.i2s.rx_enable()?;
@@ -97,6 +121,23 @@ impl<'d> Audio<'d> {
             self.receiving = receive;
         }
         Ok(())
+    }
+
+    fn start_output(&mut self) -> Result<()> {
+        self.transmitting = true;
+        if let Err(error) = self.update_clock().and_then(|()| Ok(self.i2s.tx_enable()?)) {
+            self.transmitting = false;
+            self.update_clock()?;
+            return Err(error);
+        }
+        self.indicator.update(Some(Stage::Playing), None);
+        Ok(())
+    }
+
+    fn stop_output(&mut self) -> Result<()> {
+        self.i2s.tx_disable()?;
+        self.transmitting = false;
+        self.update_clock()
     }
 
     pub(super) fn record(
@@ -141,6 +182,7 @@ impl<'d> Audio<'d> {
         }
         let mut mono = [0; FRAME_PAIRS];
         while recording.len() < RECORDING_LIMIT && (!hold || self.button.is_low()) {
+            self.indicator.update(Some(Stage::Recording), None);
             if muted() {
                 return Ok(Vec::new());
             }
@@ -167,7 +209,6 @@ impl<'d> Audio<'d> {
         Ok(&mono[..bytes / 8])
     }
 
-    #[cfg(feature = "wasm-plugins")]
     pub(super) fn play_timer_signal(&mut self) -> Result<()> {
         self.play_pcm(&crate::voice_core::timer_signal_pcm(SPEECH_HZ), None)
     }
@@ -208,7 +249,7 @@ impl Playback {
         request: Option<&'a VoiceRequest>,
     ) -> Output<'a, 'd> {
         Output {
-            i2s: &mut audio.i2s,
+            audio,
             playback: self,
             request,
         }
@@ -216,7 +257,7 @@ impl Playback {
 }
 
 pub(super) struct Output<'a, 'd> {
-    i2s: &'a mut I2sDriver<'d, I2sBiDir>,
+    audio: &'a mut Audio<'d>,
     playback: &'a mut Playback,
     request: Option<&'a VoiceRequest>,
 }
@@ -272,9 +313,9 @@ impl Output<'_, '_> {
         let timeout = TickType::new_millis(IO_TIMEOUT_MS).ticks();
         for _ in 0..DMA_BUFFERS {
             self.check()?;
-            self.i2s.write_all(&SILENCE, timeout)?;
+            self.audio.i2s.write_all(&SILENCE, timeout)?;
         }
-        self.i2s.tx_disable()?;
+        self.audio.stop_output()?;
         self.playback.enabled = false;
         Ok(())
     }
@@ -292,8 +333,9 @@ impl Output<'_, '_> {
         let b = if pending >= 4 { sample(2) } else { a };
         let c = if pending >= 6 { sample(4) } else { b };
         let resampled = [(2 * a + b) / 3, (b + 2 * c) / 3];
+        let percent = self.audio.volume.load(Ordering::Relaxed);
         for value in resampled.into_iter().take(pending.min(4) / 2) {
-            let slot = (value << 16).to_le_bytes();
+            let slot = crate::voice_core::speaker_slot(value, percent);
             let used = self.playback.used;
             self.playback.frame[used..used + 4].copy_from_slice(&slot);
             self.playback.frame[used + 4..used + 8].copy_from_slice(&slot);
@@ -309,10 +351,10 @@ impl Output<'_, '_> {
         self.check()?;
         if self.playback.used != 0 {
             if !self.playback.enabled {
-                self.i2s.tx_enable()?;
+                self.audio.start_output()?;
                 self.playback.enabled = true;
             }
-            self.i2s.write_all(
+            self.audio.i2s.write_all(
                 &self.playback.frame[..self.playback.used],
                 TickType::new_millis(IO_TIMEOUT_MS).ticks(),
             )?;
@@ -323,7 +365,7 @@ impl Output<'_, '_> {
     }
     pub(super) fn stop(&mut self) {
         if self.playback.enabled {
-            if let Err(error) = self.i2s.tx_disable() {
+            if let Err(error) = self.audio.stop_output() {
                 log::warn!("Stop I2S output: {error}");
             }
             self.playback.enabled = false;

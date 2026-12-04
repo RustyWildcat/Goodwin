@@ -1,4 +1,7 @@
-use esp_idf_svc::hal::{gpio::Pins, i2s::I2S0};
+use esp_idf_svc::hal::{
+    gpio::{AnyIOPin, Pins},
+    i2s::I2S0,
+};
 
 use crate::platform::espidf::audio::{Audio, Wiring};
 
@@ -36,7 +39,11 @@ pub(crate) fn capabilities() -> Capabilities<&'static str> {
             #[cfg(feature = "wake-tflite")]
             "wake_word",
         ],
-        indicators: &[],
+        indicators: if cfg!(feature = "esp-emulator") {
+            &[]
+        } else {
+            &["rgb"]
+        },
         wake_runtimes: &[
             #[cfg(feature = "wake-tflite")]
             WAKE_RUNTIME,
@@ -51,9 +58,14 @@ pub(crate) fn capabilities() -> Capabilities<&'static str> {
     }
 }
 
-pub(crate) fn audio(i2s: I2S0<'static>, pins: Pins) -> goodwin_error::Result<Audio<'static>> {
-    Audio::new(
+pub(crate) fn audio_and_rgb(
+    i2s: I2S0<'static>,
+    pins: Pins,
+    volume: std::sync::Arc<std::sync::atomic::AtomicU8>,
+) -> goodwin_error::Result<(Audio<'static>, AnyIOPin<'static>)> {
+    let audio = Audio::new(
         i2s,
+        volume,
         Wiring {
             button: pins.gpio4.into(),
             bit_clock: pins.gpio5.into(),
@@ -62,5 +74,6 @@ pub(crate) fn audio(i2s: I2S0<'static>, pins: Pins) -> goodwin_error::Result<Aud
             speaker: pins.gpio6.into(),
             mic_slot: 0,
         },
-    )
+    )?;
+    Ok((audio, pins.gpio48.into()))
 }

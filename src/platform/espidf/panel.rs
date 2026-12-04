@@ -1,6 +1,6 @@
 use std::sync::{
     Arc, Mutex,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU8, Ordering},
     mpsc::SyncSender,
 };
 
@@ -34,6 +34,8 @@ use super::{
     worker::VoiceJob,
 };
 
+#[cfg(any(feature = "wasm-plugins", feature = "wake-tflite"))]
+use crate::panel_core::catalogs;
 mod jobs;
 mod password_jobs;
 #[cfg(feature = "wasm-plugins")]
@@ -49,6 +51,7 @@ use password_jobs::Operation;
 const BODY_LIMIT: usize = 16_384;
 
 pub(super) struct Panel {
+    speaker_volume: Arc<AtomicU8>,
     pub state: Mutex<State>,
     credentials: Mutex<(Auth, Store)>,
     password_jobs: Jobs<String>,
@@ -64,11 +67,19 @@ pub(super) struct Panel {
     wake_model_busy: AtomicBool,
     #[cfg(feature = "wake-tflite")]
     wake_jobs: Jobs<wake_models::Completion>,
+    #[cfg(feature = "wake-tflite")]
+    wake_cache: catalogs::Cache<(), crate::wake_catalog::Catalog, 1>,
+    #[cfg(feature = "wasm-plugins")]
+    model_lists: plugins::ModelLists,
     #[cfg(feature = "wasm-plugins")]
     pub(super) plugins: std::sync::OnceLock<Arc<super::plugins::Plugins>>,
 }
 
 pub(super) enum Command {
+    SpeakerTest(
+        std::time::Instant,
+        std::sync::mpsc::Sender<goodwin_error::Result<()>>,
+    ),
     Chat(String),
     VoiceTest(VoiceJob),
     Correction(VoiceJob, String),
@@ -105,6 +116,7 @@ struct TestRequest {
 impl Panel {
     pub fn new(
         store: Store,
+        speaker_volume: Arc<AtomicU8>,
         command: SyncSender<Command>,
         #[cfg(feature = "wake-tflite")] wake_model: Option<crate::wake_catalog::Selection>,
         #[cfg(feature = "wake-tflite")] wake_catalog: bool,
@@ -140,6 +152,7 @@ impl Panel {
             state.wake_model = wake_model;
         }
         Ok(Self {
+            speaker_volume,
             state: Mutex::new(state),
             credentials: Mutex::new((auth, store)),
             password_jobs: Jobs::default(),
@@ -155,6 +168,10 @@ impl Panel {
             wake_model_busy: AtomicBool::new(false),
             #[cfg(feature = "wake-tflite")]
             wake_jobs: Jobs::default(),
+            #[cfg(feature = "wake-tflite")]
+            wake_cache: Default::default(),
+            #[cfg(feature = "wasm-plugins")]
+            model_lists: Default::default(),
             #[cfg(feature = "wasm-plugins")]
             plugins: std::sync::OnceLock::new(),
         })
@@ -470,7 +487,7 @@ fn handle(mut request: Request<&mut EspHttpConnection<'_>>, panel: &Arc<Panel>) 
         || path.starts_with("/plugin-assets/"))
         && let Some(plugins) = panel.plugins.get()
     {
-        return plugins::handle(request, plugins);
+        return plugins::handle(request, plugins, &panel.model_lists);
     }
     match (method, path) {
         #[cfg(feature = "wake-tflite")]
@@ -520,6 +537,7 @@ fn handle(mut request: Request<&mut EspHttpConnection<'_>>, panel: &Arc<Panel>) 
             let snapshot = {
                 let state = State::lock(&panel.state);
                 let mut snapshot = state.snapshot();
+                snapshot["speaker_volume"] = json!(panel.speaker_volume.load(Ordering::Relaxed));
                 snapshot["provider_ready"] = json!(panel.provider_ready(&state, Capability::Chat));
                 snapshot["voice_provider_ready"] = json!(panel.voice_ready(&state));
                 snapshot
@@ -533,6 +551,28 @@ fn handle(mut request: Request<&mut EspHttpConnection<'_>>, panel: &Arc<Panel>) 
                 snapshot
             };
             send_json(request, &snapshot)
+        }
+        (Method::Put, "/api/settings/speaker-volume") => {
+            #[derive(Deserialize)]
+            struct Volume {
+                percent: u8,
+            }
+            let Ok(Volume {
+                percent: percent @ 0..=100,
+            }) = read_json::<Volume>(&mut request)
+            else {
+                return problem(request, 400, "invalid_settings");
+            };
+            {
+                let mut credentials = panel.credentials.lock().expect("panel credentials");
+                if percent != panel.speaker_volume.load(Ordering::Relaxed) {
+                    if credentials.1.save_speaker_volume(percent).is_err() {
+                        return problem(request, 500, "save_failed");
+                    }
+                    panel.speaker_volume.store(percent, Ordering::Relaxed);
+                }
+            }
+            send(request, 204, "text/plain", &[], &[])
         }
         (Method::Put, "/api/settings") => {
             let Ok(update) = read_json::<UpdateAudio>(&mut request) else {
@@ -679,6 +719,28 @@ fn handle(mut request: Request<&mut EspHttpConnection<'_>>, panel: &Arc<Panel>) 
             state.start_chat(message, test);
             drop(state);
             send(request, 202, "text/plain", &[], &[])
+        }
+        (Method::Post, "/api/test/speaker") => {
+            if State::lock(&panel.state).busy() || panel.firmware_busy() {
+                return problem(request, 409, "busy");
+            }
+            let (done, result) = std::sync::mpsc::channel();
+            let timeout = std::time::Duration::from_secs(2);
+            if panel
+                .command
+                .try_send(Command::SpeakerTest(
+                    std::time::Instant::now() + timeout,
+                    done,
+                ))
+                .is_err()
+            {
+                return problem(request, 409, "busy");
+            }
+            match result.recv_timeout(timeout) {
+                Ok(Ok(())) => send(request, 204, "text/plain", &[], &[]),
+                Ok(Err(_)) => problem(request, 500, "playback"),
+                Err(_) => problem(request, 409, "busy"),
+            }
         }
         (Method::Post, "/api/test") => {
             let Ok(test) = read_json::<TestRequest>(&mut request) else {
@@ -878,9 +940,14 @@ fn send(
     content: &[u8],
     extra: &[(&str, &str)],
 ) -> Result<()> {
+    let csp = if request.uri() == "/openrouter-models.js" {
+        "default-src 'none'; connect-src https://openrouter.ai/api/v1/models https://openrouter.ai/api/v1/audio/speech/models"
+    } else {
+        CONTENT_SECURITY_POLICY
+    };
     let mut headers = vec![
         ("Content-Type", mime),
-        ("Content-Security-Policy", CONTENT_SECURITY_POLICY),
+        ("Content-Security-Policy", csp),
         ("X-Content-Type-Options", "nosniff"),
     ];
     if !extra.iter().any(|(name, _)| *name == "Cache-Control") {

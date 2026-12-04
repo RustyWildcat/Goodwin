@@ -174,6 +174,15 @@ impl Store {
         goodwin_json::from_str::<AudioSettings>(&saved)?.validate()
     }
 
+    pub(super) fn speaker_volume(&self) -> Result<u8> {
+        Ok(self.nvs.get_u8("speaker_volume")?.unwrap_or(100).min(100))
+    }
+
+    pub(super) fn save_speaker_volume(&mut self, percent: u8) -> Result<()> {
+        flash_write(|| self.nvs.set_u8("speaker_volume", percent))?;
+        Ok(())
+    }
+
     pub(super) fn save_audio(&mut self, settings: AudioSettings) -> Result<()> {
         let data = goodwin_json::to_string(&settings)?;
         flash_write(|| self.nvs.set_str("audio_settings", &data))?;

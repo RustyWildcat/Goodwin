@@ -20,6 +20,7 @@ export default defineConfig({
       name: "goodwin-plugin-runtime",
       apply: "serve",
       resolveId(id, importer, options) {
+        if (id === "/openrouter-models.js") return this.resolve("/src/helpers/openrouter-worker.ts", importer, options);
         if (id === `/${runtimeName}.js`) return this.resolve(`/${runtime}`, importer, options);
       },
     },
@@ -29,7 +30,7 @@ export default defineConfig({
     reportCompressedSize: false,
     license: { fileName: "panel-licenses.md" },
     rolldownOptions: {
-      input: { panel: "index.html", [runtimeName]: runtime },
+      input: { panel: "index.html", [runtimeName]: runtime, "openrouter-models": "src/helpers/openrouter-worker.ts" },
       preserveEntrySignatures: "allow-extension",
       output: {
         entryFileNames: "[name].js",

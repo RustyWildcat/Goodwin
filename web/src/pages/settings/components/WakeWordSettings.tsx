@@ -2,7 +2,8 @@ import { createEffect, createSignal, Show } from "solid-js";
 import { Button } from "../../../components/ui-kit/Button";
 import { ChoicePicker } from "../../../components/ui-kit/ChoicePicker";
 import { Switch } from "../../../components/ui-kit/Switch";
-import { api, apiOperation, ApiError, waitForOperation, type WakeModel, type WakeModelCatalog } from "../../../helpers/api";
+import { api, ApiError, waitForOperation, type WakeModel, type WakeModelCatalog } from "../../../helpers/api";
+import { clearCatalogCache, createCatalogList } from "../../../helpers/catalogs";
 import { protectDraft } from "../../../helpers/drafts";
 import { errorLabel, type Words } from "../../../helpers/words";
 import { isSettingsPath } from "../sections";
@@ -25,13 +26,12 @@ export function WakeWordSettings(props: {
 }) {
   const [preview, setPreview] = createSignal<number>();
   const [failedSensitivity, setFailedSensitivity] = createSignal<number>();
-  const [catalog, setCatalog] = createSignal<WakeModelCatalog>();
+  const list = createCatalogList<WakeModel, WakeModelCatalog>();
+  const { catalog, loading, failed: catalogFailed } = list;
   const [id, setId] = createSignal("");
-  const [loading, setLoading] = createSignal(false);
   const [installing, setInstalling] = createSignal(false);
   const [operation, setOperation] = createSignal(sessionStorage.getItem(operationKey));
   const [installed, setInstalled] = createSignal(false);
-  const [catalogFailed, setCatalogFailed] = createSignal(false);
   const [error, setError] = createSignal<string>();
   const selected = () => catalog()?.models.find(model => model.id === id());
   const modelLabel = (model: WakeModel) => {
@@ -56,17 +56,8 @@ export function WakeWordSettings(props: {
     if (!saved) setFailedSensitivity(value);
   }
 
-  async function loadCatalog() {
-    if (loading()) return;
-    setLoading(true);
-    setCatalogFailed(false);
-    try {
-      setCatalog(await apiOperation<WakeModelCatalog>("wake-models", "GET", undefined, 95_000));
-    } catch {
-      setCatalogFailed(true);
-    } finally {
-      setLoading(false);
-    }
+  function loadCatalog() {
+    list.start({ route: "wake-models", result: "wake-models/result", revision: "wake" });
   }
 
   createEffect(() => props.visible && props.hasCatalog, visible => {
@@ -108,7 +99,10 @@ export function WakeWordSettings(props: {
       const code = failure instanceof ApiError ? failure.code : "wake_model_failed";
       if (code !== "connection" && code !== "login_required") rememberOperation(null);
       setError(code);
-      if (failure instanceof ApiError && failure.code === "wake_catalog_changed") void loadCatalog();
+      if (failure instanceof ApiError && failure.code === "wake_catalog_changed") {
+        clearCatalogCache();
+        loadCatalog();
+      }
     } finally {
       setInstalling(false);
     }
@@ -146,16 +140,17 @@ export function WakeWordSettings(props: {
         ? modelLabel(props.currentModel)
         : props.modelLoaded ? props.t.localWakeModel : props.t.noWakeModel}</p>
       <ChoicePicker id="wake-model" title={props.t.wakeModel} t={props.t} value={id()} searchHint={props.t.searchModels}
+        more={catalog()?.next != null} loading={loading()} loadMore={list.more} loadFailed={catalogFailed()}
         options={[{ value: "", label: props.t.chooseWakeModel },
           ...(catalog()?.models ?? []).map(model => ({ value: model.id, label: modelLabel(model), detail: model.id }))]}
-        disabled={loading() || installing() || Boolean(operation()) || props.pending || !catalog()?.models.length}
+        disabled={installing() || Boolean(operation()) || props.pending || !catalog()?.models.length}
         onSelect={value => { setId(value); setInstalled(false); setError(undefined); }} />
       <div class={styles.modelActions}>
         <Button variant="primary" type="submit" disabled={installing() || props.pending || (!operation() && (loading() || !canInstall()))}>
           {installing() ? props.t.installingWakeModel : operation() ? props.t.checkWakeInstall : props.t.installWakeModel}
         </Button>
         <Show when={catalogFailed()}>
-          <Button type="button" disabled={props.pending} onClick={() => void loadCatalog()}>{props.t.retryWakeCatalog}</Button>
+          <Button type="button" disabled={props.pending} onClick={() => void list.more()}>{props.t.retryWakeCatalog}</Button>
         </Show>
         <Show when={loading()}><span role="status">{props.t.loadingWakeCatalog}</span></Show>
         <Show when={installed()}><span role="status">{props.t.wakeModelActivated}</span></Show>

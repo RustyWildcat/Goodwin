@@ -1,7 +1,10 @@
 use std::{
     collections::{BTreeMap, btree_map::Entry},
-    sync::mpsc::{self, SyncSender},
-    thread,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -125,6 +128,20 @@ impl Plugins {
         Ok(view)
     }
 
+    pub(in crate::platform::espidf) fn catalog_revision(
+        &self,
+        provider: &str,
+        capability: Capability,
+    ) -> Result<(String, u64), Failure> {
+        let runtime = self.lock();
+        let (id, _) = runtime.resolve_provider(provider, capability)?;
+        let entry = &runtime.entries[&id];
+        Ok((
+            entry.revision().ok_or(Failure::Unavailable)?.to_owned(),
+            entry.settings_revision,
+        ))
+    }
+
     pub(in crate::platform::espidf) fn models(
         &self,
         provider: &str,
@@ -160,8 +177,32 @@ impl Plugins {
         params: impl serde::Serialize,
         chunks: Option<services::StreamChunks>,
     ) -> Result<R, Failure> {
+        let catalog_cancel = (method == MODELS_METHOD).then(|| Arc::new(AtomicBool::new(false)));
         let (id, config, mut instance) = {
             let mut runtime = self.lock();
+            if catalog_cancel.is_none() {
+                let id = match target {
+                    ProviderTarget::Current(provider, capability) => {
+                        runtime.resolve_provider(provider, capability)?.0
+                    }
+                    ProviderTarget::Bound(binding, _) => binding.id.clone(),
+                };
+                if runtime
+                    .entries
+                    .get(&id)
+                    .is_some_and(|entry| entry.interrupt_catalog())
+                {
+                    (runtime, _) = self
+                        .provider_released
+                        .wait_timeout_while(runtime, Duration::from_secs(16), |runtime| {
+                            runtime
+                                .entries
+                                .get(&id)
+                                .is_some_and(|entry| entry.interrupt_catalog())
+                        })
+                        .expect("provider catalog release");
+                }
+            }
             let (id, config) = match target {
                 ProviderTarget::Current(provider, capability) => {
                     if !crate::plugins::valid_provider_id(provider) {
@@ -191,6 +232,7 @@ impl Plugins {
             };
             let entry = runtime.entries.get_mut(&id).ok_or(Failure::NotFound)?;
             if entry.leased.is_some()
+                || (catalog_cancel.is_some() && Arc::strong_count(&entry.voice) > 1)
                 || entry
                     .active
                     .as_ref()
@@ -200,6 +242,7 @@ impl Plugins {
             }
             let instance = entry.active.take().ok_or(Failure::Unavailable)?;
             entry.leased = Some(PluginIdentity {
+                catalog_cancel: catalog_cancel.clone(),
                 registration: instance.registration.clone(),
                 revision: instance.revision.clone(),
                 subscription: instance.wake_subscription,
@@ -210,6 +253,7 @@ impl Plugins {
             method,
             params,
             services::Call {
+                catalog_cancel: catalog_cancel.clone(),
                 config,
                 chunks,
                 request: match target {
@@ -225,10 +269,14 @@ impl Plugins {
             .get_mut(&id)
             .expect("leased plugin remains installed");
         entry.leased = None;
+        self.provider_released.notify_all();
         if result.is_ok() {
             entry.active = Some(instance);
         }
         self.refresh_wake_targets(&mut runtime);
+        if catalog_cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            return Err(Failure::Busy);
+        }
         let (value, signals) = result
             .map_err(|error| {
                 log::warn!("WASM provider {id} stopped: {error:#}");
@@ -238,6 +286,20 @@ impl Plugins {
         self.add_signals(signals);
         self.wake_scheduler();
         Ok(value)
+    }
+}
+
+impl super::Entry {
+    fn interrupt_catalog(&self) -> bool {
+        if let Some(flag) = self
+            .leased
+            .as_ref()
+            .and_then(|lease| lease.catalog_cancel.as_ref())
+        {
+            flag.store(true, Ordering::Relaxed);
+            return true;
+        }
+        false
     }
 }
 
@@ -261,6 +323,7 @@ impl Runtime {
                 .clone(),
         };
         let registration = entry.registration().ok_or(Failure::Unavailable)?;
+        entry.interrupt_catalog();
         let streaming = match capability {
             Capability::Chat => registration.chat_streaming,
             Capability::Speech => {
@@ -386,22 +449,24 @@ impl Provider<'_> {
     pub(in crate::platform::espidf) fn stream_chat(
         &self,
         request: &mut ChatRequest,
-        mut consume: impl FnMut(&str),
+        mut consume: impl FnMut(&str) + Send + 'static,
     ) -> AnyResult<String> {
         request.selection.clone_from(&self.settings.selection);
-        let mut answer = String::new();
-        self.stream(
-            Capability::Chat,
-            CHAT_STREAM_METHOD,
-            request,
-            services::StreamChunks::Chat,
-            |chunk| {
-                chat::append_chunk(&mut answer, &chunk)?;
-                consume(&chunk);
-                Ok(())
-            },
-        )?;
-        chat::answer_text(answer)
+        let answer = Arc::new(Mutex::new(String::new()));
+        let partial = Arc::clone(&answer);
+        self.plugin
+            .invoke_provider::<()>(
+                self.target(Capability::Chat),
+                CHAT_STREAM_METHOD,
+                request,
+                Some(services::StreamChunks::Chat(Box::new(move |chunk| {
+                    chat::append_chunk(&mut partial.lock().expect("chat answer"), chunk)?;
+                    consume(chunk);
+                    Ok(())
+                }))),
+            )
+            .map_err(|error| goodwin_error::report!("{}", error.code()))?;
+        chat::answer_text(std::mem::take(&mut *answer.lock().expect("chat answer")))
     }
 
     pub(in crate::platform::espidf) fn synthesize(
@@ -421,54 +486,23 @@ impl Provider<'_> {
     pub(in crate::platform::espidf) fn stream_speech(
         &self,
         answer: &str,
-        mut consume: impl FnMut(&[u8]) -> AnyResult<()>,
+        mut consume: impl FnMut(&[u8]) -> AnyResult<()> + Send + 'static,
     ) -> AnyResult<()> {
         let request = SpeechRequest {
             text: answer.into(),
             selection: self.settings.selection.clone(),
         };
         let mut pcm = PcmNormalizer::default();
-        self.stream(
-            Capability::Speech,
-            SPEECH_STREAM_METHOD,
-            request,
-            services::StreamChunks::Speech,
-            |chunk| consume(&pcm.push(chunk, MAX_SPEECH_CHUNK_BYTES)?),
-        )?;
-        ensure!(pcm.frames != 0, "Empty plugin speech response");
-        Ok(())
-    }
-
-    fn stream<T: Send>(
-        &self,
-        capability: Capability,
-        method: &str,
-        request: impl serde::Serialize + Send,
-        wrap: fn(SyncSender<T>) -> services::StreamChunks,
-        mut consume: impl FnMut(T) -> AnyResult<()>,
-    ) -> AnyResult<()> {
-        thread::scope(|scope| {
-            let (send, receive) = mpsc::sync_channel(2);
-            let worker = thread::Builder::new()
-                .name("goodwin-plugin-io".into())
-                .stack_size(28 * 1024)
-                .spawn_scoped(scope, move || {
-                    self.plugin.invoke_provider::<()>(
-                        self.target(capability),
-                        method,
-                        request,
-                        Some(wrap(send)),
-                    )
-                })?;
-            let result = receive.iter().try_for_each(&mut consume);
-            drop(receive);
-            let finished = worker
-                .join()
-                .map_err(|_| goodwin_error::report!("Plugin stream worker stopped"))?;
-            result?;
-            finished.map_err(|error| goodwin_error::report!("{}", error.code()))?;
-            Ok(())
-        })
+        self.plugin
+            .invoke_provider::<()>(
+                self.target(Capability::Speech),
+                SPEECH_STREAM_METHOD,
+                request,
+                Some(services::StreamChunks::Speech(Box::new(move |chunk| {
+                    consume(&pcm.push(chunk, MAX_SPEECH_CHUNK_BYTES)?)
+                }))),
+            )
+            .map_err(|error| goodwin_error::report!("{}", error.code()))
     }
 
     fn call<T: serde::de::DeserializeOwned>(

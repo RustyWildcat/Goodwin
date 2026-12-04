@@ -14,7 +14,28 @@ use super::super::super::http_client::{HttpCall, ProviderHttp};
 
 thread_local! {
     // ESP-IDF connections stay on the calling task for the entire guest invocation.
-    static RESPONSE: RefCell<Option<ProviderHttp>> = const { RefCell::new(None) };
+    static RESPONSE: RefCell<Option<Response>> = const { RefCell::new(None) };
+    static IDLE: RefCell<Option<(Peer, ProviderHttp)>> = const { RefCell::new(None) };
+}
+
+#[derive(PartialEq)]
+struct Peer {
+    turn: u64,
+    base: String,
+}
+
+struct Response {
+    connection: ProviderHttp,
+    peer: Option<Peer>,
+    eof: bool,
+}
+
+pub(in crate::platform::espidf) struct VoiceConnections;
+
+impl Drop for VoiceConnections {
+    fn drop(&mut self) {
+        IDLE.with(|idle| idle.take());
+    }
 }
 
 pub(crate) struct Invocation;
@@ -33,7 +54,13 @@ impl Drop for Invocation {
 }
 
 pub(super) fn close() {
-    RESPONSE.with(|response| response.borrow_mut().take());
+    if let Some(mut response) = RESPONSE.with(RefCell::take)
+        && let Some(peer) = response.peer
+        && response.eof
+        && response.connection.prepare_for_reuse()
+    {
+        IDLE.with(|idle| idle.replace(Some((peer, response.connection))));
+    }
 }
 
 pub(super) fn read(length: usize, call: HttpCall<'_>) -> Result<Vec<u8>> {
@@ -41,9 +68,10 @@ pub(super) fn read(length: usize, call: HttpCall<'_>) -> Result<Vec<u8>> {
     let length = length.min(4096);
     RESPONSE.with(|response| {
         let mut response = response.borrow_mut();
-        let connection = response.as_mut().context("No open HTTP response")?;
+        let response = response.as_mut().context("No open HTTP response")?;
         let mut bytes = vec![0; length];
-        let count = connection.read(&mut bytes, call)?;
+        let count = response.connection.read(&mut bytes, call)?;
+        response.eof |= count == 0 && length != 0;
         bytes.truncate(count);
         Ok(bytes)
     })
@@ -147,7 +175,19 @@ pub(super) fn start(
     let remaining = call.deadline.saturating_duration_since(Instant::now());
     ensure!(!remaining.is_zero(), "WASM provider call timed out");
     let timeout = remaining.min(Duration::from_millis(request.timeout_ms.clamp(1, 15_000)));
+    let peer = call
+        .request
+        .filter(|_| !request.get && !input.is_empty())
+        .map(|turn| Peer {
+            turn: turn.id,
+            base: base.to_owned(),
+        });
+    let previous = IDLE
+        .with(RefCell::take)
+        .filter(|(previous, _)| Some(previous) == peer.as_ref())
+        .map(|(_, connection)| connection);
     let (connection, status) = ProviderHttp::start(
+        previous,
         url.as_str(),
         request.get,
         &headers,
@@ -164,7 +204,13 @@ pub(super) fn start(
         {
             connection.set_timeout(200)?;
         }
-        RESPONSE.with(|response| response.replace(Some(connection)));
+        RESPONSE.with(|response| {
+            response.replace(Some(Response {
+                connection,
+                peer,
+                eof: false,
+            }))
+        });
     }
     Ok(goodwin_json::to_vec(&HttpResponse {
         status,

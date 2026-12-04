@@ -63,6 +63,8 @@ export interface AssistantSettings {
 
 export interface ModelCatalog {
   models: { id: string; name: string | null; voices?: string[] }[];
+  next?: number | null;
+  selected?: ModelCatalog["models"][number] | null;
   default: string | null;
   available: boolean;
 }
@@ -97,6 +99,7 @@ export interface WakeModel {
 }
 
 export interface WakeModelCatalog {
+  next?: number | null;
   tag: string;
   models: WakeModel[];
 }
@@ -143,6 +146,7 @@ export interface SystemMessage extends Report {
 }
 
 export interface Snapshot {
+  speaker_volume?: number;
   system_events?: SystemMessage[];
   last_probe?: Report | null;
   provider_ready?: boolean;

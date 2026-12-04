@@ -49,6 +49,7 @@ const MAX_INSTANCES: usize = 4;
 
 pub(super) struct Plugins {
     runtime: Mutex<Runtime>,
+    provider_released: std::sync::Condvar,
     signals: AtomicU32,
     voice_turn: AtomicU32,
     scheduler: Mutex<Option<thread::Thread>>,
@@ -75,6 +76,7 @@ struct Entry {
 }
 
 struct PluginIdentity {
+    catalog_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
     registration: Arc<Registration>,
     revision: String,
     subscription: u64,
@@ -140,6 +142,7 @@ impl Plugins {
                 wake_targets: Vec::new(),
             }),
             signals: AtomicU32::new(0),
+            provider_released: std::sync::Condvar::new(),
             voice_turn: AtomicU32::new(0),
             scheduler: Mutex::new(None),
             #[cfg(feature = "wake-tflite")]
