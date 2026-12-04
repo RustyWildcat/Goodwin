@@ -1284,6 +1284,7 @@ def run_emulator(args, flash, board, output, server):
             if process.poll() is None:
                 process.kill()
     expected = {
+        "role": "speaker", "home_server_pairing": False, "wifi_settings": True,
         "platform": "espidf", "device": "esp32s3-generic", "activation": ["push_to_talk"],
         "indicators": [], "wake_runtimes": [], "speech_streaming": True,
         "panel_updates": "poll", "provider_configuration": "builtin",

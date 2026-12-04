@@ -54,6 +54,12 @@ Open the Station's address on port 8787 and choose whether to use a password. To
 
 On the Station, extract the package with `gzip -dc goodwin-mini3-aarch64.tar.gz | tar -xf -`. In the extracted directory, run `./start.sh` after initializing the data directory. Use `GOODWIN_PANEL_ADDRESS=0.0.0.0:8787` to open the panel to your trusted network and `GOODWIN_DATA_DIR` to reuse an existing data directory.
 
+## Wi-Fi
+
+Open **Station → Wi-Fi** to see the network name and IPv4 address. If the firmware allows Goodwin to save networks, enter the new network name and password. Leave the password blank for an open network. The speaker saves the profile after it joins the network and obtains an address. If the attempt fails, reconnect to the previous network and reopen the panel to retry.
+
+After a successful switch, join the new network on your phone or computer. Find the speaker in the router’s device list and open its new IP address with the same panel port (8787 by default). On firmware with `update_config=0`, use the speaker’s own Wi-Fi setup. [Yandex’s Mini 3 instructions](https://alice.yandex.ru/support/ru/station/settings/change-wifi-mini3) cover adding a network in Home with Alice.
+
 ## Voice and microphone settings
 
 To enable or change voice activation, open **Station → Activation and microphone**. Choose a model and click **Download and switch**. The Station needs access to GitHub for the download. The new model takes effect without restarting the service and is saved for subsequent starts.

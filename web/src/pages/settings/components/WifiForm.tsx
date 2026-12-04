@@ -15,36 +15,46 @@ export function WifiForm() {
   const [ssid, setSsid] = createSignal("");
   const [password, setPassword] = createSignal("");
   const [error, setError] = createSignal("");
+  const [readError, setReadError] = createSignal("");
   const [sending, setSending] = createSignal(false);
-  const [switching, setSwitching] = createSignal(false);
-  const available = () => Boolean(status() && status()?.status !== "connecting");
+  const switching = () => status()?.status === "connecting";
+  const settled = () => {
+    const value = status();
+    return value && value.status !== "connecting" ? value : undefined;
+  };
+  const available = () => !!settled() && settled()?.configurable !== false;
+  let version = 0;
   protectDraft(() => !switching() && Boolean(ssid() || password()), path => path.replace(/\/$/, "") === settingsSectionPath("network"));
 
   onSettled(() => {
     let live = true;
     let refreshing = false;
     const refresh = async () => {
-      if (refreshing) return;
+      if (refreshing || sending()) return;
       refreshing = true;
+      const requestVersion = version;
       try {
         const next = await api<WifiStatus>("network");
-        if (!live) return;
+        if (!live || requestVersion !== version) return;
         setStatus(next);
-        if (next.status !== "connecting") setSwitching(false);
+        setReadError("");
       } catch (reason) {
-        if (live && !switching()) setError(reason instanceof ApiError ? reason.code : "internal");
+        if (live && requestVersion === version && !switching()) {
+          setReadError(reason instanceof ApiError ? reason.code : "internal");
+        }
       } finally {
         refreshing = false;
       }
     };
     void refresh();
-    const timer = window.setInterval(() => { if (switching()) void refresh(); }, 2000);
+    const timer = window.setInterval(() => { void refresh(); }, 4000);
     return () => { live = false; window.clearInterval(timer); };
   });
 
   async function connect(event: SubmitEvent) {
     event.preventDefault();
     if (!ssid() || sending() || switching() || !available()) return;
+    version++;
     setSending(true);
     setError("");
     try {
@@ -52,7 +62,6 @@ export function WifiForm() {
       setStatus({ status: "connecting" });
       setPassword("");
       setSsid("");
-      setSwitching(true);
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.code : "internal");
     } finally {
@@ -60,21 +69,24 @@ export function WifiForm() {
     }
   }
 
-  const connected = () => {
-    const current = status();
-    return current && current.status !== "connecting" ? current : null;
-  };
   return <div class="gw-stack">
-    <Show when={connected()}>{current => <>
+    <Show when={settled()}>{current => <>
       <StatusIndicator tone={current().status === "connected" ? "success" : "pending"}>
-        {current().status === "connected" ? t().embedded.wifiConnected : t().embedded.wifiSetup}
+        {current().status === "connected" ? t().embedded.wifiConnected
+          : current().status === "setup" ? t().embedded.wifiSetup : t().embedded.wifiDisconnected}
       </StatusIndicator>
-      <p>{current().ssid} · {current().address}</p>
+      <Show when={current().ssid || current().address}><p>{[current().ssid, current().address].filter(Boolean).join(" · ")}</p></Show>
+      <Show when={current().configurable === false}><p>{t().errors.wifi_read_only}</p></Show>
       <Show when={current().error}>{code => <InlineError>{errorLabel(t(), code())}</InlineError>}</Show>
     </>}</Show>
     <Show when={switching()}><p role="status">{t().embedded.wifiSwitching}</p></Show>
+    <Show when={available() || switching()}>
+      <p>{t().embedded.wifiReopen(window.location.port || (window.location.protocol === "https:" ? "443" : "80"))}
+        {" "}{panel.device()?.platform === "espidf" ? t().embedded.wifiRetrySetup : t().embedded.wifiRetry}</p>
+    </Show>
+    <Show when={readError()}><InlineError>{errorLabel(t(), readError())}</InlineError></Show>
     <Show when={error()}><InlineError>{errorLabel(t(), error())}</InlineError></Show>
-    <form class="gw-stack" onSubmit={event => void connect(event)}>
+    <Show when={available()}><form class="gw-stack" onSubmit={event => void connect(event)}>
       <Field label={t().embedded.wifiName}>
         {control => <input {...control} required maxlength={32} spellcheck={false} value={ssid()}
           onInput={event => setSsid(event.currentTarget.value)} />}
@@ -83,9 +95,9 @@ export function WifiForm() {
         {control => <input {...control} type="password" autocomplete="new-password" maxlength={64} value={password()}
           onInput={event => setPassword(event.currentTarget.value)} />}
       </Field>
-      <Button type="submit" variant="primary" disabled={!available() || !ssid() || sending() || switching() || panel.busy()}>
+      <Button type="submit" variant="primary" disabled={!ssid() || sending() || !!readError() || panel.busy()}>
         {t().embedded.wifiConnect}
       </Button>
-    </form>
+    </form></Show>
   </div>;
 }

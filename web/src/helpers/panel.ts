@@ -259,6 +259,7 @@ export function createPanel() {
     },
     device, server, manageHomes: () => serverProfile()?.manage_homes === true,
     canPair: () => device()?.home_server_pairing === true,
+    hasWifiSettings: () => device()?.wifi_settings ?? device()?.platform === "espidf",
     stageIssue, updateProviderSettings: providerReadiness.updateProviderSettings, builtinProvider,
     pluginPackages: () => device()?.plugin_packages ?? !builtinProvider(),
     hasWakeRuntime: () => Boolean(device()?.wake_runtimes.length),

@@ -17,34 +17,13 @@ use esp_idf_svc::{
     },
 };
 use goodwin_error::{Context, Result, ensure};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::panel::Panel;
 
 const RETRY_INTERVAL: Duration = Duration::from_secs(5);
 
-#[derive(Deserialize, Serialize)]
-pub(super) struct WifiCredentials {
-    pub ssid: String,
-    pub password: String,
-}
-
-impl WifiCredentials {
-    pub fn validate(self) -> Result<Self> {
-        ensure!(
-            (1..=32).contains(&self.ssid.len()) && !self.ssid.chars().any(char::is_control),
-            "Invalid Wi-Fi network name"
-        );
-        let valid_password = match self.password.len() {
-            0 => true,
-            8..=63 => !self.password.chars().any(char::is_control),
-            64 => self.password.bytes().all(|byte| byte.is_ascii_hexdigit()),
-            _ => false,
-        };
-        ensure!(valid_password, "Invalid Wi-Fi password");
-        Ok(self)
-    }
-}
+pub(super) use crate::wifi::WifiCredentials;
 
 #[derive(Clone, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]

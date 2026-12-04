@@ -392,6 +392,8 @@ async fn panel_serves_direct_navigation_to_settings() {
         "/settings/?from=bookmark",
         "/settings/activation",
         "/settings/assistant",
+        #[cfg(all(target_os = "linux", goodwin_model = "mini3"))]
+        "/settings/network",
         "/setup",
         "/station",
         "/settings/diagnostics/",
