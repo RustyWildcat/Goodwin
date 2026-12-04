@@ -224,7 +224,7 @@ Xtensa Rust 1.97.0.0. They run ESP-EMU 1.2.0 against the panel contract,
 the installed wake model, streaming speech, Timers and the Wake-word dataset storage quota.
 Use `--emulator-timeout` to allow more wall-clock time on a slower runner.
 
-Use the packages from `python scripts/build-wasm-plugins.py` to exercise the
+Use the packages from `bash scripts/build-wasm-plugins.sh --package-dir target/plugins` to exercise the
 plugin host in the same run. Pass `--timers-package` with the Timers archive and
 `--timer-voice-tool` to test a tool call. Pass `--dataset-package` to check the
 storage quota across a restart. With `--wake-build --dataset-upload-quota`, the

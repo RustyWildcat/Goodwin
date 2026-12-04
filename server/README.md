@@ -138,7 +138,7 @@ Start `goodwin-server serve` as usual and reconnect the paired Station. On conne
 
 To send a text request, sign in to the server panel, select the home and use **Chat**. Panel clients can also send `POST /api/homes/{home}/chat` with `{"text":"Hello"}` and receive `{"text":"…"}`. Each request uses that home's chat stage and has its own lifetime. Stopping a voice turn also closes its upstream provider request.
 
-Build the WASM fixtures with `python scripts/build-wasm-plugins.py` and both debug binaries with `cargo build --locked -p goodwin -p goodwin-server --features goodwin/wasm-plugins`. Run `python server/tests/cascade.py` on Linux with Python's `cryptography` package installed. The fixture checks separate stage endpoints and credentials, buffered OpenRouter speech, the streaming switch and concurrent chat during a voice interruption.
+Build the WASM fixtures with `bash scripts/build-wasm-plugins.sh` and both debug binaries with `cargo build --locked -p goodwin -p goodwin-server --features goodwin/wasm-plugins`. Run `python server/tests/cascade.py` on Linux with Python's `cryptography` package installed. The fixture checks separate stage endpoints and credentials, buffered OpenRouter speech, the streaming switch and concurrent chat during a voice interruption.
 
 ### Custom PCM worker and wire protocol
 

@@ -112,8 +112,12 @@ esac
     assert!(locked.stdout.is_empty());
     assert!(String::from_utf8_lossy(&locked.stderr).contains("Другая установка ещё идёт"));
 
-    let unknown = run("0", "65536", "/tmp", "0", "pickle");
-    assert!(String::from_utf8_lossy(&unknown.stderr).contains("Неизвестная плата Станции: pickle"));
+    let unknown = run("0", "65536", "/tmp", "0", "unknown-board");
+    assert_eq!(unknown.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&unknown.stderr)
+            .contains("Неизвестная плата Станции: unknown-board")
+    );
     assert!(!scratch.path().join("recovered").exists());
     fs::write(package.join("goodwin"), &elf[..20]).unwrap();
     let incompatible = run("0", "65536", "/tmp", "0", "bergamot");

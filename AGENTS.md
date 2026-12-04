@@ -39,7 +39,7 @@ Use four-space indentation in Rust and run `cargo fmt --all --check` and `cargo 
 
 Run `cargo test --locked --workspace` after building the panel. Keep tests with the module they exercise and share loopback server fixtures through `src/test_support.rs`. Use behavior-based names such as `numbered_cancellation_uses_the_original_timer_ids`. Cover changed behavior with Rust unit tests or Tokio tests. Use loopback fixtures for cloud and microphone tests. Report physical Station checks separately.
 
-On Linux x86-64, run `python scripts/build-wake-tflite.py` and `python scripts/build-wasm-plugins.py` before running `cargo test --locked --workspace --features goodwin/wake-tflite,goodwin/wasm-plugins` to cover the optional runtimes. The WASM tests use the actual guest builds and local HTTP fixtures.
+On Linux x86-64, run `python scripts/build-wake-tflite.py` and `bash scripts/build-wasm-plugins.sh` before running `cargo test --locked --workspace --features goodwin/wake-tflite,goodwin/wasm-plugins` to cover the optional runtimes. The WASM tests use the actual guest builds and local HTTP fixtures.
 
 Run installer tests separately with `cargo test --locked --release --manifest-path installer/Cargo.toml`. Also test with `--no-default-features` when changing headless behavior. On Linux, run `sh installer/tests/station-install.sh` when changing the on-device script.
 

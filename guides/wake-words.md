@@ -18,6 +18,13 @@ Copy the exported ONNX file to `goodwin-data/goodwin.onnx`. Check activation wit
 
 ### Fine-tune on a local dataset
 
+To generate speech and add background recordings, follow the [Goodwin-wakeword dataset guide](https://github.com/i7d3v3l0p3r/Goodwin-wakeword/blob/HEAD/docs/datasets.md). To export an existing Goodwin corpus as validated Parquet shards here, install the exporter dependencies and pass its directory.
+
+```sh
+python -m pip install -r scripts/wakeword-requirements.txt
+python scripts/wakeword_export.py --root datasets/goodwin
+```
+
 The scripts below use the WAV files and split labels in `datasets/goodwin/manifest.jsonl`. They use LiveKit's pretrained Standard encoder, streaming trainer, and ONNX exporter. All augmentation audio comes from the training split, and only the validation split is used for checkpoint and threshold selection.
 
 Export, training, calibration and benchmark preparation use the same validated
