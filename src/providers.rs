@@ -150,11 +150,22 @@ impl Provider {
         chat::assistant_message(self.call(Capability::Chat, request).await?)
     }
 
+    async fn synthesize(&self, text: &str) -> Result<SpeechAudio> {
+        self.call(Capability::Speech, self.speech_request(text))
+            .await
+    }
+
     pub(crate) async fn synthesize_wav(&self, text: &str) -> Result<Vec<u8>> {
-        let audio: SpeechAudio = self
-            .call(Capability::Speech, self.speech_request(text))
-            .await?;
-        speech::decode_wav(audio)
+        speech::decode_wav(self.synthesize(text).await?)
+    }
+
+    pub(crate) async fn synthesize_pcm(&self, text: &str) -> Result<PcmAudio> {
+        let audio = self.synthesize(text).await?;
+        Ok(PcmAudio {
+            data: speech::decode_pcm(&audio, MAX_SPEECH_BYTES)?,
+            sample_rate: audio.sample_rate,
+            channels: audio.channels,
+        })
     }
 
     pub(crate) fn stream_speech(&self, text: &str) -> Result<Option<SpeechStream>> {

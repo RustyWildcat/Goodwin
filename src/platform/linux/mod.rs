@@ -1,17 +1,16 @@
 use std::{env, fs, net::SocketAddr, path::PathBuf};
+mod cascade;
 mod discovery;
 pub(crate) mod home_server;
 
 use goodwin_error::{Context, Result, bail, ensure};
-use goodwin_plugin::provider::{Capability, MAX_RECORDING_BYTES};
 
 use crate::{
     app::App,
     config::{Access, Config, DEFAULT_MICROPHONE_GAIN, Settings, valid_microphone_gain},
     journal, model, panel, password,
-    plugins::Plugins,
     station::Player,
-    wake, wake_catalog, wav,
+    wake, wake_catalog,
 };
 
 const USAGE: &str = "Usage:\n  goodwin setup <data-dir> [open|password]\n  goodwin set-password <data-dir>\n  goodwin pair-server <data-dir> <wss-url> <home-id> <trusted-ca.pem>\n  goodwin serve <data-dir> [addr:port]\n  goodwin device-capabilities\n  goodwin wake-runtimes\n  goodwin wake-check <model>\n  goodwin wake-check --installed-inference <data-dir>\n  goodwin wav <input.wav> <output.wav> [data-dir]";
@@ -94,12 +93,27 @@ pub(crate) async fn run() -> Result<()> {
             }
             result
         }
+        Some("home-cascade") if args.len() == 3 => {
+            let mode = match args[1].to_str() {
+                Some("voice") => cascade::Request::Voice,
+                Some("text") => cascade::Request::Text,
+                _ => bail!("Expected voice or text"),
+            };
+            cascade::run(std::path::Path::new(&args[2]), mode).await
+        }
         Some("wav") if (3..=4).contains(&args.len()) => {
             let dir = args
                 .get(3)
                 .map(PathBuf::from)
                 .unwrap_or_else(default_data_dir);
-            answer_wav(dir, PathBuf::from(&args[1]), PathBuf::from(&args[2])).await
+            cascade::run(
+                &dir,
+                cascade::Request::Wav {
+                    input: &args[1],
+                    output: &args[2],
+                },
+            )
+            .await
         }
         Some("device-capabilities") if args.len() == 1 => {
             println!("{}", goodwin_json::to_string(&model::capabilities())?);
@@ -251,62 +265,4 @@ fn default_data_dir() -> PathBuf {
     env::var_os("GOODWIN_DATA_DIR").map_or_else(|| PathBuf::from("goodwin-data"), PathBuf::from)
 }
 
-async fn answer_wav(dir: PathBuf, input: PathBuf, output: PathBuf) -> Result<()> {
-    ensure!(
-        fs::metadata(&input)?.len() <= MAX_RECORDING_BYTES as u64,
-        "Input WAV is too large"
-    );
-    let recording = fs::read(input)?;
-    wav::check_recording(&recording)?;
-    let config = Config::load(&dir)?;
-    let engine = &config.settings.assistant;
-    let pipeline = &engine.pipeline;
-    let plugins = Plugins::new(&dir, Player::new());
-    plugins
-        .restore_selected(&[
-            &pipeline.transcription.provider,
-            &pipeline.chat.provider,
-            &pipeline.speech.provider,
-        ])
-        .await;
-    let result = async {
-        let resolve = |capability| {
-            engine.resolve(&plugins, capability).map_err(|_| {
-                goodwin_error::report!(
-                    "Provider {} is unavailable",
-                    pipeline.get(capability).provider
-                )
-            })
-        };
-        let transcription = resolve(Capability::Transcription)?;
-        let chat = resolve(Capability::Chat)?;
-        let speech = resolve(Capability::Speech)?;
-        let text = transcription
-            .transcribe(&recording, config.settings.languages.transcription.as_str())
-            .await
-            .context("Transcribe recording")?;
-        ensure!(!text.is_empty(), "No speech was transcribed");
-        let reply = chat
-            .reply(
-                &text,
-                &config
-                    .settings
-                    .languages
-                    .voice_instructions(&config.system_prompt),
-                Vec::new(),
-                None,
-            )
-            .await
-            .context("Generate an answer")?;
-        let wav = speech
-            .synthesize_wav(&reply)
-            .await
-            .context("Synthesize the answer")?;
-        fs::write(output, wav)?;
-        Ok(())
-    }
-    .await;
-    plugins.shutdown().await;
-    result
-}
 pub(crate) mod audio;

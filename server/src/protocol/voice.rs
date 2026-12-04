@@ -6,13 +6,13 @@ use serde::Deserialize;
 use serde_json::json;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    process::Command,
     sync::mpsc,
     task::JoinSet,
     time::{Instant, timeout, timeout_at},
 };
 
 use super::{Directory, HANDSHAKE, LEASE, Session, Socket, database, send};
+use crate::cascade::VoiceWorker;
 use crate::home_voice::{CHUNK_BYTES, packet, unpack};
 
 // Sixteen seconds of speech plus wake pre-roll at 16 kHz, mono S16_LE.
@@ -42,7 +42,7 @@ pub(super) async fn run(
     dir: &Directory,
     session: &Arc<Session>,
     turn: u64,
-    worker: &Arc<[String]>,
+    worker: &VoiceWorker,
     deadline: &mut Instant,
 ) -> Result<()> {
     check(dir, session).await?;
@@ -128,12 +128,12 @@ pub(super) async fn run(
 // One worker owns one utterance. Dropping the connection aborts this task,
 // closes both pipes and kills the worker, including while its output is blocked.
 async fn render(
-    worker: &[String],
+    worker: &VoiceWorker,
     pcm: Vec<u8>,
     output: &mpsc::Sender<Result<Option<Vec<u8>>>>,
 ) -> Result<()> {
-    let mut child = Command::new(&worker[0])
-        .args(&worker[1..])
+    let mut child = worker
+        .command()?
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

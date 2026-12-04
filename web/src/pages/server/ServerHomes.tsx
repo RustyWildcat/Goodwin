@@ -7,6 +7,7 @@ import { InlineError } from "../../components/ui-kit/Feedback";
 import { api, ApiError } from "../../helpers/api";
 import { usePanel } from "../../helpers/panel";
 import { errorLabel } from "../../helpers/words";
+import { HomeChat } from "./HomeChat";
 import styles from "./ServerHomes.module.css";
 import TimersPage from "../../../../plugins/timers/ui";
 import "../../../../plugins/timers/ui/style.css";
@@ -16,7 +17,7 @@ interface Device extends Named {
   roomId: string; revoked: boolean; inventoryLive: boolean;
   lastInventory?: { plugins: { id: string; version: string; state: "ready" | "disabled" | "unavailable" }[] };
 }
-interface Details { rooms: Named[]; devices: Device[] }
+interface Details { rooms: Named[]; devices: Device[]; assistantConfigured: boolean }
 
 function HomeTimers(props: { home: string; details?: Details }) {
   const panel = usePanel();
@@ -166,6 +167,7 @@ export function ServerHomes() {
           }</For>
         </section>
       </Show>
+      <For each={details()?.assistantConfigured ? [home()] : []}>{id => <HomeChat home={id} />}</For>
       <For each={home() ? [home()] : []}>{id => <HomeTimers home={id} details={details()} />}</For>
       <Show when={error() || readError()}><InlineError>{errorLabel(panel.t(), error() || readError())}</InlineError></Show>
       <ConfirmDialog open={!!revoking()} title={t().revoke} description={revoking()?.name + " · " + t().revokeHint}

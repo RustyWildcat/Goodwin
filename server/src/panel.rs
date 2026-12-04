@@ -55,6 +55,7 @@ pub(super) fn router(
         next_login: Default::default(),
     };
     let protected = Router::new()
+        .route("/api/homes/{home}/chat", post(chat))
         .route(
             "/api/homes/{home}/timers",
             get(list_timers).post(create_timer),
@@ -365,11 +366,36 @@ async fn create_home(
 async fn details(State(p): State<Panel>, Path(home): Path<String>) -> Response {
     database(&p.dir, move |db| {
         Ok(Json(
-            json!({"rooms":db.rooms(&home)?,"devices":db.devices(&home)?}),
+            json!({"rooms":db.rooms(&home)?,"devices":db.devices(&home)?,
+                "assistantConfigured":db.assistant_dir(&home).is_some()}),
         ))
     })
     .await
     .into_response_result()
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChatRequest {
+    text: String,
+}
+
+async fn chat(
+    State(p): State<Panel>,
+    Path(home): Path<String>,
+    Json(body): Json<ChatRequest>,
+) -> Response {
+    let text = body.text.trim();
+    if text.is_empty() || text.chars().count() > 2_000 {
+        return problem(StatusCode::BAD_REQUEST, "invalid_message");
+    }
+    let Some(dir) = p.dir.assistant_dir(&home) else {
+        return problem(StatusCode::SERVICE_UNAVAILABLE, "provider_unavailable");
+    };
+    match crate::cascade::chat(dir, text.to_owned()).await {
+        Ok(text) => Json(json!({"text": text})).into_response(),
+        Err(_) => problem(StatusCode::BAD_GATEWAY, "provider_failed"),
+    }
 }
 
 #[derive(Deserialize)]

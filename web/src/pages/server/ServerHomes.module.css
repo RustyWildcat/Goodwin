@@ -2,5 +2,7 @@
 .directory section { display: grid; gap: 14px; padding: clamp(16px, 3vw, 24px); background: var(--paper); border: 1px solid var(--edge); border-radius: 16px; }
 .directory :is(p, h2, h3, h4) { margin: 0; }
 .directory article { display: grid; gap: 8px; justify-items: start; overflow-wrap: anywhere; }
+.reply { white-space: pre-wrap; min-width: 0; }
+.reply:empty { display: none; }
 .form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
 @media (max-width: 540px) { .form { grid-template-columns: 1fr; } }

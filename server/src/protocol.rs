@@ -22,6 +22,7 @@ use tokio::{
 use tokio_rustls::TlsAcceptor;
 
 use crate::alarm_command::{FEATURE, Outcome};
+use crate::cascade::VoiceWorker;
 use crate::directory::{Directory, LEASE_SECONDS, Session, now};
 mod voice;
 
@@ -253,12 +254,21 @@ pub(super) async fn connection(
                 return send(&mut socket, json!({"type":"error","code":"incompatible"})).await;
             }
             match database(&dir, move |db| db.connect(home_id, &credential)).await? {
-                Some(s) => (
-                    Arc::new(s),
-                    features.iter().any(|f| f == FEATURE),
-                    features.iter().any(|f| f == "timers-v1"),
-                    worker.filter(|_| features.iter().any(|f| f == crate::home_voice::FEATURE)),
-                ),
+                Some(s) => {
+                    let worker = if features.iter().any(|f| f == crate::home_voice::FEATURE) {
+                        worker
+                            .map(VoiceWorker::Custom)
+                            .or_else(|| dir.assistant_dir(&s.home).map(VoiceWorker::Cascade))
+                    } else {
+                        None
+                    };
+                    (
+                        Arc::new(s),
+                        features.iter().any(|f| f == FEATURE),
+                        features.iter().any(|f| f == "timers-v1"),
+                        worker,
+                    )
+                }
                 None => {
                     return send(&mut socket, json!({"type":"error","code":"unauthorized"})).await;
                 }
@@ -277,7 +287,7 @@ async fn active(
     s: &Arc<Session>,
     alarms: bool,
     timers: bool,
-    worker: Option<&Arc<[String]>>,
+    worker: Option<&VoiceWorker>,
 ) -> Result<()> {
     let mut deadline = Instant::now() + LEASE;
     let mut features = vec!["inventory"];

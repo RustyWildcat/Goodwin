@@ -11,6 +11,7 @@ mod panel_core {
 
 #[path = "../../shared/alarm_command.rs"]
 mod alarm_command;
+mod cascade;
 mod commands;
 mod directory;
 mod discovery;

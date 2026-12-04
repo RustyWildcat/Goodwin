@@ -87,6 +87,11 @@ jobs:
       - name: Test with Station runtimes
         if: matrix.station_runtimes
         run: cargo test --locked --workspace --features goodwin/wake-tflite,goodwin/wasm-plugins
+      - name: Test the home server cascade with the WASM provider
+        if: matrix.station_runtimes
+        run: |
+          cargo build --locked -p goodwin -p goodwin-server --features goodwin/wasm-plugins
+          python server/tests/cascade.py
       - name: Check published wake model reference scores
         if: matrix.station_runtimes
         shell: bash

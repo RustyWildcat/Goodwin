@@ -54,6 +54,12 @@ impl Directory {
         Self(path.into())
     }
 
+    // Called only with a home ID from an authenticated session or membership.
+    pub(super) fn assistant_dir(&self, home: &str) -> Option<PathBuf> {
+        let dir = self.0.join("assistants").join(home);
+        dir.join("config.json").is_file().then_some(dir)
+    }
+
     fn open(&self, flags: OpenFlags) -> Result<Connection> {
         let db = Connection::open_with_flags(self.0.join("homes.sqlite3"), flags)?;
         db.pragma_update(None, "foreign_keys", true)?;

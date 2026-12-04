@@ -4,6 +4,7 @@
 
 ### English
 
+- Goodwin Server can run transcription, chat and speech synthesis for paired Stations using each home's OpenAI-compatible connections and models. Replies support streaming PCM, and stopping speech leaves concurrent text requests running.
 - Paired Stations can send voice requests to a configured home server PCM worker. Each speaker plays its own reply and can interrupt it locally while conversations in other rooms continue.
 - Goodwin Server gives each Companion phone a revocable sign-in. Users can select a home they belong to and list its rooms and speakers. Administrators can remove a phone's access while other devices stay signed in.
 - The installer selects the Mini 3 package from the Station's board ID and checks the binary before uploading it. Panel updates also verify the board and build target. Desktop builds report their own profile and hardware capabilities.
@@ -33,6 +34,7 @@
 
 ### Русский
 
+- Goodwin Server может распознавать речь, генерировать и озвучивать ответы для привязанных колонок. У каждого дома свои подключения и модели для трёх этапов. Поддерживается потоковый звук, а прерывание голосового ответа сохраняет параллельный текстовый запрос.
 - Привязанные Станции могут отправлять голосовые запросы обработчику PCM на домашнем сервере. Каждая колонка воспроизводит свой ответ. Его можно перебить голосом, пока в другой комнате продолжается разговор.
 - В Goodwin Server у каждого телефона Companion появился отдельный доступ. Пользователь может выбрать доступный ему дом и получить список его комнат и колонок. Администратор может отозвать доступ одного телефона, сохранив сеансы на других устройствах.
 - Установщик выбирает пакет Мини 3 по идентификатору платы и проверяет бинарник до передачи на Станцию. Обновления из панели также проверяют плату и целевую сборку. Сборка для компьютера сообщает панели собственный профиль и возможности.

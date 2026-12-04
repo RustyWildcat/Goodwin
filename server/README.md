@@ -122,7 +122,27 @@ Run `cargo test --locked -p goodwin-server` for the loopback fixture. It starts 
 
 ## Voice sessions
 
-To route activated microphones to a server-side audio handler, append `--voice-worker <program> [args...]` to the server's `serve` command. The server starts one instance of the configured program per committed utterance. The program reads mono signed 16-bit little-endian PCM at 16 kHz from standard input until EOF and writes a mono PCM reply at 24 kHz to standard output. Exit successfully after the last sample. The server terminates the worker when the turn is interrupted or its socket closes. With the option omitted, speakers use their configured local assistants.
+### Configure the home cascade
+
+On the Linux host, build both binaries with `cargo build --locked --release -p goodwin -p goodwin-server --features goodwin/wasm-plugins` and keep them together. Each home can have a Goodwin assistant profile inside the server's private data directory. Set `dir` to that directory and `home` to the ID from `goodwin-server homes "$dir"`.
+
+```sh
+profile="$dir/assistants/$home"
+target/release/goodwin setup "$profile"
+target/release/goodwin serve "$profile" 127.0.0.1:8787
+```
+
+In the local setup panel, install `openai-compatible-wasm32.tar.gz`, configure the provider connections and select the cascade assistant. Choose a connection and model for each of transcription, chat and speech. The voice, speed and streaming switch are assistant settings. Provider URLs must be reachable from the server. An existing profile can retain its stage assignments when installed with the corresponding package and connection IDs. Supply credentials on the server. Stop the setup panel before running the home service against the configured profile.
+
+Start `goodwin-server serve` as usual and reconnect the paired Station. On connection the server checks for `assistants/<home-id>/config.json`. A configured home runs each committed utterance in a separate Goodwin process. The server sends incremental PCM when the assistant enables streaming and the speech connection supports it. Otherwise it waits for the full synthesized response. The speaker receives mono PCM at 24 kHz. Homes without a profile use the speaker's local assistant.
+
+To send a text request, sign in to the server panel, select the home and use **Chat**. Panel clients can also send `POST /api/homes/{home}/chat` with `{"text":"Hello"}` and receive `{"text":"…"}`. Each request uses that home's chat stage and has its own lifetime. Stopping a voice turn also closes its upstream provider request.
+
+Build the WASM fixtures with `python scripts/build-wasm-plugins.py` and both debug binaries with `cargo build --locked -p goodwin -p goodwin-server --features goodwin/wasm-plugins`. Run `python server/tests/cascade.py` on Linux with Python's `cryptography` package installed. The fixture checks separate stage endpoints and credentials, buffered OpenRouter speech, the streaming switch and concurrent chat during a voice interruption.
+
+### Custom PCM worker and wire protocol
+
+To supply a custom audio handler for all homes, append `--voice-worker <program> [args...]` to the server's `serve` command. This handler takes precedence over a home's cascade for voice. The server starts one instance per committed utterance. The program reads mono signed 16-bit little-endian PCM at 16 kHz from standard input until EOF and writes a mono PCM reply at 24 kHz to standard output. Exit successfully after the last sample. The server terminates the worker when the turn is interrupted or its socket closes.
 
 Both peers must negotiate `voice-pcm-v1` in the authenticated control handshake. The Station opens a turn with `{"type":"voice.start","turn":1}` and waits for `voice.ready` with the matching turn and input/output rates. Turn numbers start above zero and increase on the same connection. Wake detection, microphone mute, recognition gain, speech-end detection and playback interruption run on the Station.
 

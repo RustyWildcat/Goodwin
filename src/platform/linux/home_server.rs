@@ -31,7 +31,7 @@ mod alarm_command;
 mod alarms;
 pub(crate) mod voice;
 #[path = "../../../shared/home_voice.rs"]
-mod wire;
+pub(super) mod wire;
 use alarms::AlarmExecutor;
 
 const FILE: &str = "home-server.json";
