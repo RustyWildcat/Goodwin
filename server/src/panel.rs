@@ -47,6 +47,14 @@ pub(super) fn router(dir: Directory, trust_pem: Arc<str>) -> Router {
         next_login: Default::default(),
     };
     let protected = Router::new()
+        .route(
+            "/api/homes/{home}/timers",
+            get(list_timers).post(create_timer),
+        )
+        .route(
+            "/api/homes/{home}/timers/{timer}",
+            axum::routing::delete(cancel_timer),
+        )
         .route("/api/homes", get(homes).post(create_home))
         .route("/api/homes/{home}", get(details))
         .route("/api/homes/{home}/rooms", post(create_room))
@@ -359,6 +367,72 @@ async fn details(State(p): State<Panel>, Path(home): Path<String>) -> Response {
     })
     .await
     .into_response_result()
+}
+
+#[derive(Deserialize)]
+struct NewTimer {
+    origin: String,
+    #[serde(flatten)]
+    request: crate::timers::Create,
+}
+
+async fn timer_action(
+    p: Panel,
+    home: String,
+    user: i64,
+    origin: Option<String>,
+    action: crate::timers::Action,
+) -> Response {
+    database(&p.dir, move |dir| {
+        let reply = dir.timer_action(
+            crate::timers::Caller::Member {
+                home: &home,
+                user,
+                origin: origin.as_deref(),
+            },
+            action,
+        )?;
+        let status = StatusCode::from_u16(reply.0)?;
+        Ok(if status == StatusCode::NO_CONTENT {
+            status.into_response()
+        } else {
+            (status, Json(reply.1)).into_response()
+        })
+    })
+    .await
+    .into_response_result()
+}
+
+async fn create_timer(
+    State(p): State<Panel>,
+    Path(home): Path<String>,
+    Extension(user): Extension<i64>,
+    Json(body): Json<NewTimer>,
+) -> Response {
+    timer_action(
+        p,
+        home,
+        user,
+        Some(body.origin),
+        crate::timers::Action::Create(body.request),
+    )
+    .await
+}
+
+async fn list_timers(
+    State(p): State<Panel>,
+    Path(home): Path<String>,
+    Extension(user): Extension<i64>,
+) -> Response {
+    timer_action(p, home, user, None, crate::timers::Action::List).await
+}
+
+async fn cancel_timer(
+    State(p): State<Panel>,
+    Path((home, id)): Path<(String, i64)>,
+    Extension(user): Extension<i64>,
+) -> Response {
+    timer_action(p, home, user, None, crate::timers::Action::Cancel { id }).await
 }
 async fn create_room(
     State(p): State<Panel>,

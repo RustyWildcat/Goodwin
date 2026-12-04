@@ -159,6 +159,54 @@ fn inventory(revision: i64, available: bool) -> Value {
 }
 
 #[tokio::test]
+async fn a_guest_retries_a_timer_after_reconnecting_and_cancels_only_its_own_timer() {
+    let f = Fixture::new();
+    let home = f.cli("home", &["Home"]);
+    let room = f.cli("room", &[&home, "Kitchen"]);
+    let (server, addr) = f.start();
+    let (_, paired) = f
+        .first(
+            addr,
+            json!({"type":"pair","homeId":home,"invite":f.cli("invite",&[&home,&room,"Mini"])}),
+        )
+        .await;
+    let mut greeting = hello(&home, &paired["credential"]);
+    greeting["features"] = json!(["inventory", "timers-v1"]);
+    let (mut client, welcome) = f.first(addr, greeting.clone()).await;
+    assert!(
+        welcome["features"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("timers-v1"))
+    );
+    let frame = |interaction: &str, request: Value| json!({"type":"timer.request","interaction":interaction,"request":request});
+    let create = frame(
+        "conversation",
+        json!({"action":"create","seconds":120,"operation":"request-1"}),
+    );
+    let first = exchange(&mut client, create.clone()).await;
+    assert_eq!(first["status"], 201);
+    drop(client);
+    drop(server);
+    let (_server, addr) = f.start();
+    let (mut client, _) = f.first(addr, greeting).await;
+    let retry = exchange(&mut client, create).await;
+    assert_eq!(retry["status"], 200);
+    assert_eq!(retry["body"], first["body"]);
+    let list = exchange(&mut client, frame("conversation", json!({"action":"list"}))).await;
+    assert_eq!(list["body"]["timers"][0]["rule"], "origin");
+    let cancel = json!({"action":"cancel","id":first["body"]["id"]});
+    assert_eq!(
+        exchange(&mut client, frame("other", cancel.clone())).await["status"],
+        404
+    );
+    assert_eq!(
+        exchange(&mut client, frame("conversation", cancel)).await["status"],
+        204
+    );
+}
+
+#[tokio::test]
 async fn only_the_offered_live_session_can_start_an_unexpired_alarm() {
     let f = Fixture::new();
     let home = f.cli("home", &["Home"]);

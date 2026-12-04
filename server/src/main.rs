@@ -15,6 +15,7 @@ mod commands;
 mod directory;
 mod discovery;
 mod protocol;
+mod timers;
 
 use std::{env, path::Path};
 
@@ -35,6 +36,7 @@ const USAGE: &str = "Usage: goodwin-server <command> <private-data-dir> [argumen
   devices    <dir> <home-id>
   play-alarm <dir> <home-id> <device-id> <operation-id> <ttl-seconds>
   command    <dir> <home-id> <command-id>
+  presence   <dir> <home-id> <user-id> <device-id>
   serve      <dir> <address:port> <certificate-chain.pem> <private-key.pem>";
 
 #[tokio::main(flavor = "current_thread")]
@@ -85,6 +87,9 @@ async fn main() -> Result<()> {
             directory.queue_alarm(home, device, operation, ttl.parse()?)?
         ),
         ("command", [home, id]) => println!("{}", directory.command_status(home, id)?),
+        ("presence", [home, user, device]) => {
+            directory.observe_presence(home, user.parse()?, device)?
+        }
         ("devices", [home]) => println!(
             "{}",
             serde_json::to_string_pretty(&directory.devices(home)?)?

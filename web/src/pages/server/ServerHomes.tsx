@@ -8,6 +8,8 @@ import { api, ApiError } from "../../helpers/api";
 import { usePanel } from "../../helpers/panel";
 import { errorLabel } from "../../helpers/words";
 import styles from "./ServerHomes.module.css";
+import TimersPage from "../../../../plugins/timers/ui";
+import "../../../../plugins/timers/ui/style.css";
 
 interface Named { id: string; name: string }
 interface Device extends Named {
@@ -15,6 +17,37 @@ interface Device extends Named {
   lastInventory?: { plugins: { id: string; version: string; state: "ready" | "disabled" | "unavailable" }[] };
 }
 interface Details { rooms: Named[]; devices: Device[] }
+
+function HomeTimers(props: { home: string; details?: Details }) {
+  const panel = usePanel();
+  const t = () => panel.t().homeControl;
+  const [selected, setSelected] = createSignal("");
+  const [room, setRoom] = createSignal("");
+  const speakers = () => props.details?.devices.filter(device => !device.revoked) ?? [];
+  const origin = () => speakers().find(device => device.id === selected())?.id ?? speakers()[0]?.id;
+  let pending: { payload: string; operation: string } | undefined;
+  async function request<T>(path: string, method?: string, body?: unknown) {
+    const route = `homes/${props.home}${path}`;
+    if (method !== "POST") return api<T>(route, method, body);
+    const fields = { ...(body as { seconds: number; name: string }), origin: origin(), room: room() || null };
+    const payload = JSON.stringify(fields);
+    if (pending?.payload !== payload) pending = { payload, operation: crypto.randomUUID() };
+    const result = await api<T>(route, method, { ...fields, operation: pending.operation });
+    pending = undefined;
+    return result;
+  }
+  return <section><h2>{t().timers}</h2>
+    <Field label={t().origin}>{attrs => <select {...attrs} value={origin() ?? ""} onChange={e => setSelected(e.currentTarget.value)}>
+      <For each={speakers()}>{device => <option value={device.id} selected={device.id === origin()}>{device.name}</option>}</For>
+    </select>}</Field>
+    <Field label={t().destination}>{attrs => <select {...attrs} value={room()} onChange={e => setRoom(e.currentTarget.value)}>
+      <option value="">{t().follow}</option>
+      <For each={props.details?.rooms}>{item => <option value={item.id} selected={item.id === room()}>{item.name}</option>}</For>
+    </select>}</Field>
+    <TimersPage language={panel.language()} request={request} disableCreate={!origin()}
+      deliveryLabel={status => t().delivery[status as keyof ReturnType<typeof t>["delivery"]] ?? status} />
+  </section>;
+}
 interface Invite { invitation: { url: string; home: string; code: string }; expires: number; certificate: string }
 
 function NameForm(props: { label: string; action: string; disabled: boolean; save: (name: string) => Promise<boolean> }) {
@@ -133,6 +166,7 @@ export function ServerHomes() {
           }</For>
         </section>
       </Show>
+      <For each={home() ? [home()] : []}>{id => <HomeTimers home={id} details={details()} />}</For>
       <Show when={error() || readError()}><InlineError>{errorLabel(panel.t(), error() || readError())}</InlineError></Show>
       <ConfirmDialog open={!!revoking()} title={t().revoke} description={revoking()?.name + " · " + t().revokeHint}
         cancel={panel.t().cancel} confirm={t().revoke} busy={busy()} onCancel={() => setRevoking(undefined)}

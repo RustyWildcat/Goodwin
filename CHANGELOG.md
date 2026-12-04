@@ -4,6 +4,7 @@
 
 ### English
 
+- Home timers survive server restarts and can ring in a selected room or follow the owner's recent presence. The server panel shows delivery outcomes and supports creating and cancelling timers.
 - Goodwin Server can play a timer sound on a selected paired speaker. After a disconnect it recovers the recorded outcome without sounding the same alarm twice.
 - Pair Mini 3 from the server and speaker web panels. Owners can create a room and invitation, see the connected speaker and its plugins, and revoke access without restarting either service.
 
@@ -18,6 +19,7 @@
 
 ### Русский
 
+- Домашние таймеры сохраняются после перезапуска сервера и могут прозвучать в выбранной комнате или там, где недавно был владелец. В панели сервера можно поставить и отменить таймер и увидеть результат доставки.
 - Goodwin Server может подать сигнал таймера на выбранной колонке. После обрыва связи сервер запрашивает сохранённый результат, и колонка не повторяет сигнал.
 - Мини 3 можно привязать через веб-панели сервера и колонки. Владелец может создать комнату и приглашение, увидеть подключённую колонку и её плагины и отозвать доступ без перезапуска служб.
 

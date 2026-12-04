@@ -36,6 +36,7 @@ interface Timer {
   expiresAt: number;
   completed: boolean;
   waitingForClock?: boolean;
+  status?: string;
 }
 
 interface TimerSnapshot {
@@ -50,7 +51,10 @@ function countdown(total: number) {
   return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`;
 }
 
-export default function TimersPage({ language, request }: PluginContext) {
+export default function TimersPage(props: Pick<PluginContext, "language" | "request"> & {
+  disableCreate?: boolean; deliveryLabel?: (status: string) => string;
+}) {
+  const { language, request } = props;
   const text = copy[language];
   const formatter = new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "short" });
   const [timers, setTimers] = createSignal<Timer[]>();
@@ -149,7 +153,7 @@ export default function TimersPage({ language, request }: PluginContext) {
             <span class="gw-field-label">{text.name}</span>
             <input class="gw-control" ref={nameInput} name="name" type="text" maxlength={64} />
           </label>
-          <button class="gw-button" data-variant="primary" type="submit" disabled={busy() || connectionFailed()}>
+          <button class="gw-button" data-variant="primary" type="submit" disabled={props.disableCreate || busy() || connectionFailed()}>
             {text.start}
           </button>
         </form>
@@ -199,6 +203,7 @@ export default function TimersPage({ language, request }: PluginContext) {
               {timer => (
                 <li class="timer-completed">
                   <span>{timer().name || text.unnamed}</span>
+                  <Show when={timer().status}>{status => <span>{props.deliveryLabel?.(status())}</span>}</Show>
                   <Show when={timer().expiresAt >= Date.UTC(2020, 0, 1)}>
                     <time datetime={new Date(timer().expiresAt).toISOString()}>{formatter.format(timer().expiresAt)}</time>
                   </Show>

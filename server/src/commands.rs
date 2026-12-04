@@ -87,6 +87,9 @@ impl Directory {
         let time = now()?;
         let available = live_alarm(&tx, s, time)?;
         expire(&tx, &s.home, &s.device, time)?;
+        if available {
+            crate::timers::dispatch_due(&tx, s, time)?;
+        }
         let command = tx
             .query_row(
                 "UPDATE alarm_commands SET last_session=?3, attempts=attempts+1,

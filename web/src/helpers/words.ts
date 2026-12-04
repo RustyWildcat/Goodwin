@@ -4,6 +4,8 @@ export const words = {
     homeControl: {
       packageState: { ready: "Ready", disabled: "Disabled", unavailable: "Unavailable" },
       serverCertificate: "Server certificate",
+      timers: "Home timers", origin: "Origin speaker", destination: "Sound destination", follow: "Follow me",
+      delivery: { pending: "Waiting for a speaker", queued: "Queued", offered: "Offered to speaker", started: "Playing", completed: "Played", expired: "Delivery expired", revoked: "Speaker access revoked", unknown: "Playback unconfirmed" },
       ownerAccess: "Sign in with the server owner’s password. On first use, choose a password.",
       homes: "Homes",
       home: "Home",
@@ -294,6 +296,8 @@ export const words = {
     homeControl: {
       packageState: { ready: "Готов", disabled: "Отключён", unavailable: "Недоступен" },
       serverCertificate: "Сертификат сервера",
+      timers: "Домашние таймеры", origin: "Исходная колонка", destination: "Где подать сигнал", follow: "Следовать за мной",
+      delivery: { pending: "Ожидает колонку", queued: "В очереди", offered: "Передан колонке", started: "Воспроизводится", completed: "Сигнал прозвучал", expired: "Срок доставки истёк", revoked: "Доступ колонки отозван", unknown: "Воспроизведение не подтверждено" },
       ownerAccess: "Войдите с паролем владельца сервера. При первом входе задайте пароль.",
       homes: "Дома",
       home: "Дом",

@@ -72,6 +72,11 @@ enum FirstFrame {
 #[derive(Deserialize)]
 #[serde(tag = "type", deny_unknown_fields)]
 enum ClientFrame {
+    #[serde(rename = "timer.request")]
+    Timer {
+        interaction: String,
+        request: crate::timers::Action,
+    },
     #[serde(rename = "action.accept", rename_all = "camelCase")]
     Accept { command_id: String },
     #[serde(rename = "action.result", rename_all = "camelCase")]
@@ -113,7 +118,12 @@ struct Action {
     available: bool,
 }
 
-fn snapshot(revision: i64, plugins: &[Package], actions: &[Action]) -> Result<String> {
+fn snapshot(
+    revision: i64,
+    plugins: &[Package],
+    actions: &[Action],
+    alarms: bool,
+) -> Result<String> {
     ensure!(
         revision > 0 && plugins.len() <= 128 && actions.len() <= 1,
         "Invalid inventory"
@@ -143,12 +153,21 @@ fn snapshot(revision: i64, plugins: &[Package], actions: &[Action]) -> Result<St
         );
     }
     Ok(serde_json::to_string(
-        &json!({"revision":revision,"plugins":plugins,"actions":actions}),
+        &json!({"revision":revision,"plugins":plugins,"actions":actions,"alarmDelivery":alarms}),
     )?)
 }
 
 pub async fn serve(listener: TcpListener, identity: Identity, dir: Directory) -> Result<()> {
     let _server_lock = dir.start_server()?;
+    let scheduler = dir.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Err(error) = database(&scheduler, |db| db.expire_timers()).await {
+                eprintln!("Home timer scheduler: {error}");
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    });
     let slots = Arc::new(Semaphore::new(64));
     println!(
         "Goodwin Server listening on wss://{}",
@@ -222,15 +241,19 @@ pub(super) async fn connection(mut socket: Socket, dir: Directory) -> Result<()>
                 return send(&mut socket, json!({"type":"error","code":"incompatible"})).await;
             }
             match database(&dir, move |db| db.connect(home_id, &credential)).await? {
-                Some(s) => (Arc::new(s), features.iter().any(|f| f == FEATURE)),
+                Some(s) => (
+                    Arc::new(s),
+                    features.iter().any(|f| f == FEATURE),
+                    features.iter().any(|f| f == "timers-v1"),
+                ),
                 None => {
                     return send(&mut socket, json!({"type":"error","code":"unauthorized"})).await;
                 }
             }
         }
     };
-    let (session, alarms) = session;
-    let result = active(&mut socket, &dir, &session, alarms).await;
+    let (session, alarms, timers) = session;
+    let result = active(&mut socket, &dir, &session, alarms, timers).await;
     database(&dir, move |db| db.disconnect(&session)).await?;
     result
 }
@@ -240,9 +263,13 @@ async fn active(
     dir: &Directory,
     s: &Arc<Session>,
     alarms: bool,
+    timers: bool,
 ) -> Result<()> {
     let mut deadline = Instant::now() + LEASE;
     let mut features = vec!["inventory"];
+    if timers {
+        features.push("timers-v1");
+    }
     if alarms {
         features.push(FEATURE);
     }
@@ -257,6 +284,27 @@ async fn active(
         let frame = timeout_at(deadline, read(socket)).await??;
         let session = s.clone();
         match serde_json::from_str(&frame)? {
+            ClientFrame::Timer {
+                interaction,
+                request,
+            } => {
+                ensure!(timers, "Timer feature not negotiated");
+                let reply = database(dir, move |db| {
+                    db.timer_action(
+                        crate::timers::Caller::Guest {
+                            session: &session,
+                            interaction: &interaction,
+                        },
+                        request,
+                    )
+                })
+                .await?;
+                send(
+                    socket,
+                    json!({"type":"timer.result","status":reply.0,"body":reply.1}),
+                )
+                .await?;
+            }
             ClientFrame::Ping => {
                 let command = database(dir, move |db| {
                     db.heartbeat(&session)?;
@@ -292,7 +340,7 @@ async fn active(
                 plugins,
                 actions,
             } => {
-                let body = snapshot(revision, &plugins, &actions)?;
+                let body = snapshot(revision, &plugins, &actions, alarms)?;
                 let applied =
                     database(dir, move |db| db.inventory(&session, revision, &body)).await?;
                 send(

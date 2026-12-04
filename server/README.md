@@ -1,6 +1,6 @@
 # Goodwin Server
 
-The headless Rust binary hosts multiple homes in one SQLite database. Each home has its own stable ID, rooms, Station enrollments, inventory history and alarm commands. The Mini 3 client can play a timer sound requested by its home server. Timer scheduling and companion sign-in are tracked in the [delivery specification](../guides/goodwin-server/README.md).
+The headless Rust binary hosts multiple homes in one SQLite database. Each home has its own stable ID, rooms, Station enrollments, inventory history and timers. A paired Mini 3 can play a timer sound requested by its home server. See the [delivery specification](../guides/goodwin-server/README.md) for the distributed assistant roadmap.
 
 ## Run locally
 
@@ -76,6 +76,30 @@ The server returns `welcome` with the session ID, negotiated version and feature
 Each installed package entry contains `id`, `version` and `state` (`ready`, `disabled` or `unavailable`). Send `{"type":"ping"}` at the advertised interval and expect `{"type":"pong"}`. Expired, superseded and revoked sessions cannot publish. The local `devices` command shows the last inventory and whether it belongs to a session with a current lease. Starting the server invalidates all previous leases.
 
 Run `cargo test --locked -p goodwin-server` for the loopback fixture. It starts the binary, generates a temporary TLS identity, pairs simulated Stations, publishes inventories and restarts the server with the same data.
+
+## Home timers
+
+Sign in to the server panel, select a home, and open **Home timers**. Choose an origin speaker and duration. **Follow me** uses the owner's most recent confirmed room observation within five minutes and falls back to the original room when needed. Selecting a room explicitly restricts delivery to that room. The speaker panel and its voice tools continue to manage local plugin timers, including timers created before pairing.
+
+For the first test profile, sign in as the initial server owner (user ID 1). The local administrator can record a physical observation in the room of an enrolled speaker:
+
+```sh
+"$server" presence "$dir" "$home" 1 "$living_room_device_id"
+```
+
+At expiry the server waits up to two minutes for a live speaker with an available alarm player. An unplayed signal expires. Once offered, the command and its receipt belong to the selected speaker across reconnects. The panel shows the playback outcome.
+
+The authenticated home API supports `POST /api/homes/{home}/timers` with `{"operation":"request-1","origin":"<device ID>","seconds":60,"name":"Tea"}` and an optional `room` ID. Reuse the operation ID on retries. The response includes the timer ID and original Unix deadline in milliseconds. Use `GET` on the collection to list your timers and `DELETE /api/homes/{home}/timers/{id}` to cancel an active timer. A browser request does not record physical presence.
+
+Paired protocol clients can negotiate `timers-v1` and use the same operations for a guest. Reuse the interaction ID for that conversation and the operation ID for retries. The current session supplies the home and origin device. Guest timers default to their original room.
+
+```json
+{"type":"timer.request","interaction":"conversation-1","request":{"action":"create","seconds":60,"operation":"request-1"}}
+{"type":"timer.request","interaction":"conversation-1","request":{"action":"list"}}
+{"type":"timer.request","interaction":"conversation-1","request":{"action":"cancel","id":1}}
+```
+
+Each response has type `timer.result`, a numeric HTTP-style status and a JSON body. On create, status 201 indicates a new timer and 200 a replay. Reusing an operation with different parameters returns 409.
 
 ## Send an alarm
 

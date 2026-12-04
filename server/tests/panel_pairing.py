@@ -84,14 +84,19 @@ def check(bin_dir, chrome):
         subprocess.run([server, "init", host_dir], check=True)
         subprocess.run([speaker, "setup", station_dir], check=True)
         # A disabled package exercises inventory without needing hardware or an external provider.
-        installed = station_dir / "plugins/installed/panel-fixture"
+        installed = station_dir / "plugins/installed/timers"
         (installed / "package/bin").mkdir(parents=True)
         (installed / "package/bin/fixture.wasm").write_bytes(bytes.fromhex("0061736d01000000"))
         (installed / "disabled").mkdir()
         (installed / "package/manifest.json").write_text(json.dumps({
-            "id": "panel-fixture", "version": "1.0", "title": {"en": "Fixture", "ru": "Тест"}, "apiVersion": 1,
+            "id": "timers", "version": "1.0", "title": {"en": "Fixture", "ru": "Тест"}, "apiVersion": 1,
             "target": "wasm32", "executable": "bin/fixture.wasm"
         }))
+        (installed / "data").mkdir()
+        legacy = installed / "data/timers.json"
+        legacy_state = json.dumps({"next_id": 1, "timers": [{"id": 1, "name": "Local tea", "seconds": 300,
+            "expiresAt": int(time.time() * 1000) + 300000, "completed": False}]}).encode()
+        legacy.write_bytes(legacy_state)
         expected_ca, spki = certificate(root)
         server_port = free_port()
         address = f"127.0.0.1:{server_port}"
@@ -169,10 +174,28 @@ def check(bin_dir, chrome):
         pair(first, ca)
         device = owner.locator("article").filter(has_text="Kitchen Mini")
         expect(device.get_by_text("Online", exact=True)).to_be_visible()
-        expect(device.get_by_text("panel-fixture · 1.0 · Disabled")).to_be_visible()
+        expect(device.get_by_text("timers · 1.0 · Disabled")).to_be_visible()
         expect(local.get_by_role("status").filter(has_text="Online")).to_be_visible()
         assert host.poll() is None and station.poll() is None
         print("PASS both panels: owner login, room, invitation, TLS, online speaker and plugin inventory", flush=True)
+
+        owner.get_by_label("Name (optional)").fill("Tea")
+        owner.get_by_label("Sound destination").select_option(label="Kitchen")
+        with owner.expect_response(lambda r: r.url.endswith("/timers") and r.request.method == "POST") as created:
+            owner.get_by_role("button", name="Start timer").click()
+        assert created.value.status == 201
+        replay = owner.evaluate("""async ([url, body]) => {
+            const r = await fetch(url, {method: 'POST', headers: {'Content-Type':'application/json'}, body});
+            return [r.status, await r.json()];
+        }""", [created.value.url, created.value.request.post_data])
+        assert replay == [200, created.value.json()]
+        assert legacy.read_bytes() == legacy_state
+        expect(owner.get_by_text("Local tea", exact=True)).to_have_count(0)
+        expect(owner.get_by_text("Tea", exact=True)).to_be_visible()
+        owner.once("dialog", lambda dialog: dialog.accept())
+        owner.get_by_role("button", name="Cancel timer “Tea”?").click()
+        expect(owner.get_by_text("Tea", exact=True)).to_have_count(0)
+        print("PASS home timer form: create, repeat, list and cancel", flush=True)
 
         home_choice.select_option(label="Work")
         expect(owner.get_by_text("No speakers in this room yet.")).to_be_visible()
@@ -232,6 +255,7 @@ def check(bin_dir, chrome):
         assert host.poll() is None and station.poll() is None
         assert not errors, errors
         print("PASS restart, offline local panel, reconnection and live revocation", flush=True)
+        assert legacy.read_bytes() == legacy_state
 
 
 if __name__ == "__main__":

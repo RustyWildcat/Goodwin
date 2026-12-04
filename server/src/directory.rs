@@ -99,6 +99,7 @@ impl Directory {
         }
         db.execute_batch(include_str!("panel_schema.sql"))?;
         db.execute_batch(include_str!("commands.sql"))?;
+        db.execute_batch(include_str!("timers.sql"))?;
         Ok(())
     }
 
