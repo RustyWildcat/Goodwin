@@ -1,6 +1,6 @@
 # Goodwin on Yandex Station Mini 3
 
-Install the service and connect a model provider to hear your first reply. For a fresh installation, keep your computer and Station on a trusted network while you set up panel access.
+Install the service and connect a model provider to hear your first reply. For a fresh installation, keep your computer and Station on a trusted network while you set up panel access. For other Station models, see the [compatibility matrix](station-compatibility.md).
 
 ## Desktop installer
 
