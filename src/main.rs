@@ -12,6 +12,7 @@ mod config;
 #[cfg(not(target_os = "espidf"))]
 mod core_update;
 mod diagnostics;
+mod discovery;
 #[cfg(not(target_os = "espidf"))]
 #[path = "../shared/http_tls.rs"]
 mod http_tls;

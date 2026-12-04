@@ -81,6 +81,22 @@ impl Directory {
         let tx = db.transaction()?;
         tx.execute_batch(include_str!("schema.sql"))?;
         tx.commit()?;
+        self.upgrade()
+    }
+
+    pub fn upgrade(&self) -> Result<()> {
+        let mut db = self.db()?;
+        if db.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))? == 0 {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            if tx.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))? == 0 {
+                tx.execute_batch(
+                    "ALTER TABLE invites ADD COLUMN panel_url TEXT;
+                                  ALTER TABLE devices ADD COLUMN panel_url TEXT;
+                                  PRAGMA user_version=1;",
+                )?;
+            }
+            tx.commit()?;
+        }
         Ok(())
     }
 
@@ -131,19 +147,29 @@ impl Directory {
     }
 
     pub fn invite(&self, home: &str, room: &str, label: &str) -> Result<String> {
+        self.invite_with_panel(home, room, label, None)
+    }
+
+    pub fn invite_with_panel(
+        &self,
+        home: &str,
+        room: &str,
+        label: &str,
+        panel_url: Option<&str>,
+    ) -> Result<String> {
         let code = token()?;
         let mut db = self.db()?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let time = now()?;
         tx.execute("DELETE FROM invites WHERE expires<=?1", [time])?;
         tx.execute(
-            "INSERT INTO invites VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO invites(digest,home,room,name,expires,panel_url) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 digest(&SHA256, code.as_bytes()).as_ref(),
                 home,
                 room,
                 name(label)?,
-                time + INVITE_SECONDS
+                time + INVITE_SECONDS, panel_url
             ],
         )?;
         tx.commit()?;
@@ -157,8 +183,8 @@ impl Directory {
         let device = token()?;
         let credential = token()?;
         let inserted = tx.execute(
-            "INSERT INTO devices(home,id,room,name,credential)
-            SELECT home,?1,room,name,?2 FROM invites WHERE digest=?3 AND home=?4 AND expires>?5",
+            "INSERT INTO devices(home,id,room,name,credential,panel_url)
+            SELECT home,?1,room,name,?2,panel_url FROM invites WHERE digest=?3 AND home=?4 AND expires>?5",
             params![
                 device,
                 digest(&SHA256, credential.as_bytes()).as_ref(),
@@ -266,7 +292,7 @@ impl Directory {
         let db = self.db()?;
         let mut query = db.prepare(
             "SELECT d.id,d.name,d.room,d.credential IS NULL,d.last_seen,
-            coalesce(d.valid_until>?2 AND d.revision>0,0), i.snapshot
+            coalesce(d.valid_until>?2 AND d.revision>0,0), i.snapshot,d.panel_url
             FROM devices d LEFT JOIN inventories i ON i.rowid=(SELECT max(rowid) FROM inventories
                 WHERE home=d.home AND device=d.id)
             WHERE d.home=?1 ORDER BY d.name,d.id",
@@ -282,7 +308,7 @@ impl Directory {
                 json!({"id":row.get::<_,String>(0)?, "name":row.get::<_,String>(1)?,
                 "roomId":row.get::<_,String>(2)?, "revoked":row.get::<_,bool>(3)?,
                 "lastSeen":row.get::<_,Option<i64>>(4)?, "inventoryLive":row.get::<_,bool>(5)?,
-                "lastInventory":snapshot}),
+                "lastInventory":snapshot,"panelUrl":row.get::<_,Option<String>>(7)?}),
             );
         }
         Ok(devices)
@@ -296,6 +322,38 @@ fn named_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_devices_survive_upgrade_and_discovered_panels_survive_reconnect() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let dir = Directory::new(temp.path());
+        let db = Connection::open(temp.path().join("homes.sqlite3"))?;
+        db.execute_batch(include_str!("schema.sql"))?;
+        db.execute_batch("INSERT INTO homes VALUES ('home','Home');
+                          INSERT INTO rooms VALUES ('home','room','Room');
+                          INSERT INTO devices(home,id,name,room) VALUES ('home','legacy','Legacy','room');")?;
+        dir.upgrade()?;
+        dir.upgrade()?;
+        assert!(dir.devices("home")?[0]["panelUrl"].is_null());
+        let panel = "http://goodwin-1234567890abcdef1234567890abcdef.local:8787/";
+        let code = dir.invite_with_panel("home", "room", "Mini", Some(panel))?;
+        let enrolled = dir.enroll("home".into(), &code)?.unwrap();
+        for _ in 0..2 {
+            let session = dir.connect("home".into(), &enrolled.credential)?.unwrap();
+            assert_eq!(session.device, enrolled.device_id);
+            dir.disconnect(&session)?;
+        }
+        let devices = dir.devices("home")?;
+        assert_eq!(devices.len(), 2);
+        assert_eq!(
+            devices
+                .iter()
+                .find(|row| row["id"] == enrolled.device_id)
+                .unwrap()["panelUrl"],
+            panel
+        );
+        Ok(())
+    }
 
     #[test]
     fn expired_invites_and_leases_cannot_be_reused() -> Result<()> {

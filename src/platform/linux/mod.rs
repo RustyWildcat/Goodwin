@@ -1,4 +1,5 @@
 use std::{env, fs, net::SocketAddr, path::PathBuf};
+mod discovery;
 
 use goodwin_error::{Context, Result, bail, ensure};
 use goodwin_plugin::provider::{Capability, MAX_RECORDING_BYTES};
@@ -166,6 +167,10 @@ async fn serve(dir: PathBuf, address: SocketAddr) -> Result<()> {
     let listener = tokio::net::TcpListener::bind(address).await?;
     app.plugins.restore().await;
     let address = listener.local_addr()?;
+    let advertisement = discovery::advertise(&app.dir, address).unwrap_or_else(|error| {
+        log::warn!("Speaker discovery unavailable: {error:#}");
+        None
+    });
     println!("Goodwin panel listening on http://{address}");
     log::info!("Panel listening on http://{address}");
     let capture = microphone.start(app.clone());
@@ -178,6 +183,11 @@ async fn serve(dir: PathBuf, address: SocketAddr) -> Result<()> {
             shutdown_app.plugins.request_shutdown();
         })
         .await;
+    if let Some(daemon) = advertisement
+        && let Ok(stopped) = daemon.shutdown()
+    {
+        let _ = stopped.recv_timeout(std::time::Duration::from_secs(1));
+    }
     capture.abort();
     app.plugins.shutdown().await;
     if result.is_ok() {

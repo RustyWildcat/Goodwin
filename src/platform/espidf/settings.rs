@@ -23,6 +23,20 @@ impl Store {
         Ok(self.nvs.get_str(key, bytes)?.unwrap_or_default().to_owned())
     }
 
+    pub(super) fn discovery_id(&mut self) -> Result<String> {
+        let id = self.read("discovery_id", &mut [0; 33])?;
+        if id.is_empty() {
+            let id = crate::discovery::new_id()?;
+            flash_write(|| self.nvs.set_str("discovery_id", &id))?;
+            return Ok(id);
+        }
+        goodwin_error::ensure!(
+            crate::discovery::valid_id(&id),
+            "Invalid stored discovery ID"
+        );
+        Ok(id)
+    }
+
     pub(super) fn wifi(&self) -> Result<Option<WifiCredentials>> {
         let saved = self.read("wifi", &mut [0; 512])?;
         if !saved.is_empty() {

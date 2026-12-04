@@ -60,6 +60,7 @@ futures-util = { version = "0.3", default-features = false }
 hotpath = { version = "0.33", optional = true }
 livekit-wakeword = { version = "0.2", optional = true }
 mime = "0.3"
+mdns-sd = { version = "0.22", default-features = false }
 prost = "0.14"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider"] }
 ring = { version = "0.17", default-features = false }
@@ -94,3 +95,6 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "rus
 [package.metadata.esp-idf-sys]
 esp_idf_version = "v5.5.2"
 esp_idf_sdkconfig_defaults = ["firmware/esp32s3/sdkconfig.defaults"]
+
+[[package.metadata.esp-idf-sys.extra_components]]
+remote_component = { name = "espressif/mdns", version = "1.15.1" }

@@ -20,6 +20,18 @@ kitchen=$("$server" room "$dir" "$home" "Kitchen")
 
 Supply a PEM certificate chain for the server hostname and its matching private key. Provision the trusted CA or server certificate on the client through a trusted channel before enrollment. Bind a LAN address for physical clients. The printed invitation expires after five minutes and can enroll one Station in the designated room. Transfer it privately. The administrator can use `homes`, `rooms`, `devices`, `move` and `revoke` while the server runs. Run `goodwin-server --help` for arguments.
 
+## Find a speaker on the LAN
+
+Run `goodwin-server discover` on the same multicast-capable LAN as the speaker. Each result contains its display name, discovery ID, current IP addresses and stable panel URL. Replace the ID below with one of the returned values to create an invitation.
+
+```sh
+"$server" invite "$dir" "$home" "$kitchen" --speaker 0123456789abcdef0123456789abcdef
+```
+
+The command prints the selected panel URL and a one-use invitation for private transfer to the control client. Once that invitation is redeemed, `devices` lists the stable `panelUrl`. The control session continues to use its existing device credential after an IP change. Discovery supplies contact information only. Invitations and credentials never appear in DNS records.
+
+Mini 3 and ESP32-S3 announce `_goodwin._tcp.local.` with the panel's HTTP port and a TXT `id` of 32 lowercase hexadecimal digits. Their hostname is `goodwin-<id>.local`. The ID survives restarts and upgrades when the Goodwin data directory or ESP NVS is preserved. Native services bound to loopback stay private. Networks that isolate wireless clients or block multicast require manual setup.
+
 ## Control client
 
 Connect to the server root over WSS with certificate and hostname verification. Exchange UTF-8 JSON text frames. Pair on one connection, save the returned device credential privately, and open a fresh connection for the session.

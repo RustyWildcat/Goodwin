@@ -4,6 +4,8 @@
 
 ### English
 
+- Goodwin speakers advertise their panel on the local network. Goodwin Server can discover speakers for enrollment and keeps a stable panel address when their IP changes.
+
 - The panel, browser tab, desktop installer and project READMEs now share the green glasses logo.
 
 - The new headless `goodwin-server` can host separate homes such as Home and Work. Its local CLI manages rooms and Station invitations. Paired protocol clients report their inventory over TLS.
@@ -11,6 +13,8 @@
 - GPT Live, ElevenLabs Live, Qwen Omni Realtime and Gemini Live now use WASM packages on Mini 3. Goodwin handles their WebSocket connections, keys and VPN routing. Update Goodwin first, then upload each replacement package to keep your existing settings.
 
 ### Русский
+
+- Колонки Goodwin объявляют свою панель в локальной сети. Goodwin Server находит их при добавлении и сохраняет постоянный адрес панели при смене IP.
 
 - Панель, вкладка браузера, установщик и оба README теперь используют единый логотип Гудвина с зелёными очками.
 

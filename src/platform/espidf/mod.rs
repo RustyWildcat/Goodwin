@@ -67,13 +67,29 @@ fn run_device() -> Result<()> {
 
     let peripherals = Peripherals::take()?;
     let nvs = EspDefaultNvsPartition::take()?;
-    let store = Store::open(nvs.clone())?;
+    let mut store = Store::open(nvs.clone())?;
     let wifi = store.wifi().unwrap_or_else(|error| {
         log::warn!("Read Wi-Fi settings: {error:#}");
         None
     });
     let mut audio = model::audio(peripherals.i2s0, peripherals.pins)?;
     let network = Network::new(peripherals.modem, nvs)?;
+    let _advertisement = store
+        .discovery_id()
+        .and_then(|id| {
+            use crate::discovery::{SERVICE_TYPE, hostname, instance};
+            let mut service = esp_idf_svc::mdns::EspMdns::take()?;
+            service.set_hostname(hostname(&id))?;
+            service.add_service(
+                Some(&instance(&id)),
+                SERVICE_TYPE.trim_end_matches("._tcp.local."),
+                "_tcp",
+                panel::HTTP_PORT,
+                &[("id", &id)],
+            )?;
+            Ok(service)
+        })
+        .map_err(|error| log::warn!("Speaker discovery unavailable: {error:#}"));
     #[cfg(any(feature = "wasm-plugins", feature = "wake-tflite"))]
     let storage_ready = match storage::mount() {
         Ok(()) => true,

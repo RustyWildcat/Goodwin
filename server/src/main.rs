@@ -1,4 +1,5 @@
 mod directory;
+mod discovery;
 mod protocol;
 
 use std::{env, path::Path};
@@ -12,7 +13,9 @@ const USAGE: &str = "Usage: goodwin-server <command> <private-data-dir> [argumen
   homes      <dir>
   room       <dir> <home-id> <name>
   rooms      <dir> <home-id>
+  discover
   invite     <dir> <home-id> <room-id> <station-name>
+  invite     <dir> <home-id> <room-id> --speaker <discovery-id>
   move       <dir> <home-id> <device-id> <room-id>
   revoke     <dir> <home-id> <device-id>
   devices    <dir> <home-id>
@@ -25,10 +28,17 @@ async fn main() -> Result<()> {
         println!("{USAGE}");
         return Ok(());
     }
+    if args.as_slice() == ["discover"] {
+        println!("{}", serde_json::to_string_pretty(&discovery::browse()?)?);
+        return Ok(());
+    }
     let [command, dir, rest @ ..] = args.as_slice() else {
         bail!("{USAGE}")
     };
     let directory = Directory::new(Path::new(dir));
+    if command != "init" {
+        directory.upgrade()?;
+    }
     match (command.as_str(), rest) {
         ("init", []) => directory.initialize()?,
         ("home", [name]) => println!("{}", directory.add_home(name)?),
@@ -36,6 +46,22 @@ async fn main() -> Result<()> {
         ("room", [home, name]) => println!("{}", directory.add_room(home, name)?),
         ("rooms", [home]) => println!("{}", serde_json::to_string_pretty(&directory.rooms(home)?)?),
         ("invite", [home, room, station]) => println!("{}", directory.invite(home, room, station)?),
+        ("invite", [home, room, flag, id]) if flag == "--speaker" => {
+            let speaker = discovery::browse()?
+                .into_iter()
+                .find(|speaker| speaker.id == *id);
+            let Some(speaker) = speaker else {
+                bail!("Speaker not found on the local network")
+            };
+            let invitation =
+                directory.invite_with_panel(home, room, &speaker.name, Some(&speaker.panel_url))?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "speaker": speaker, "homeId": home, "invite": invitation
+                }))?
+            );
+        }
         ("move", [home, device, room]) => directory.move_device(home, device, room)?,
         ("revoke", [home, device]) => directory.revoke(home, device)?,
         ("devices", [home]) => println!(

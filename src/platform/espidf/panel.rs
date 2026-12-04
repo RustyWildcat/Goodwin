@@ -268,8 +268,11 @@ impl Panel {
     }
 }
 
+pub(super) const HTTP_PORT: u16 = 80;
+
 pub(super) fn serve(panel: Arc<Panel>) -> Result<uploads::Server> {
     let http = EspHttpServer::new(&Configuration {
+        http_port: HTTP_PORT,
         stack_size: if cfg!(feature = "wasm-plugins") {
             52 * 1024
         } else if cfg!(feature = "wake-tflite") {
