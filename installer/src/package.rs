@@ -318,10 +318,15 @@ mod tests {
     }
 
     #[test]
-    fn mini2_packages_cannot_be_interchanged_even_with_the_same_cpu() {
-        let clock = StationProfile::from_board("yandexmini2").unwrap();
-        let clockless = StationProfile::from_board("yandexmini2nc").unwrap();
-        for (profile, other) in [(clock, clockless), (clockless, clock)] {
+    fn clock_and_clockless_packages_cannot_be_interchanged_even_with_the_same_cpu() {
+        for (board, other_board) in [
+            ("yandexmini2", "yandexmini2nc"),
+            ("yandexmini2nc", "yandexmini2"),
+            ("plum", "plumnc"),
+            ("plumnc", "plum"),
+        ] {
+            let profile = StationProfile::from_board(board).unwrap();
+            let other = StationProfile::from_board(other_board).unwrap();
             let mut elf = vec![0; 20];
             elf[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
             elf[16] = 2;

@@ -10,9 +10,10 @@ pub(super) const MODEL: LinuxModel = LinuxModel {
             leds,
             "mini2",
             Some(ClockLayout {
-                prefix: "mini2",
+                prefix: "mini2:white:clock",
                 first_digit: 1,
-                symbols: ["DEGREE", "PLUS1", "PLUS2", "MINUS"],
+                letters: b"ABCDEFG",
+                symbols: &["DEGREE", "PLUS1", "PLUS2", "MINUS"],
             }),
         )
     },

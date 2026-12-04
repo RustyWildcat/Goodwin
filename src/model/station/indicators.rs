@@ -25,7 +25,8 @@ pub(in crate::model) fn ring_indicators() -> &'static [&'static str] {
 
 const FRAME_MS: u64 = 16;
 const RING_PIXELS: usize = super::MODEL.ring_pixels;
-const SEGMENTS: usize = 32;
+// Four seven-segment digits followed by up to eight model-specific symbols.
+const SEGMENTS: usize = 4 * 7 + 8;
 const MAX_MOUTH_LEVEL: u8 = 31;
 const MOUTH_ATTACK_MS: f32 = 35.0;
 const MOUTH_RELEASE_MS: f32 = 50.0;

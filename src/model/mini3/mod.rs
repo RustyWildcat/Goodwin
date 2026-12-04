@@ -26,9 +26,10 @@ fn hardware(leds: &Path) -> Option<Hardware> {
         "/dev/fb0".into(),
         leds,
         ClockLayout {
-            prefix: "bergamot",
+            prefix: "bergamot:white:clock",
             first_digit: 0,
-            symbols: ["DEGREE", "DH", "DL", "DM"],
+            letters: b"ABCDEFG",
+            symbols: &["DEGREE", "DH", "DL", "DM"],
         },
     ))
 }
