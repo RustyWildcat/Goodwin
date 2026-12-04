@@ -4,6 +4,7 @@
 
 ### English
 
+- Goodwin Companion for Android and iOS can control the speaker microphone, voice requests and supported volume settings. Server owners can select a home, manage rooms and set a timer for a paired speaker’s room from the app.
 - Fixed distorted ESP32-S3 speaker output at low volume by correcting the I²S transmit clock divider.
 - ESP32-S3 speaker volume can be set from 0 to 100% in Diagnostics. The setting also applies to the test tone and timer alarms and survives a restart.
 - On ESP32-S3 boards with an RGB LED on GPIO48, colors show wake detection, recording, recognition, response generation, synthesis, playback and voice errors.
@@ -27,6 +28,7 @@
 
 ### Русский
 
+- В Goodwin Companion для Android и iOS можно управлять микрофоном, запускать и останавливать голосовые запросы и менять громкость на поддерживаемых колонках. Владелец сервера может выбрать дом, добавить комнату и поставить таймер в комнате привязанной колонки.
 - Исправлен хрип динамика ESP32-S3 на малой громкости: скорректирован делитель тактовой частоты передатчика I²S.
 - В диагностике ESP32-S3 можно установить громкость динамика от 0 до 100%. Настройка действует также на тестовый сигнал и таймеры и сохраняется после перезагрузки.
 - На ESP32-S3 с RGB-светодиодом на GPIO48 цвет показывает срабатывание вейк-слова, запись, распознавание, подготовку ответа, синтез, воспроизведение и ошибки голосового запроса.
