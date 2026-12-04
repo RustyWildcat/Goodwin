@@ -25,7 +25,11 @@ use tokio_tungstenite::{
 };
 use url::Url;
 
-use crate::plugins::Plugins;
+use crate::{plugins::Plugins, station::Player};
+#[path = "../../../shared/alarm_command.rs"]
+mod alarm_command;
+mod alarms;
+use alarms::AlarmExecutor;
 
 const FILE: &str = "home-server.json";
 const IO_TIMEOUT: Duration = Duration::from_secs(8);
@@ -208,13 +212,13 @@ impl HomeConnection {
         Ok(())
     }
 
-    pub(crate) async fn supervise(&self, dir: PathBuf, plugins: Plugins) {
+    pub(crate) async fn supervise(&self, dir: PathBuf, plugins: Plugins, player: Player) {
         let mut reload = self.reload.subscribe();
         loop {
             tokio::select! {
                 biased;
                 _ = reload.changed() => {}
-                () = run(dir.clone(), plugins.clone(), self.status.clone()) => {
+                () = run(dir.clone(), plugins.clone(), player.clone(), self.status.clone()) => {
                     // With no binding or a revoked credential, wait for a successful pairing.
                     let _ = reload.changed().await;
                 }
@@ -223,7 +227,7 @@ impl HomeConnection {
     }
 }
 
-async fn run(dir: PathBuf, plugins: Plugins, status: watch::Sender<LinkStatus>) {
+async fn run(dir: PathBuf, plugins: Plugins, player: Player, status: watch::Sender<LinkStatus>) {
     let file = match fs::File::open(dir.join(FILE)) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return,
@@ -249,10 +253,18 @@ async fn run(dir: PathBuf, plugins: Plugins, status: watch::Sender<LinkStatus>) 
         return;
     };
     let mut delay = Duration::from_secs(1);
+    let alarms = AlarmExecutor::new(&dir, &enrollment.credential, player);
     loop {
-        if session(&endpoint, &enrollment, &plugins, &mut delay, &status)
-            .await
-            .is_ok()
+        if session(
+            &endpoint,
+            &enrollment,
+            &plugins,
+            &alarms,
+            &mut delay,
+            &status,
+        )
+        .await
+        .is_ok()
         {
             status.send_modify(|s| s.state = LinkState::Revoked);
             log::warn!("Home server rejected the Station credential. Pair again to resume.");
@@ -270,6 +282,7 @@ async fn session(
     endpoint: &Endpoint,
     enrollment: &Enrollment,
     plugins: &Plugins,
+    alarms: &AlarmExecutor,
     delay: &mut Duration,
     status: &watch::Sender<LinkStatus>,
 ) -> Result<()> {
@@ -277,7 +290,7 @@ async fn session(
     let welcome = exchange(
         &mut socket,
         json!({"type":"hello","homeId":enrollment.home,
-        "credential":enrollment.credential,"versions":[1],"features":["inventory"]}),
+        "credential":enrollment.credential,"versions":[1],"features":["inventory",alarm_command::FEATURE]}),
     )
     .await?;
     if welcome["type"] == "error" && welcome["code"] == "unauthorized" {
@@ -302,18 +315,30 @@ async fn session(
                     .is_some_and(|timeout| *s < timeout)
         })
         .context("Invalid heartbeat interval")?;
+    let alarm_session = if welcome["features"]
+        .as_array()
+        .is_some_and(|fs| fs.iter().any(|f| f == alarm_command::FEATURE))
+    {
+        Some(
+            welcome["sessionId"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .context("Missing alarm session")?,
+        )
+    } else {
+        None
+    };
     let mut previous = None;
     let mut revision = 0u64;
     loop {
         let packages = plugins.inventory_packages();
         if previous.as_ref() != Some(&packages) {
             revision += 1;
-            // The core can play alarms locally. Remote dispatch arrives with RW-8.
             let ack = exchange(
                 &mut socket,
                 json!({"type":"device.inventory","plugins":packages,
                 "revision":revision,"actions":[{"action":"goodwin.audio.play_alarm","version":1,
-                    "instance":"core","target":"speaker","available":false}]}),
+                    "instance":"core","target":"speaker","available":alarm_session.is_some()}]}),
             )
             .await?;
             ensure!(
@@ -326,11 +351,18 @@ async fn session(
             previous = Some(packages);
             *delay = Duration::from_secs(1);
         }
+        let pong = exchange(&mut socket, json!({"type":"ping"})).await?;
+        ensure!(pong["type"] == "pong", "Missing heartbeat acknowledgment");
+        if let Some(command) = pong.get("command") {
+            alarms
+                .receive(
+                    &mut socket,
+                    alarm_session.context("Unnegotiated alarm")?,
+                    command,
+                )
+                .await?;
+        }
         sleep(Duration::from_secs(heartbeat)).await;
-        ensure!(
-            exchange(&mut socket, json!({"type":"ping"})).await?["type"] == "pong",
-            "Missing heartbeat acknowledgment"
-        );
     }
 }
 

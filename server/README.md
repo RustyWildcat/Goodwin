@@ -1,6 +1,6 @@
 # Goodwin Server
 
-The headless Rust binary hosts multiple homes in one SQLite database. Each home has its own stable ID, rooms, Station enrollments and inventory history. The Mini 3 client supports enrollment, session negotiation, heartbeats and inventory. Timer scheduling, action dispatch and companion sign-in are tracked in the [delivery specification](../guides/goodwin-server/README.md).
+The headless Rust binary hosts multiple homes in one SQLite database. Each home has its own stable ID, rooms, Station enrollments, inventory history and alarm commands. The Mini 3 client can play a timer sound requested by its home server. Timer scheduling and companion sign-in are tracked in the [delivery specification](../guides/goodwin-server/README.md).
 
 ## Run locally
 
@@ -53,7 +53,7 @@ On the Mini 3, run the following command using the Station service's existing da
 goodwin pair-server "$station_data" wss://home.example:8790 "$home" trusted-ca.pem
 ```
 
-Enter the one-use invitation at the hidden prompt or supply it on standard input. Restart the Station's Goodwin service after pairing. It reads the saved enrollment from its data directory, connects in the background and republishes installed packages on reconnect. Check the home with `goodwin-server devices "$dir" "$home"`. The alarm action is listed as unavailable until the Station supports remote dispatch. An offline server leaves local functions available. After revocation, use a fresh invitation to pair again.
+Enter the one-use invitation at the hidden prompt or supply it on standard input. Restart the Station's Goodwin service after pairing. It reads the saved enrollment from its data directory, connects in the background and republishes installed packages on reconnect. Check the home with `goodwin-server devices "$dir" "$home"`. An offline server leaves local functions available. After revocation, use a fresh invitation to pair again.
 
 Connect to the server root over WSS with certificate and hostname verification. Exchange UTF-8 JSON text frames. Pair on one connection, save the returned device credential privately, and open a fresh connection for the session.
 
@@ -63,7 +63,7 @@ Connect to the server root over WSS with certificate and hostname verification. 
 ```
 
 ```json
-{"type":"hello","homeId":"<home>","credential":"<credential>","versions":[1],"features":["inventory"]}
+{"type":"hello","homeId":"<home>","credential":"<credential>","versions":[1],"features":["inventory","alarm-v1"]}
 ```
 
 The server returns `welcome` with the session ID, negotiated version and features, Unix time in seconds, heartbeat interval, timeout and limits. A new authenticated connection supersedes the previous session for this enrollment. Send a full snapshot after every reconnect. Revisions start at one or higher and increase within the session. The server stores the latest 16 accepted snapshots per Station. An empty action list withdraws the Station's exports. The built-in v1 alarm is the first supported action declaration.
@@ -76,3 +76,18 @@ The server returns `welcome` with the session ID, negotiated version and feature
 Each installed package entry contains `id`, `version` and `state` (`ready`, `disabled` or `unavailable`). Send `{"type":"ping"}` at the advertised interval and expect `{"type":"pong"}`. Expired, superseded and revoked sessions cannot publish. The local `devices` command shows the last inventory and whether it belongs to a session with a current lease. Starting the server invalidates all previous leases.
 
 Run `cargo test --locked -p goodwin-server` for the loopback fixture. It starts the binary, generates a temporary TLS identity, pairs simulated Stations, publishes inventories and restarts the server with the same data.
+
+## Send an alarm
+
+Choose a device ID from `devices`. Use a unique operation ID for each intended sound and reuse it when retrying that operation. The last argument gives the delivery window in seconds (1–86400). Delivery normally starts on the next ten-second heartbeat.
+
+```sh
+command=$("$server" play-alarm "$dir" "$home" "$device" timer-42 60)
+"$server" command "$dir" "$home" "$command"
+```
+
+The status includes the selected device, deadline, and number of delivery or recovery attempts. `completed` means the speaker's player finished successfully. `expired` and `revoked` mean the command expired or access was revoked before playback was authorized. If playback may have started and its completion could not be established, the outcome is `unknown`.
+
+Peers negotiate `alarm-v1` during the handshake. A heartbeat response can carry one `command` with its session ID and an `action.invoke` request for the registered core alarm. The request contains a command ID and an absolute Unix deadline in seconds. When the local output is free, the speaker sends `action.accept`. The server validates the current lease, inventory and deadline, records the grant, and replies with `action.permission` and its current time in milliseconds. The speaker accounts for elapsed time before starting audio and persists a receipt in its data directory before playback. Following a lost connection after a grant, the server sends `action.status` to the same device. The speaker returns the recorded outcome through `action.result`.
+
+To exercise recovery, build both debug binaries, install the Python `cryptography` package and run `python server/tests/alarm_recovery.py`. The fixture counts WAV outputs and restarts both processes around the completion write.

@@ -21,6 +21,7 @@ use tokio::{
 };
 use tokio_rustls::TlsAcceptor;
 
+use crate::alarm_command::{FEATURE, Outcome};
 use crate::directory::{Directory, LEASE_SECONDS, Session, now};
 
 pub(super) const FRAME_BYTES: usize = 32 * 1024;
@@ -71,6 +72,10 @@ enum FirstFrame {
 #[derive(Deserialize)]
 #[serde(tag = "type", deny_unknown_fields)]
 enum ClientFrame {
+    #[serde(rename = "action.accept", rename_all = "camelCase")]
+    Accept { command_id: String },
+    #[serde(rename = "action.result", rename_all = "camelCase")]
+    Result { command_id: String, status: Outcome },
     #[serde(rename = "ping")]
     Ping,
     #[serde(rename = "device.inventory")]
@@ -217,23 +222,33 @@ pub(super) async fn connection(mut socket: Socket, dir: Directory) -> Result<()>
                 return send(&mut socket, json!({"type":"error","code":"incompatible"})).await;
             }
             match database(&dir, move |db| db.connect(home_id, &credential)).await? {
-                Some(s) => Arc::new(s),
+                Some(s) => (Arc::new(s), features.iter().any(|f| f == FEATURE)),
                 None => {
                     return send(&mut socket, json!({"type":"error","code":"unauthorized"})).await;
                 }
             }
         }
     };
-    let result = active(&mut socket, &dir, &session).await;
+    let (session, alarms) = session;
+    let result = active(&mut socket, &dir, &session, alarms).await;
     database(&dir, move |db| db.disconnect(&session)).await?;
     result
 }
 
-async fn active(socket: &mut Socket, dir: &Directory, s: &Arc<Session>) -> Result<()> {
+async fn active(
+    socket: &mut Socket,
+    dir: &Directory,
+    s: &Arc<Session>,
+    alarms: bool,
+) -> Result<()> {
     let mut deadline = Instant::now() + LEASE;
+    let mut features = vec!["inventory"];
+    if alarms {
+        features.push(FEATURE);
+    }
     send(
         socket,
-        json!({"type":"welcome","version":1,"features":["inventory"],"sessionId":s.id,
+        json!({"type":"welcome","version":1,"features":features,"sessionId":s.id,
         "homeId":s.home,"deviceId":s.device,"heartbeatSeconds":10,"timeoutSeconds":LEASE_SECONDS,
         "maxFrameBytes":FRAME_BYTES,"maxInFlight":1,"serverTime":now()?}),
     )
@@ -243,9 +258,34 @@ async fn active(socket: &mut Socket, dir: &Directory, s: &Arc<Session>) -> Resul
         let session = s.clone();
         match serde_json::from_str(&frame)? {
             ClientFrame::Ping => {
-                database(dir, move |db| db.heartbeat(&session)).await?;
+                let command = database(dir, move |db| {
+                    db.heartbeat(&session)?;
+                    if alarms {
+                        db.next_alarm(&session)
+                    } else {
+                        Ok(None)
+                    }
+                })
+                .await?;
                 deadline = Instant::now() + LEASE;
-                send(socket, json!({"type":"pong"})).await?;
+                let mut pong = json!({"type":"pong"});
+                if let Some(command) = command {
+                    pong["command"] = command;
+                }
+                send(socket, pong).await?;
+            }
+            ClientFrame::Accept { command_id } if alarms => {
+                let grant =
+                    database(dir, move |db| db.authorize_alarm(&session, &command_id)).await?;
+                send(socket, grant).await?;
+            }
+            ClientFrame::Result { command_id, status } if alarms => {
+                let id = command_id.clone();
+                database(dir, move |db| db.finish_alarm(&session, &id, status)).await?;
+                send(socket, json!({"type":"result.ack","commandId":command_id})).await?;
+            }
+            ClientFrame::Accept { .. } | ClientFrame::Result { .. } => {
+                bail!("Alarm feature not negotiated")
             }
             ClientFrame::Inventory {
                 revision,

@@ -44,7 +44,7 @@ impl Player {
     }
 
     #[cfg(test)]
-    pub(super) fn recording_to(sink: TestSink) -> Self {
+    pub(crate) fn recording_to(sink: TestSink) -> Self {
         Self {
             sink: Some(sink),
             ..Self::new()
@@ -61,6 +61,17 @@ impl Player {
 
     async fn play_wave(&self, wave: &[u8], speech: Option<&Indicators>) -> Result<()> {
         let _turn = self.queue.lock().await;
+        self.play_reserved(wave, speech).await
+    }
+
+    pub(crate) fn reserve_alarm(&self) -> Option<ReservedAlarm<'_>> {
+        Some(ReservedAlarm {
+            player: self,
+            _turn: self.queue.try_lock().ok()?,
+        })
+    }
+
+    async fn play_reserved(&self, wave: &[u8], speech: Option<&Indicators>) -> Result<()> {
         #[cfg(test)]
         if let Some(sink) = &self.sink {
             sink.lock().unwrap().push(wave.to_vec());
@@ -151,6 +162,17 @@ impl Player {
         .await
         .context("Playback timed out")
         .map_err(playback_failure)?
+    }
+}
+
+pub(crate) struct ReservedAlarm<'a> {
+    player: &'a Player,
+    _turn: tokio::sync::MutexGuard<'a, ()>,
+}
+
+impl ReservedAlarm<'_> {
+    pub(crate) async fn play(self) -> Result<()> {
+        self.player.play_reserved(&timer_signal(), None).await
     }
 }
 

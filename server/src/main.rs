@@ -9,6 +9,9 @@ mod panel_core {
     include!("../../shared/panel_assets.rs");
 }
 
+#[path = "../../shared/alarm_command.rs"]
+mod alarm_command;
+mod commands;
 mod directory;
 mod discovery;
 mod protocol;
@@ -30,6 +33,8 @@ const USAGE: &str = "Usage: goodwin-server <command> <private-data-dir> [argumen
   move       <dir> <home-id> <device-id> <room-id>
   revoke     <dir> <home-id> <device-id>
   devices    <dir> <home-id>
+  play-alarm <dir> <home-id> <device-id> <operation-id> <ttl-seconds>
+  command    <dir> <home-id> <command-id>
   serve      <dir> <address:port> <certificate-chain.pem> <private-key.pem>";
 
 #[tokio::main(flavor = "current_thread")]
@@ -75,6 +80,11 @@ async fn main() -> Result<()> {
         }
         ("move", [home, device, room]) => directory.move_device(home, device, room)?,
         ("revoke", [home, device]) => directory.revoke(home, device)?,
+        ("play-alarm", [home, device, operation, ttl]) => println!(
+            "{}",
+            directory.queue_alarm(home, device, operation, ttl.parse()?)?
+        ),
+        ("command", [home, id]) => println!("{}", directory.command_status(home, id)?),
         ("devices", [home]) => println!(
             "{}",
             serde_json::to_string_pretty(&directory.devices(home)?)?

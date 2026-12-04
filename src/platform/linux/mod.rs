@@ -188,7 +188,11 @@ async fn serve(dir: PathBuf, address: SocketAddr) -> Result<()> {
     let home_connection = tokio::spawn(async move {
         home_app
             .home_connection
-            .supervise(home_app.dir.clone(), home_app.plugins.clone())
+            .supervise(
+                home_app.dir.clone(),
+                home_app.plugins.clone(),
+                home_app.player.clone(),
+            )
             .await;
     });
     let address = listener.local_addr()?;

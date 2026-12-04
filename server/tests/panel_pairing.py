@@ -19,7 +19,6 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
-from playwright.sync_api import expect, sync_playwright
 
 
 def certificate(directory):
@@ -51,9 +50,9 @@ def stop(process):
         process.wait(timeout=10)
 
 
-def start(stack, binary, args, port):
+def start(stack, binary, args, port, env=None):
     log = stack.enter_context(tempfile.TemporaryFile())
-    process = subprocess.Popen([binary, *args], stdout=log, stderr=log)
+    process = subprocess.Popen([binary, *args], stdout=log, stderr=log, env=env)
     stack.callback(stop, process)
     for _ in range(150):
         if process.poll() is not None:
@@ -74,6 +73,8 @@ def setup_password(page, password):
 
 
 def check(bin_dir, chrome):
+    from playwright.sync_api import expect, sync_playwright
+
     suffix = ".exe" if os.name == "nt" else ""
     server = bin_dir / ("goodwin-server" + suffix)
     speaker = bin_dir / ("goodwin" + suffix)

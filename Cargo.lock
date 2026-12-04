@@ -1261,6 +1261,7 @@ dependencies = [
  "reqwest",
  "ring",
  "rpassword",
+ "rusqlite",
  "rustfft",
  "rustix 1.1.6",
  "rustls",

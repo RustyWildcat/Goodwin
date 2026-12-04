@@ -98,6 +98,7 @@ impl Directory {
             tx.commit()?;
         }
         db.execute_batch(include_str!("panel_schema.sql"))?;
+        db.execute_batch(include_str!("commands.sql"))?;
         Ok(())
     }
 
@@ -305,8 +306,13 @@ impl Directory {
     }
 
     pub fn revoke(&self, home: &str, device: &str) -> Result<()> {
-        let count = self.db()?.execute("UPDATE devices SET credential=NULL,session=NULL,valid_until=NULL,revision=0 WHERE home=?1 AND id=?2", params![home,device])?;
+        let mut db = self.db()?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let count = tx.execute("UPDATE devices SET credential=NULL,session=NULL,valid_until=NULL,revision=0 WHERE home=?1 AND id=?2", params![home,device])?;
         ensure!(count == 1, "Unknown device in this home");
+        tx.execute("UPDATE alarm_commands SET status=CASE WHEN status='started' THEN 'unknown' ELSE 'revoked' END
+            WHERE home=?1 AND device=?2 AND status IN ('queued','offered','started')", params![home,device])?;
+        tx.commit()?;
         Ok(())
     }
 

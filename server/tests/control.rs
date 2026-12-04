@@ -159,6 +159,83 @@ fn inventory(revision: i64, available: bool) -> Value {
 }
 
 #[tokio::test]
+async fn only_the_offered_live_session_can_start_an_unexpired_alarm() {
+    let f = Fixture::new();
+    let home = f.cli("home", &["Home"]);
+    let room = f.cli("room", &[&home, "Kitchen"]);
+    let (_server, addr) = f.start();
+    let (_, paired) = f
+        .first(
+            addr,
+            json!({"type":"pair","homeId":home,
+        "invite":f.cli("invite",&[&home,&room,"Mini"])}),
+        )
+        .await;
+    let device = paired["deviceId"].as_str().unwrap();
+    let mut greeting = hello(&home, &paired["credential"]);
+    greeting["features"] = json!(["inventory", "alarm-v1"]);
+    let (mut client, _) = f.first(addr, greeting.clone()).await;
+    let id = f.cli("play-alarm", &[&home, device, "timer-1", "60"]);
+    assert_eq!(id, f.cli("play-alarm", &[&home, device, "timer-1", "60"]));
+    assert!(
+        !f.output("play-alarm", &[&home, device, "timer-1", "61"])
+            .status
+            .success()
+    );
+    exchange(&mut client, inventory(1, false)).await;
+    let ping = json!({"type":"ping"});
+    assert!(
+        exchange(&mut client, ping.clone())
+            .await
+            .get("command")
+            .is_none()
+    );
+    exchange(&mut client, inventory(2, true)).await;
+    assert_eq!(
+        exchange(&mut client, ping.clone()).await["command"]["request"]["commandId"],
+        id
+    );
+    let accept = json!({"type":"action.accept","commandId":id});
+    let (mut new, _) = f.first(addr, greeting).await;
+    assert_inactive(&mut client).await;
+    exchange(&mut new, inventory(1, true)).await;
+    assert_eq!(exchange(&mut new, accept.clone()).await["granted"], false);
+    assert_eq!(
+        exchange(&mut new, ping.clone()).await["command"]["type"],
+        "action.invoke"
+    );
+    let db = rusqlite::Connection::open(f.dir.join("homes.sqlite3")).unwrap();
+    db.execute("UPDATE alarm_commands SET expires=0 WHERE id=?1", [&id])
+        .unwrap();
+    assert_eq!(exchange(&mut new, accept).await["granted"], false);
+    assert!(
+        exchange(&mut new, ping.clone())
+            .await
+            .get("command")
+            .is_none()
+    );
+    let status = |id: &str| serde_json::from_str::<Value>(&f.cli("command", &[&home, id])).unwrap();
+    assert_eq!(status(&id)["status"], "expired");
+
+    let revoked = f.cli("play-alarm", &[&home, device, "timer-2", "60"]);
+    assert_eq!(
+        exchange(&mut new, ping).await["command"]["request"]["commandId"],
+        revoked
+    );
+    f.cli("revoke", &[&home, device]);
+    new.send(Message::text(
+        json!({"type":"action.accept","commandId":revoked}).to_string(),
+    ))
+    .await
+    .unwrap();
+    assert!(matches!(
+        timeout(Duration::from_secs(5), new.next()).await.unwrap(),
+        None | Some(Err(_)) | Some(Ok(Message::Close(_)))
+    ));
+    assert_eq!(status(&revoked)["status"], "revoked");
+}
+
+#[tokio::test]
 async fn two_rooms_publish_independently_and_a_racing_invitation_enrolls_once() {
     let f = Fixture::new();
     let home = f.cli("home", &["Home"]);

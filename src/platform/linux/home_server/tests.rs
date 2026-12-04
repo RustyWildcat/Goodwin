@@ -60,7 +60,7 @@ async fn inventory(server: &Server) -> (Peer, Value) {
     assert_eq!(
         read(&mut peer).await,
         json!({"type":"hello","homeId":"home",
-        "credential":"device-secret","features":["inventory"],"versions":[1]})
+        "credential":"device-secret","features":["inventory",alarm_command::FEATURE],"versions":[1]})
     );
     send(
         &mut peer,
@@ -100,7 +100,7 @@ async fn saved_pairing_republishes_current_inventory_after_disconnect_and_stops_
             assert_eq!(fs::metadata(dir.path().join(FILE)).unwrap().permissions().mode() & 0o077, 0);
         }
         let plugins = Plugins::new(dir.path(), Player::new());
-        let worker = tokio::spawn(run(dir.path().into(), plugins.clone(), Default::default()));
+        let worker = tokio::spawn(run(dir.path().into(), plugins.clone(), Player::new(), Default::default()));
         let (mut peer, packages) = inventory(&server).await;
         assert_eq!(packages, json!([]));
         assert_eq!(read(&mut peer).await["type"], "ping");
@@ -167,5 +167,63 @@ async fn rejected_invitation_preserves_the_saved_binding_and_running_worker() {
     assert_eq!(
         fs::read_to_string(dir.path().join(FILE)).unwrap(),
         "previous binding"
+    );
+}
+
+#[tokio::test]
+async fn replayed_invocation_returns_the_saved_result_and_late_permission_stays_silent() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::new().await;
+    let endpoint = Endpoint::new(&server.url, &server.ca).unwrap();
+    let sink = Arc::default();
+    for (id, server_time, expected) in [
+        ("one", 1_000, "completed"),
+        ("one", 1_000, "completed"),
+        ("late", 60_000, "expired"),
+    ] {
+        let player = Player::recording_to(Arc::clone(&sink));
+        let executor = AlarmExecutor::new(dir.path(), "binding", player);
+        let invoke = json!({"type":"action.invoke","sessionId":"current",
+            "request":alarm_command::AlarmCommand::timer(id.into(),60)});
+        let station = async {
+            let mut socket = endpoint.connect().await.unwrap();
+            assert!(
+                executor
+                    .receive(&mut socket, "superseded", &invoke)
+                    .await
+                    .is_err()
+            );
+            executor
+                .receive(&mut socket, "current", &invoke)
+                .await
+                .unwrap();
+        };
+        let host = async {
+            let mut peer = server.client().await;
+            assert_eq!(
+                read(&mut peer).await,
+                json!({"type":"action.accept","commandId":id})
+            );
+            send(
+                &mut peer,
+                json!({"type":"action.permission","sessionId":"current",
+                "commandId":id,"serverTimeMs":server_time,"granted":true}),
+            )
+            .await;
+            assert_eq!(
+                read(&mut peer).await,
+                json!({"type":"action.result","commandId":id,"status":expected})
+            );
+            send(&mut peer, json!({"type":"result.ack","commandId":id})).await;
+        };
+        timeout(IO_TIMEOUT, async {
+            tokio::join!(station, host);
+        })
+        .await
+        .unwrap();
+    }
+    assert_eq!(
+        sink.lock().unwrap().as_slice(),
+        [crate::station::timer_signal()]
     );
 }

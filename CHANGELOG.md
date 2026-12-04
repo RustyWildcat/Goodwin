@@ -4,6 +4,7 @@
 
 ### English
 
+- Goodwin Server can play a timer sound on a selected paired speaker. After a disconnect it recovers the recorded outcome without sounding the same alarm twice.
 - Pair Mini 3 from the server and speaker web panels. Owners can create a room and invitation, see the connected speaker and its plugins, and revoke access without restarting either service.
 
 - Mini 3 can pair with a trusted home server using `goodwin pair-server`. It reconnects after restart and reports its installed plugins.
@@ -17,6 +18,7 @@
 
 ### Русский
 
+- Goodwin Server может подать сигнал таймера на выбранной колонке. После обрыва связи сервер запрашивает сохранённый результат, и колонка не повторяет сигнал.
 - Мини 3 можно привязать через веб-панели сервера и колонки. Владелец может создать комнату и приглашение, увидеть подключённую колонку и её плагины и отозвать доступ без перезапуска служб.
 
 - Мини 3 можно подключить к доверенному домашнему серверу через `goodwin pair-server`. После перезапуска колонка восстанавливает соединение и передаёт список установленных плагинов.
