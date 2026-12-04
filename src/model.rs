@@ -1,6 +1,8 @@
 #[cfg(goodwin_model = "esp32s3-generic")]
 mod esp32s3_generic;
 #[cfg(not(target_os = "espidf"))]
+mod lite;
+#[cfg(not(target_os = "espidf"))]
 mod mini2;
 #[cfg(not(target_os = "espidf"))]
 mod mini2nc;
@@ -19,7 +21,9 @@ pub(crate) use esp32s3_generic::*;
 pub(crate) use station::{Indicators, PLAYBACK_DEVICE, capabilities, microphone};
 
 #[cfg(not(target_os = "espidf"))]
-const LINUX_MODEL: station::LinuxModel = if cfg!(goodwin_model = "mini2") {
+const LINUX_MODEL: station::LinuxModel = if cfg!(goodwin_model = "lite") {
+    lite::MODEL
+} else if cfg!(goodwin_model = "mini2") {
     mini2::MODEL
 } else if cfg!(goodwin_model = "mini2nc") {
     mini2nc::MODEL

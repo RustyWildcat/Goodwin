@@ -15,7 +15,8 @@ pub(super) struct SysfsRing<'a> {
 }
 
 impl<'a> SysfsRing<'a> {
-    pub(super) fn open(channels: &'a [Segment; RING_PIXELS * 3]) -> Option<Self> {
+    pub(super) fn open(channels: &'a [Segment]) -> Option<Self> {
+        let channels: &[_; RING_PIXELS * 3] = channels.try_into().ok()?;
         let before = read_leds(channels)?;
         let triggers = RingTriggers::claim(channels)?;
         let last = read_leds(channels)?;

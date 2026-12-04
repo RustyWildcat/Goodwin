@@ -1,5 +1,11 @@
 [
   {
+    "id": "lite",
+    "board": "yandexmicro",
+    "target": "aarch64-unknown-linux-musl",
+    "label": "Станция Лайт первого поколения"
+  },
+  {
     "id": "mini2",
     "board": "yandexmini2",
     "target": "aarch64-unknown-linux-musl",

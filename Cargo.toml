@@ -30,6 +30,7 @@ opt-level = 3
 [features]
 default = ["wake-onnx"]
 esp-emulator = []
+model-lite = []
 model-mini2 = []
 model-mini2nc = []
 model-mini3 = []

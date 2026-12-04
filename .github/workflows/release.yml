@@ -80,7 +80,7 @@ jobs:
           target=aarch64-unknown-linux-musl
           linker="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld"
           # Keep Rust's Cortex-A53 erratum workaround when linking the Station binary.
-          for profile in mini3 mini2 mini2nc; do
+          for profile in mini3 mini2 mini2nc lite; do
             CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C linker=$linker -C linker-flavor=ld.lld" \
               cargo zigbuild --locked -p goodwin --bin goodwin --features "model-$profile,wake-tflite,wasm-plugins" \
               --config 'profile.release.package.goodwin.strip="symbols"' --release --target "$target"
@@ -196,7 +196,7 @@ jobs:
           tag="$GITHUB_REF_NAME"
           installers=(goodwin-installer-windows-x64.exe goodwin-installer-linux-x64.tar.gz
             goodwin-installer-macos-arm64.tar.gz goodwin-installer-macos-x64.tar.gz)
-          assets=(goodwin-mini{2,2nc,3}-aarch64.tar.gz timers-wasm32.tar.gz memory-wasm32.tar.gz openai-compatible-wasm32.tar.gz wake-dataset-wasm32.tar.gz
+          assets=(goodwin-{mini2,mini2nc,mini3,lite}-aarch64.tar.gz timers-wasm32.tar.gz memory-wasm32.tar.gz openai-compatible-wasm32.tar.gz wake-dataset-wasm32.tar.gz
             gpt-live-wasm32.tar.gz qwen-omni-realtime-wasm32.tar.gz gemini-live-wasm32.tar.gz elevenlabs-live-wasm32.tar.gz spotify-linux-aarch64.tar.gz weather-linux-aarch64.tar.gz vpn-linux-aarch64.tar.gz vless-{stream,http2,xtls}-linux-aarch64.gz "${installers[@]}" SHA256SUMS)
           sha256sum -- "${installers[@]}" >> SHA256SUMS
           sha256sum -c SHA256SUMS

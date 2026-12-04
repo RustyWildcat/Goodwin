@@ -30,7 +30,7 @@ fn write_clock(segments: &[Segment], frame: &[u8]) {
 #[test]
 fn sysfs_ring_restores_each_channel_and_yields_to_a_firmware_redraw() {
     let dir = tempfile::tempdir().unwrap();
-    let channels = std::array::from_fn(|i| {
+    let channels: [_; RING_PIXELS * 3] = std::array::from_fn(|i| {
         let led = dir.path().join(i.to_string());
         fs::create_dir(&led).unwrap();
         fs::write(led.join("trigger"), "none [ledfb-ring]\n").unwrap();
@@ -70,6 +70,26 @@ fn sysfs_ring_restores_each_channel_and_yields_to_a_firmware_redraw() {
 
 fn set_fixture_brightness(path: &Path, value: u8) {
     fs::write(path, format!("{value}\n")).unwrap();
+}
+
+#[cfg(all(unix, goodwin_model = "lite"))]
+#[test]
+fn lite_claims_only_a_complete_three_pixel_ring() {
+    let dir = tempfile::tempdir().unwrap();
+    let detect = crate::model::lite::MODEL.hardware;
+    for pixel in 1..=3 {
+        for color in ["red", "green", "blue"] {
+            let led = dir.path().join(format!("micro:{color}:ring{pixel}"));
+            fs::create_dir(&led).unwrap();
+            set_fixture_brightness(&led.join("max_brightness"), 255);
+            set_fixture_brightness(&led.join("brightness"), pixel);
+            fs::write(led.join("trigger"), "[none]").unwrap();
+        }
+        assert_eq!(detect(dir.path()).is_some(), pixel == 3);
+    }
+    let hardware = detect(dir.path()).unwrap();
+    assert_eq!(hardware.ring_indicators(), &["ring"]);
+    assert!(hardware.begin().ring.is_some());
 }
 
 #[cfg(unix)]

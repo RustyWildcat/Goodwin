@@ -9,6 +9,7 @@ pub(super) use indicators::{ClockLayout, Hardware, ring_indicators};
 pub(super) struct LinuxModel {
     pub microphone: &'static str,
     pub playback_device: &'static str,
+    pub ring_pixels: usize,
     pub indicators: fn() -> &'static [&'static str],
     pub hardware: fn(&Path) -> Option<Hardware>,
 }

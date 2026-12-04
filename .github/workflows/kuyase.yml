@@ -7,7 +7,7 @@ on:
         description: Station board
         type: choice
         default: bergamot
-        options: [bergamot, yandexmini2, yandexmini2nc]
+        options: [bergamot, yandexmini2, yandexmini2nc, yandexmicro]
   push:
     branches: [master]
 
@@ -44,6 +44,7 @@ jobs:
         shell: pwsh
         run: |
           $profile = switch ($env:BOARD) {
+            'yandexmicro' { 'lite' }
             'yandexmini2' { 'mini2' }
             'yandexmini2nc' { 'mini2nc' }
             'bergamot' { 'mini3' }

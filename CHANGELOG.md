@@ -4,6 +4,7 @@
 
 ### English
 
+- Prepared first-generation Yandex Station Lite speakers have an experimental AArch64 package. The panel identifies the Lite and Goodwin uses its three-pixel ring during voice requests.
 - Prepared Yandex Station Mini 2 speakers with and without a clock have separate experimental AArch64 packages. The installer identifies the model from its LED devices when the firmware reports a shared board ID. Panel diagnostics identify the model and its indicators. Goodwin uses the six-pixel light ring during voice requests and restores the clock on models that have one.
 - The [Station compatibility matrix](guides/station-compatibility.md) lists the available package, kernel architectures, audio routes and results on emulated and physical devices.
 - Goodwin Server can run transcription, chat and speech synthesis for paired Stations using each home's OpenAI-compatible connections and models. Replies support streaming PCM, and stopping speech leaves concurrent text requests running.
@@ -36,6 +37,7 @@
 
 ### Русский
 
+- Для подготовленной Станции Лайт первого поколения появился экспериментальный пакет AArch64. Панель распознаёт Лайт, а во время голосового запроса Goodwin управляет тремя сегментами кольца.
 - Для подготовленных Яндекс Станций Мини 2 с часами и без часов добавлены отдельные экспериментальные пакеты AArch64. При общем идентификаторе прошивки установщик различает модели по устройствам индикации. В диагностике видны модель и её индикаторы. Во время голосового запроса работает световое кольцо, а на версии с часами после ответа восстанавливается время.
 - В [матрице совместимости Станций](guides/station-compatibility.md) указаны доступный пакет, архитектуры ядра, аудиоустройства и результаты запусков в эмуляторе и на физических устройствах.
 - Goodwin Server может распознавать речь, генерировать и озвучивать ответы для привязанных колонок. У каждого дома свои подключения и модели для трёх этапов. Поддерживается потоковый звук, а прерывание голосового ответа сохраняет параллельный текстовый запрос.

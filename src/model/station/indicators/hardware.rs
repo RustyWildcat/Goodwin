@@ -21,7 +21,7 @@ pub(in crate::model) struct Hardware {
 
 enum RingDevice {
     Framebuffer(PathBuf),
-    Sysfs(Box<[Segment; RING_PIXELS * 3]>),
+    Sysfs(Box<[Segment]>),
 }
 
 pub(in crate::model) struct ClockLayout {
@@ -58,8 +58,7 @@ impl Hardware {
             })
             .map(|name| Segment::detect(leds.join(name)))
             .collect::<Option<Vec<_>>>()?
-            .try_into()
-            .ok()?;
+            .into_boxed_slice();
         Some(Self {
             ring: RingDevice::Sysfs(channels),
             segments: clock

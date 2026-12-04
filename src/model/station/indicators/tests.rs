@@ -21,7 +21,10 @@ fn listening_eyes_blink_and_the_ring_stays_lit() {
 #[test]
 fn thinking_moves_the_light_to_the_next_ring_pixel() {
     let first = draw(&Scene::Thinking, Duration::ZERO);
-    let next = draw(&Scene::Thinking, Duration::from_millis(192));
+    let next = draw(
+        &Scene::Thinking,
+        Duration::from_secs_f32(1.15 / RING_PIXELS as f32),
+    );
     assert!(first.ring[0] > first.ring[3]);
     assert!(next.ring[3] > next.ring[0]);
     assert_eq!(first.clock, next.clock);

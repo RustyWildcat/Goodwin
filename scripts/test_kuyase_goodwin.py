@@ -28,6 +28,7 @@ ANSWER = "This is the KUYASE test reply."
 REPLY_TONES = (750, 1250)
 PROFILES = {
     "bergamot": ("mini3", ["logo", "clock"]),
+    "yandexmicro": ("lite", ["ring"]),
     "yandexmini2": ("mini2", ["ring", "clock"]),
     "yandexmini2nc": ("mini2nc", ["ring"]),
 }
@@ -170,23 +171,31 @@ def mic_level(sock, stream, level):
     raise TimeoutError("KUYASE did not acknowledge the microphone level")
 
 
-def verify_output(stream, provider, panel, request_id):
+def verify_output(stream, provider, panel, request_id, read_speaking_ring=None):
     # The bridge emits stereo S16LE at 48 kHz. Require both TTS tones in order.
     pending = bytearray()
     index = consecutive = 0
     deadline = time.monotonic() + 50
     next_poll = 0
+    speaking_ring = None
     while time.monotonic() < deadline:
         if time.monotonic() >= next_poll:
             require(not provider.failure, provider.failure)
-            report = panel.request("/api/state")["last_voice_test"]
+            state = panel.request("/api/state")
+            active = state["active"]
+            if (read_speaking_ring and speaking_ring is None and active
+                    and active["request_id"] == request_id and active["stage"] == "playing"):
+                speaking_ring = read_speaking_ring()
+            report = state["last_voice_test"]
             if report and report["request_id"] == request_id:
                 require(not report["error"], f"voice request failed: {report['error']}")
                 if index == len(REPLY_TONES):
                     require(report["answer"] == ANSWER and report["transcript"] == TRANSCRIPT,
                             "panel reported a different voice result")
-                    return report
-            next_poll = time.monotonic() + 0.5
+                    require(not read_speaking_ring or speaking_ring is not None,
+                            "ring did not show the speaking scene during playback")
+                    return report, speaking_ring
+            next_poll = time.monotonic() + (0.1 if read_speaking_ring and speaking_ring is None else 0.5)
         kind, payload = bridge_packet(stream)
         if kind != 2 or index == len(REPLY_TONES):
             continue
@@ -202,10 +211,10 @@ def verify_output(stream, provider, panel, request_id):
     raise TimeoutError(f"received {index} of {len(REPLY_TONES)} reply tones; provider calls {provider.calls}")
 
 
-def mini2_lights(guest, with_clock):
-    root = "/sys/class/leds/mini2:"
+def sysfs_lights(guest, prefix, pixels, with_clock):
+    root = f"/sys/class/leds/{prefix}:"
     first = 0 if guest("shell", f"test -e {root}red:ring0/brightness && echo zero || echo one") == "zero" else 1
-    ring = [f"{root}{color}:ring{i}/brightness" for i in range(first, first + 6) for color in ("blue", "green", "red")]
+    ring = [f"{root}{color}:ring{i}/brightness" for i in range(first, first + pixels) for color in ("blue", "green", "red")]
     segments = [f"{letter}{digit}" for digit in range(1, 5) for letter in "ABCDEFG"]
     segments += ["DEGREE", "PLUS1", "PLUS2", "MINUS"]
     clock = [f"{root}white:clock{s}/brightness" for s in segments] if with_clock else []
@@ -297,7 +306,10 @@ def run(args, artifacts):
             bridge = ("127.0.0.1", int(os.environ["GOODWIN_BRIDGE_PORT"]))
             with socket.create_connection(bridge, timeout=8) as sock, sock.makefile("rb") as stream:
                 mic_level(sock, stream, 0)
-                lights, triggers = mini2_lights(guest, "clock" in expected[1]) if board != "bergamot" else (None, None)
+                lite = board == "yandexmicro"
+                pixels = 3 if lite else 6
+                lights, triggers = (sysfs_lights(guest, "micro" if lite else "mini2", pixels, "clock" in expected[1])
+                                    if "ring" in expected[1] else (None, None))
                 idle = lights() if lights else None
                 native_triggers = triggers() if triggers else None
                 request_id = panel.request("/api/test", "POST", {"mode": "manual"})["request_id"]
@@ -305,18 +317,33 @@ def run(args, artifacts):
                 if lights:
                     def active():
                         frame = lights()
-                        return all(frame[i:i+3] != idle[i:i+3] for i in range(0, 18, 3)) and (
-                            len(frame) == 18 or frame[18:] != idle[18:])
-                    wait_for(active, "indicators did not show the listening scene", timeout=3)
+                        channels = pixels * 3
+                        for i in range(0, channels, 3):
+                            if not any(frame[i:i+3]) or frame[i:i+3] == idle[i:i+3]:
+                                return None
+                        if lite and frame != frame[:3] * pixels:
+                            return None
+                        if len(frame) > channels and frame[channels:] == idle[channels:]:
+                            return None
+                        return frame
+                    listening = wait_for(active, "indicators did not show the listening scene", timeout=3)
+
+                def speaking():
+                    # The Lite holds all three pixels at a different level while it plays the reply.
+                    frame = lights()
+                    pixel = frame[:3]
+                    if any(pixel) and frame == pixel * pixels and frame != listening and frame != idle:
+                        return frame
+                    return None
                 time.sleep(0.8)
                 mic_level(sock, stream, 0)
-                report = verify_output(stream, provider, panel, request_id)
+                report, speaking_ring = verify_output(stream, provider, panel, request_id, speaking if lite else None)
                 if lights:
                     wait_for(lambda: lights() == idle, "indicators did not restore their idle frame", timeout=5)
                     wait_for(lambda: triggers() == native_triggers, "ring triggers were not restored", timeout=5)
             require(provider.calls == ["/v1/audio/transcriptions", "/v1/chat/completions", "/v1/audio/speech"],
                     f"unexpected provider calls: {provider.calls}")
-            if board in ("yandexmini2", "yandexmini2nc"):
+            if lights:
                 stage("mute and reconnect microphone")
                 panel.request("/api/settings/microphone", "PUT", {"muted": True})
                 wait_for(lambda: not panel.request("/api/state")["microphone"], "muting did not close capture")
@@ -326,6 +353,9 @@ def run(args, artifacts):
                       "request_id": request_id, "input_burst_ms": provider.burst_ms,
                       "provider_calls": provider.calls, "reply_tones_hz": REPLY_TONES,
                       "transcript": report["transcript"], "answer": report["answer"]}
+            if lite:
+                result["ring_bgr"] = {"idle": idle, "listening": listening, "speaking": speaking_ring,
+                                      "restored": lights()}
             (artifacts / "voice.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         finally:
             provider.shutdown()

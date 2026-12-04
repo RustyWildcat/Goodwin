@@ -177,6 +177,14 @@ mod tests {
     }
 
     #[test]
+    fn first_generation_lite_selects_its_own_archive() {
+        let config = br#"{"common":{"deviceType":"yandexmicro"}}"#;
+        let lite = StationProfile::detect(config, "aarch64", || unreachable!()).unwrap();
+        assert_eq!(lite.archive(), "goodwin-lite-aarch64.tar.gz");
+        assert!(StationProfile::detect(config, "armv7l", || unreachable!()).is_err());
+    }
+
+    #[test]
     fn firmware_board_and_cpu_must_both_match() {
         let config = br#"{"common":{"deviceType":"bergamot"}}"#;
         assert_eq!(
