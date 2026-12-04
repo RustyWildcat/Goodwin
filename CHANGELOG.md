@@ -4,6 +4,7 @@
 
 ### English
 
+- In Goodwin Companion, you can install a Goodwin release on a managed Station or upload an ESP32-S3 firmware image and check which version is running after restart.
 - Goodwin Companion shows speaker resource usage, voice request timings and errors. From Diagnostics you can play a test tone on supported speakers, read the Goodwin journal after signing in with a password, and share a JSON file of diagnostic metrics.
 - Goodwin Companion can configure the speaker’s assistant and provider connections, then test a reply in chat or through the speaker’s microphone.
 - In a speaker profile, Goodwin Companion can adjust wake-word listening, sensitivity and microphone gains, install a compatible wake model and check whether the speaker recognizes its wake word.
@@ -45,6 +46,7 @@
 
 ### Русский
 
+- В Goodwin Companion можно установить релиз Goodwin на управляемую Станцию или загрузить прошивку ESP32-S3 и проверить версию после перезапуска.
 - В разделе «Диагностика» Goodwin Companion видны ресурсы колонки, длительность этапов голосового запроса и ошибки. Здесь можно проиграть тестовый тон на поддерживаемой колонке, прочитать журнал Goodwin после входа с паролем и поделиться JSON-файлом с метриками.
 - В Goodwin Companion можно настроить ассистента и подключения провайдеров колонки, затем проверить ответ в чате или через микрофон колонки.
 - В профиле колонки Goodwin Companion можно включить прослушивание слова активации, настроить чувствительность и усиление микрофона, установить совместимую модель и проверить, распознаёт ли колонка слово.
