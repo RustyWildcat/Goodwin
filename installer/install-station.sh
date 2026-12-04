@@ -175,6 +175,7 @@ recover_transaction() {
 }
 
 # Keep the guard inode across runs so all flock users lock the same file.
+mkdir -p /data/opt
 if command -v flock >/dev/null 2>&1; then
     exec 9>>"$guard"
     flock -n 9 || locked

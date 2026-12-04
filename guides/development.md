@@ -143,6 +143,30 @@ Omit the command after the image path for a boot check using KUYASE's built-in A
 
 The runner returns the host command's exit code. The boot and scenario timeouts default to 180 and 300 seconds. Override them with `--boot-timeout` and `--scenario-timeout` before the command. A timeout returns 124. To exercise success, failure and timeout cleanup with the same image, run `python scripts/test_kuyase_lifecycle.py --image /path/to/bergamot-system.ext4`.
 
+#### Test the packaged Station in CI
+
+The **KUYASE Station** workflow builds the current checkout and runs the headless installer against a fresh `bergamot` guest. It sets a panel password, installs the OpenAI-compatible provider, saves the assistant settings and checks them after restarting the service. A manual voice request records a fixed multitone burst from the virtual microphone. The local provider checks the recorded waveform and returns a two-tone reply. The test listens for 750 Hz followed by 1250 Hz on the guest's stereo ALSA loopback through the hardware bridge.
+
+Use a Windows x64 self-hosted runner with the `kuyase` label, PowerShell 7, the Mini 3 build toolchain above, and the Windows emulator dependencies. Set the following GitHub Actions repository variables to absolute paths outside the checkout.
+
+| Variable | Value on the runner |
+| --- | --- |
+| `KUYASE_IMAGE_DIR` | Directory containing `bergamot-system.ext4`. Use a clean test image with the prepared Station's executable `/etc/init.d/S95data-services` and no existing Goodwin installation or personal data. |
+| `KUYASE_PACKAGE` | Path to the pinned Windows headless KUYASE archive. |
+| `KUYASE_MODEL_DIR` | Directory containing `metadata.json` and `goodwin-micro-int8.tflite` from the same Goodwin-wakeword release (tested with v0.4.1). |
+
+Select **Actions → KUYASE Station → Run workflow → bergamot** to run it manually. Set `KUYASE_CI_ENABLED=true` to also run on pushes to `master`. A missing image fails preflight with exit 66. Installation and audio failures fail the job. Download the `kuyase-bergamot-*` artifact for the last stage, the installer output, guest serial log and Goodwin journal. Successful runs also include the observed input duration, provider calls and detected reply frequencies in `voice.json`.
+
+To run the same check locally after building the installer, Station archive and WASM provider, pass a new or empty artifacts directory. On Windows, append `.exe` to the installer path.
+
+```sh
+python scripts/test-kuyase.py --board bergamot --image /path/to/bergamot-system.ext4 \
+  --artifacts target/kuyase-results --scenario-timeout 420 \
+  -- python scripts/test_kuyase_goodwin.py --installer installer/target/release/goodwin-installer \
+  --station target/goodwin-mini3-aarch64.tar.gz --plugin target/plugins/openai-compatible-wasm32.tar.gz \
+  --model-dir /path/to/wakeword-release
+```
+
 ### Profile Rust allocations
 
 Build with `--features hotpath-alloc` to collect allocation counts and bytes by function and thread. On Windows, `.\scripts\build-station.ps1 -ProfileAllocations` enables the feature in the Station build. For the Linux Station build, use `--features wake-tflite,wasm-plugins,hotpath-alloc`.

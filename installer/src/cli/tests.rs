@@ -28,6 +28,7 @@ fn installation_defaults_match_the_gui() {
     assert!(options.adb.is_none());
     assert!(matches!(options.source, Source::Latest));
     assert!(matches!(options.model, Model::Keep));
+    assert!(options.model_dir.is_none());
 }
 
 #[test]
@@ -39,6 +40,8 @@ fn installation_accepts_a_named_adb_and_a_local_package() {
         "Platform Tools/adb",
         "--model",
         "goodwin-micro",
+        "--model-dir",
+        "Local Models",
         "--package",
         "Local Builds/goodwin.tar.gz",
     ])
@@ -48,6 +51,7 @@ fn installation_accepts_a_named_adb_and_a_local_package() {
     assert_eq!(options.address.serial(), "[fd00::10]:4444");
     assert_eq!(options.adb.unwrap(), PathBuf::from("Platform Tools/adb"));
     assert_eq!(options.model, Model::Id("goodwin-micro".into()));
+    assert_eq!(options.model_dir, Some(PathBuf::from("Local Models")));
     let Source::Local(path) = options.source else {
         panic!("Expected a local package")
     };

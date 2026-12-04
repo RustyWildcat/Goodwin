@@ -1114,7 +1114,9 @@ impl InstallerWindow {
                 address,
                 source,
                 model,
-                catalog.as_ref(),
+                catalog
+                    .as_ref()
+                    .map_or(station::WakeCatalog::Latest, station::WakeCatalog::Loaded),
                 |line| notify(Event::Log(line)),
                 |stage| notify(Event::Stage(stage)),
             );

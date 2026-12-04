@@ -10,7 +10,7 @@ use crate::{
 
 pub(crate) const USAGE: &str = "\
 Использование
-  goodwin-installer install <адрес[:порт]> [--package <путь>] [--adb <путь>] [--model keep|<id>]
+  goodwin-installer install <адрес[:порт]> [--package <путь>] [--adb <путь>] [--model keep|<id>] [--model-dir <путь>]
   goodwin-installer --help
   goodwin-installer --version
 
@@ -19,6 +19,7 @@ pub(crate) const USAGE: &str = "\
   --adb      Путь к adb. По умолчанию рядом с установщиком или в PATH.
   --model    ID из каталога Goodwin-wakeword, например egor-micro.
              По умолчанию keep, при первой установке goodwin-standard.
+  --model-dir  Локальная папка релиза с metadata.json и файлом выбранной модели.
 
 Ход установки выводится в stderr, адрес панели при успехе в stdout.
 ";
@@ -35,6 +36,7 @@ pub(crate) struct InstallOptions {
     adb: Option<PathBuf>,
     source: Source,
     model: Model,
+    model_dir: Option<PathBuf>,
 }
 
 pub(crate) fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Action> {
@@ -61,6 +63,7 @@ pub(crate) fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Action> 
     let mut adb = None;
     let mut package = None;
     let mut model = None;
+    let mut model_dir = None;
     while let Some(option) = args.next() {
         match option.to_str() {
             Some("--adb") => {
@@ -70,6 +73,10 @@ pub(crate) fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Action> 
             Some("--package") => {
                 ensure!(package.is_none(), "Параметр --package указан повторно");
                 package = Some(PathBuf::from(value(&mut args, "--package")?));
+            }
+            Some("--model-dir") => {
+                ensure!(model_dir.is_none(), "Параметр --model-dir указан повторно");
+                model_dir = Some(PathBuf::from(value(&mut args, "--model-dir")?));
             }
             Some("--model") => {
                 ensure!(model.is_none(), "Параметр --model указан повторно");
@@ -87,6 +94,7 @@ pub(crate) fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Action> 
         adb,
         source: package.map_or(Source::Latest, Source::Local),
         model: model.unwrap_or_default(),
+        model_dir,
     }))
 }
 
@@ -103,7 +111,7 @@ pub(crate) fn install(options: InstallOptions) -> Result<()> {
         options.address,
         options.source,
         options.model,
-        None,
+        options.model_dir.as_deref(),
         |line| {
             eprintln!("{line}");
         },

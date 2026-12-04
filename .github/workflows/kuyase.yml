@@ -1,0 +1,65 @@
+name: KUYASE Station
+
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: Station board
+        type: choice
+        default: bergamot
+        options: [bergamot]
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  packaged-station:
+    if: github.event_name == 'workflow_dispatch' || vars.KUYASE_CI_ENABLED == 'true'
+    runs-on: [self-hosted, Windows, X64, kuyase]
+    timeout-minutes: 60
+    env:
+      BOARD: ${{ inputs.board || 'bergamot' }}
+      IMAGE_DIR: ${{ vars.KUYASE_IMAGE_DIR }}
+      EMULATOR: ${{ vars.KUYASE_PACKAGE }}
+      MODEL_DIR: ${{ vars.KUYASE_MODEL_DIR }}
+    steps:
+      - name: Check for the prepared guest image
+        shell: pwsh
+        run: |
+          $logs = Join-Path $env:RUNNER_TEMP "goodwin-kuyase-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $logs -ErrorAction Stop | Out-Null
+          "KUYASE_RESULTS=$logs" >> $env:GITHUB_ENV
+          $filename = "$env:BOARD-system.ext4"
+          if (!$env:IMAGE_DIR -or !(Test-Path -LiteralPath (Join-Path $env:IMAGE_DIR $filename) -PathType Leaf)) {
+            "Missing test image: $filename" | Tee-Object -FilePath "$logs/preflight.txt"
+            exit 66
+          }
+          "Test image present: $filename" > "$logs/preflight.txt"
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build Station, provider and headless installer
+        shell: pwsh
+        run: |
+          ./scripts/build-station.ps1
+          python scripts/package-station.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked --release --no-default-features --manifest-path installer/Cargo.toml
+      - name: Install, restart and verify voice playback
+        shell: pwsh
+        run: |
+          $image = Join-Path $env:IMAGE_DIR "$env:BOARD-system.ext4"
+          python scripts/test-kuyase.py --board $env:BOARD --image $image --package $env:EMULATOR `
+            --artifacts "$env:KUYASE_RESULTS/guest" --scenario-timeout 420 `
+            -- python scripts/test_kuyase_goodwin.py --installer installer/target/release/goodwin-installer.exe `
+            --station target/goodwin-mini3-aarch64.tar.gz --plugin target/plugins/openai-compatible-wasm32.tar.gz `
+            --model-dir $env:MODEL_DIR
+      - uses: actions/upload-artifact@v6
+        if: always() && env.KUYASE_RESULTS != ''
+        with:
+          name: kuyase-${{ env.BOARD }}-${{ github.run_attempt }}
+          path: ${{ env.KUYASE_RESULTS }}
+          if-no-files-found: error
+          retention-days: 7

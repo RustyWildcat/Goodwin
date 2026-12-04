@@ -28,6 +28,8 @@ The default ADB port is 5555 and the default package is the latest stable releas
 
 The command writes progress and errors to stderr. On success it exits with status 0 and prints the panel URL to stdout. An installation failure returns status 1 and invalid arguments return status 2. On a fresh installation, the panel asks how you want to sign in.
 
+For an offline installation, supply both `--package <path>` and `--model-dir <directory>`. Place the release's `metadata.json` and the selected model file in that directory. The installer checks the model runtime, size and SHA-256 before uploading it.
+
 The regular installer supports both modes. To build it without desktop dependencies, run `cargo build --locked --release --no-default-features --manifest-path installer/Cargo.toml`.
 
 ### Update from the web panel

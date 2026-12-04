@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     ffi::OsStr,
     fs,
     io::{BufRead, BufReader},
@@ -277,10 +278,33 @@ pub(crate) fn install(
     address: Address,
     source: Source,
     model: Model,
-    catalog: Option<&Catalog>,
+    model_dir: Option<&Path>,
     log: impl Fn(String) + Sync,
 ) -> Result<Installed> {
+    let catalog = model_dir.map_or(WakeCatalog::Latest, WakeCatalog::Directory);
     install_with_progress(adb, address, source, model, catalog, log, |_| {})
+}
+
+pub(crate) enum WakeCatalog<'a> {
+    Latest,
+    #[cfg(feature = "gui")]
+    Loaded(&'a Catalog),
+    Directory(&'a Path),
+}
+
+impl WakeCatalog<'_> {
+    fn load(&self, runtimes: &[Runtime]) -> Result<Cow<'_, Catalog>> {
+        match self {
+            Self::Latest => Catalog::latest(runtimes).map(Cow::Owned),
+            #[cfg(feature = "gui")]
+            Self::Loaded(catalog) => Ok(Cow::Borrowed(catalog)),
+            Self::Directory(dir) => {
+                let file = fs::File::open(dir.join("metadata.json"))
+                    .context("Открыть локальный каталог моделей")?;
+                Catalog::read(file, runtimes).map(Cow::Owned)
+            }
+        }
+    }
 }
 
 pub(crate) fn install_with_progress(
@@ -288,7 +312,7 @@ pub(crate) fn install_with_progress(
     address: Address,
     source: Source,
     model: Model,
-    catalog: Option<&Catalog>,
+    source_catalog: WakeCatalog<'_>,
     log: impl Fn(String) + Sync,
     phase: impl Fn(InstallStage),
 ) -> Result<Installed> {
@@ -324,16 +348,10 @@ pub(crate) fn install_with_progress(
             Model::Id(id) => id.as_str(),
             Model::Keep => default,
         };
-        log(format!("Скачиваем модель активации {id}…"));
-        let latest;
-        let catalog = match catalog {
-            Some(catalog) => catalog,
-            None => {
-                latest = Catalog::latest(runtimes)
-                    .map_err(|error| InstallError::new(InstallIssue::Model, error))?;
-                &latest
-            }
-        };
+        log(format!("Готовим модель активации {id}…"));
+        let catalog = source_catalog
+            .load(runtimes)
+            .map_err(|error| InstallError::new(InstallIssue::Model, error))?;
         let model = catalog
             .models
             .iter()
@@ -348,12 +366,17 @@ pub(crate) fn install_with_progress(
             Runtime::MicroTflite => "wake-model.tflite",
             _ => "wake-model.onnx",
         };
-        let selection = catalog
-            .download(id, fs::File::create(payload.join(name))?)
-            .map_err(|error| InstallError::new(InstallIssue::Model, error))?;
+        let output = fs::File::create(payload.join(name))?;
+        match source_catalog {
+            WakeCatalog::Directory(dir) => fs::File::open(dir.join(&model.filename))
+                .context("Открыть локальный файл модели")
+                .and_then(|file| model.copy_verified(file, output)),
+            _ => catalog.download(id, output).map(|_| ()),
+        }
+        .map_err(|error| InstallError::new(InstallIssue::Model, error))?;
         goodwin_json::to_writer(
             fs::File::create(payload.join("wake-model.json"))?,
-            selection,
+            &model.selection,
         )?;
         ("catalog", Some(name))
     } else {

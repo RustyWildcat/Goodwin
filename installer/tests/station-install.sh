@@ -4,7 +4,7 @@ TEST_ROOT=$(mktemp -d /tmp/goodwin-installer-check.XXXXXX)
 case "$TEST_ROOT" in /tmp/goodwin-installer-check.??????) ;; *) exit 2 ;; esac
 trap 'rm -rf "$TEST_ROOT"' 0
 export TEST_ROOT
-mkdir -p "$TEST_ROOT/tools" "$TEST_ROOT/bkupgrade/data/opt" "$TEST_ROOT/bkupgrade/data/init.d" "$TEST_ROOT/tmp"
+mkdir -p "$TEST_ROOT/tools" "$TEST_ROOT/bkupgrade/data" "$TEST_ROOT/tmp"
 ln -s bkupgrade/data "$TEST_ROOT/data"
 PATH="$TEST_ROOT/tools:$PATH"
 export PATH
@@ -69,9 +69,9 @@ if [ -f "$TEST_ROOT/interrupt-fresh" ] && [ "$1" = "$transaction/stage/new-data"
 fi
 EOF
 chmod 755 "$TEST_ROOT/tools/"*
-upload="$TEST_ROOT/data/opt/.goodwin-upload.test01"
+upload="$TEST_ROOT/tmp/.goodwin-upload.test01"
 mkdir "$upload" "$TEST_ROOT/payload"
-linked_upload="$TEST_ROOT/data/opt/.goodwin-upload.badlnk"
+linked_upload="$TEST_ROOT/tmp/.goodwin-upload.badlnk"
 ln -s "$upload" "$linked_upload"
 if sh "$TEST_ROOT/install-test.sh" "$linked_upload" keep > "$TEST_ROOT/linked.out" 2>&1; then
     echo "The upload directory symlink unexpectedly succeeded" >&2

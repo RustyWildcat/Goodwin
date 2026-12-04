@@ -1,0 +1,281 @@
+"""Install packaged Goodwin in a disposable KUYASE guest and verify a spoken reply."""
+
+import argparse
+from email import policy
+from email.parser import BytesParser
+import gzip
+from http.cookiejar import CookieJar
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
+import json
+import math
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import struct
+import subprocess
+import threading
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler, Request
+import wave
+
+
+TRANSCRIPT = "What sound is this?"
+ANSWER = "This is the KUYASE test reply."
+REPLY_TONES = (750, 1250)
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def tone_fraction(samples, radians):
+    # Goertzel power normalized to the total energy of a real mono signal.
+    energy = sum(x * x for x in samples)
+    if not energy:
+        return 0
+    coeff = 2 * math.cos(radians)
+    a = b = 0.0
+    for x in samples:
+        a, b = x + coeff * a - b, a
+    return 2 * (a * a + b * b - coeff * a * b) / (len(samples) * energy)
+
+
+def check_recording(content_type, body):
+    form = BytesParser(policy=policy.default).parsebytes(
+        b"Content-Type: " + content_type.encode() + b"\r\n\r\n" + body)
+    fields = {p.get_param("name", header="content-disposition"): p.get_payload(decode=True)
+              for p in form.iter_parts()}
+    require(fields["model"] == b"fixture-stt", "unexpected transcription model")
+    with wave.open(io.BytesIO(fields["file"])) as wav:
+        require((wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) == (16000, 1, 2),
+                "expected 16 kHz mono PCM from the Station")
+        frames = wav.getnframes()
+        samples = struct.unpack(f"<{frames}h", wav.readframes(frames))
+    # KUYASE's virtual mic synthesizes three fixed oscillators per sample. Verify
+    # the two dominant frequencies and burst level, excluding silence and idle noise.
+    matches = 0
+    for offset in range(0, frames - 319, 320):
+        window = samples[offset:offset + 320]
+        if (max(window) > 1000 and tone_fraction(window, 0.42) > 0.45
+                and tone_fraction(window, 1.13) > 0.12):
+            matches += 1
+    require(matches >= 6, "STT did not receive the virtual microphone burst")
+    return matches * 20
+
+
+def reply_pcm():
+    return b"".join(struct.pack("<h", round(12000 * math.sin(math.tau * hz * i / 24000)))
+                    for hz in REPLY_TONES for i in range(12000))
+
+
+class Fixture(BaseHTTPRequestHandler):
+    def do_POST(self):
+        try:
+            length = int(self.headers["Content-Length"])
+            require(0 < length < 1024 * 1024, "unexpected provider request length")
+            body = self.rfile.read(length)
+            kind = "application/json"
+            if self.path == "/v1/audio/transcriptions":
+                self.server.burst_ms = check_recording(self.headers["Content-Type"], body)
+                data = json.dumps({"text": TRANSCRIPT}).encode()
+            elif self.path == "/v1/chat/completions":
+                chat = json.loads(body)
+                require(chat["model"] == "fixture-chat" and
+                        chat["messages"][-1] == {"role": "user", "content": TRANSCRIPT},
+                        "chat did not receive the fixture transcript")
+                data = json.dumps({"choices": [{"message": {"role": "assistant", "content": ANSWER}}]}).encode()
+            elif self.path == "/v1/audio/speech":
+                speech = json.loads(body)
+                require(speech["input"] == ANSWER and speech["model"] == "fixture-tts"
+                        and speech["response_format"] == "pcm", "unexpected speech request")
+                kind, data = "audio/pcm", reply_pcm()
+            else:
+                raise ValueError("unexpected provider path")
+            self.server.calls.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        except Exception as error:
+            self.server.failure = f"{self.path}: {error}"
+            self.send_error(400)
+
+
+class Panel:
+    def __init__(self, port):
+        self.url = f"http://127.0.0.1:{port}"
+        self.client = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
+
+    def request(self, path, method="GET", body=None):
+        mime = "application/json"
+        if isinstance(body, bytes):
+            mime = "application/gzip"
+        elif body is not None:
+            body = json.dumps(body).encode()
+        req = Request(self.url + path, method=method, data=body, headers={"Content-Type": mime})
+        try:
+            with self.client.open(req, timeout=30) as response:
+                data = response.read()
+                if response.headers.get("Content-Encoding") == "gzip":
+                    data = gzip.decompress(data)
+                return json.loads(data) if data and path != "/" else data
+        except HTTPError as error:
+            raise RuntimeError(f"{method} {path}: HTTP {error.code} {error.read()[:256]!r}") from error
+
+
+def wait_for(check, description, timeout=45):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            value = check()
+        except (URLError, ConnectionError):
+            value = None
+        if value:
+            return value
+        time.sleep(0.15)
+    raise TimeoutError(description)
+
+
+def bridge_packet(stream):
+    header = stream.read(5)
+    if len(header) != 5:
+        raise EOFError("KUYASE bridge closed")
+    kind, length = struct.unpack("<BI", header)
+    require(length <= 16 * 1024 * 1024, "invalid bridge frame")
+    payload = stream.read(length)
+    require(len(payload) == length, "truncated bridge frame")
+    return kind, payload
+
+
+def mic_level(sock, stream, level):
+    data = json.dumps({"SetSensor": {"mic_rms": level, "doa_angle": 0}}).encode()
+    sock.sendall(struct.pack("<BI", 1, len(data)) + data)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        kind, payload = bridge_packet(stream)
+        if kind == 3:
+            require(json.loads(payload)["ok"], "bridge rejected microphone level")
+            return
+    raise TimeoutError("KUYASE did not acknowledge the microphone level")
+
+
+def verify_output(stream, provider, panel, request_id):
+    # The bridge emits stereo S16LE at 48 kHz. Require both TTS tones in order.
+    pending = bytearray()
+    index = consecutive = 0
+    deadline = time.monotonic() + 50
+    next_poll = 0
+    while time.monotonic() < deadline:
+        if time.monotonic() >= next_poll:
+            require(not provider.failure, provider.failure)
+            report = panel.request("/api/state")["last_voice_test"]
+            if report and report["request_id"] == request_id:
+                require(not report["error"], f"voice request failed: {report['error']}")
+                if index == len(REPLY_TONES):
+                    require(report["answer"] == ANSWER and report["transcript"] == TRANSCRIPT,
+                            "panel reported a different voice result")
+                    return report
+            next_poll = time.monotonic() + 0.5
+        kind, payload = bridge_packet(stream)
+        if kind != 2 or index == len(REPLY_TONES):
+            continue
+        pending.extend(payload)
+        while len(pending) >= 3840 and index < len(REPLY_TONES):
+            window = struct.unpack("<1920h", pending[:3840])[::2]
+            del pending[:3840]
+            power = tone_fraction(window, math.tau * REPLY_TONES[index] / 48000)
+            consecutive = consecutive + 1 if max(window) > 10 and power > 0.6 else 0
+            if consecutive >= 5:
+                index += 1
+                consecutive = 0
+    raise TimeoutError(f"received {index} of {len(REPLY_TONES)} reply tones; provider calls {provider.calls}")
+
+
+def run(args, artifacts):
+    def stage(name):
+        print(name, flush=True)
+        (artifacts / "stage.txt").write_text(name + "\n", encoding="utf-8")
+
+    serial = os.environ["ANDROID_SERIAL"]
+    board = os.environ["GOODWIN_KUYASE_BOARD"]
+    adb = [shutil.which("adb"), "-s", serial]
+
+    def guest(*command):
+        return subprocess.check_output(adb + list(command), text=True, timeout=35).strip()
+
+    stage("install")
+    require(serial.startswith("127.0.0.1:") and guest("shell", "hostname") == f"qemu-{board}",
+            "expected the isolated KUYASE guest")
+    with (artifacts / "installer.log").open("wb") as log:
+        subprocess.run([args.installer, "install", serial, "--adb", adb[0], "--package", args.station,
+                        "--model", "goodwin-micro-int8", "--model-dir", args.model_dir],
+                       check=True, stdout=log, stderr=subprocess.STDOUT)
+    stage("panel setup")
+    panel = Panel(int(guest("forward", "tcp:0", "tcp:8787")))
+    require(b"<html" in panel.request("/").lower(), "missing panel HTML")
+    require(panel.request("/api/access")["setup_required"], "expected a fresh installation")
+    password = secrets.token_urlsafe(24)
+    panel.request("/api/setup", "POST", {"password": password, "confirmation": password})
+    stage("configure provider")
+    panel.request("/api/plugin-packages", "POST", args.plugin.read_bytes())
+    with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as provider:
+        provider.calls = []
+        provider.failure = None
+        threading.Thread(target=provider.serve_forever, daemon=True).start()
+        try:
+            # QEMU user networking maps 10.0.2.2 to the host loopback interface.
+            connection = panel.request("/api/plugin-connections/openai-compatible", "PUT", {
+                "name": "KUYASE", "protocol": "openai", "baseUrl": f"http://10.0.2.2:{provider.server_port}/v1"})
+            provider_id = next(c["providerId"] for c in connection["connections"] if c["id"] == connection["id"])
+            settings = panel.request("/api/state")["settings"]
+            settings.update(listening=False, transcription_gain=1.0)
+            pipeline = settings["assistant"]["pipeline"]
+            pipeline["speech_streaming"] = False
+            for name, model in (("transcription", "fixture-stt"), ("chat", "fixture-chat"), ("speech", "fixture-tts")):
+                pipeline[name] = {"provider": provider_id, "selection": {"model": model}}
+            panel.request("/api/settings", "PUT", {"settings": settings})
+            stage("restart and verify settings")
+            old_pid = guest("shell", "cat /tmp/goodwin.pid")
+            guest("shell", "/data/init.d/S96goodwin restart")
+            require(guest("shell", "cat /tmp/goodwin.pid") != old_pid, "service PID did not change")
+            wait_for(lambda: panel.request("/api/access")["authorized"], "panel did not restore its session")
+            require(panel.request("/api/state")["settings"] == settings, "settings changed across restart")
+            stage("voice request and emulated playback")
+            wait_for(lambda: panel.request("/api/state")["microphone"], "microphone did not connect")
+            bridge = ("127.0.0.1", int(os.environ["GOODWIN_BRIDGE_PORT"]))
+            with socket.create_connection(bridge, timeout=8) as sock, sock.makefile("rb") as stream:
+                mic_level(sock, stream, 0)
+                request_id = panel.request("/api/test", "POST", {"mode": "manual"})["request_id"]
+                mic_level(sock, stream, 6000)
+                time.sleep(0.8)
+                mic_level(sock, stream, 0)
+                report = verify_output(stream, provider, panel, request_id)
+            require(provider.calls == ["/v1/audio/transcriptions", "/v1/chat/completions", "/v1/audio/speech"],
+                    f"unexpected provider calls: {provider.calls}")
+            result = {"board": board, "request_id": request_id, "input_burst_ms": provider.burst_ms,
+                      "provider_calls": provider.calls, "reply_tones_hz": REPLY_TONES,
+                      "transcript": report["transcript"], "answer": report["answer"]}
+            (artifacts / "voice.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        finally:
+            provider.shutdown()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--installer", required=True, type=Path)
+    parser.add_argument("--station", required=True, type=Path)
+    parser.add_argument("--plugin", required=True, type=Path)
+    parser.add_argument("--model-dir", required=True, type=Path)
+    args = parser.parse_args()
+    artifacts = Path(os.environ["GOODWIN_KUYASE_ARTIFACTS"])
+    try:
+        run(args, artifacts)
+    except Exception as error:
+        (artifacts / "failure.txt").write_text(str(error) + "\n", encoding="utf-8")
+        raise

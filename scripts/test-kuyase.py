@@ -76,8 +76,14 @@ def remaining(deadline, stage):
     return seconds
 
 
+def record(args, filename, message):
+    if args.artifacts:
+        (args.artifacts / filename).write_text(message + "\n", encoding="utf-8")
+
+
 def run_guest(args, root):
     validate_image(args.image)
+    record(args, "stage.txt", "boot and ADB readiness")
     qemu = shutil.which("qemu-system-aarch64")
     if not qemu and WINDOWS:
         qemu = shutil.which("qemu-system-aarch64", path=r"C:\Program Files\qemu")
@@ -145,13 +151,27 @@ def run_guest(args, root):
                                     timeout=remaining(deadline, "ADB hostname")).strip()
     if reply != f"qemu-{args.board}":
         raise RuntimeError(f"unexpected ADB hostname: {reply!r}")
-    scenario = subprocess.Popen(args.command, env=env)
-    deadline = time.monotonic() + args.scenario_timeout
-    while scenario.poll() is None:
-        if guest.poll() is not None or server.poll() is not None:
-            raise RuntimeError("guest or ADB server exited during the scenario")
-        time.sleep(min(0.1, remaining(deadline, "scenario")))
-    return scenario.returncode if scenario.returncode >= 0 else 128 - scenario.returncode
+    if args.artifacts:
+        env["GOODWIN_KUYASE_ARTIFACTS"] = str(args.artifacts)
+    env["GOODWIN_KUYASE_BOARD"] = args.board
+    try:
+        record(args, "stage.txt", "host scenario")
+        scenario = subprocess.Popen(args.command, env=env)
+        deadline = time.monotonic() + args.scenario_timeout
+        while scenario.poll() is None:
+            if guest.poll() is not None or server.poll() is not None:
+                raise RuntimeError("guest or ADB server exited during the scenario")
+            time.sleep(min(0.1, remaining(deadline, "scenario")))
+        return scenario.returncode if scenario.returncode >= 0 else 128 - scenario.returncode
+    finally:
+        if args.artifacts and guest.poll() is None and server.poll() is None:
+            # Collect even if the scenario hung. A failed fresh install may have no journal yet.
+            with (args.artifacts / "goodwin.log").open("wb") as output:
+                try:
+                    subprocess.run([adb, "-s", serial, "shell", "tail -c 65536 /tmp/goodwin.log"],
+                                   env=env, stdout=output, stderr=subprocess.STDOUT, timeout=5)
+                except (OSError, subprocess.TimeoutExpired) as error:
+                    output.write(str(error).encode())
 
 
 def worker(start, args, root):
@@ -162,9 +182,11 @@ def worker(start, args, root):
         code = run_guest(args, root)
     except (TimeoutError, subprocess.TimeoutExpired) as error:
         print(error, file=sys.stderr)
+        record(args, "failure.txt", str(error))
         code = 124
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)
+        record(args, "failure.txt", str(error))
         code = 125
     if code:
         for log in (root / "work" / f"{args.board}-serial.log", root / "kuyase.log", root / "adb.log"):
@@ -218,6 +240,7 @@ def main():
     parser.add_argument("--package", type=Path, default=Path("target") / f"kuyase-{KUYASE_VERSION}" / ARCHIVE)
     parser.add_argument("--boot-timeout", type=int, default=180, metavar="SECONDS")
     parser.add_argument("--scenario-timeout", type=int, default=300, metavar="SECONDS")
+    parser.add_argument("--artifacts", type=Path, help="empty directory for stage and guest logs")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="host command and arguments after --")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.board) or args.board in ("all", "auto"):
@@ -226,10 +249,28 @@ def main():
         parser.error("timeouts must be positive")
     if args.command[:1] == ["--"]:
         args.command.pop(0)
+    if args.artifacts:
+        args.artifacts = args.artifacts.resolve()
+        args.artifacts.mkdir(parents=True, exist_ok=True)
+        if any(args.artifacts.iterdir()):
+            parser.error("--artifacts must be empty")
+    record(args, "stage.txt", "image preflight")
+    if not args.image.exists():
+        print(f"Test image missing: {args.image}", file=sys.stderr)
+        record(args, "failure.txt", f"Test image missing: {args.image}")
+        return 66
     directory = tempfile.TemporaryDirectory(prefix="goodwin-kuyase-")
     try:
-        return supervise(args, Path(directory.name))
+        code = supervise(args, Path(directory.name))
+        if code == 0:
+            record(args, "stage.txt", "passed")
+        return code
     finally:
+        if args.artifacts:
+            root = Path(directory.name)
+            for log in (root / "work" / f"{args.board}-serial.log", root / "kuyase.log", root / "adb.log"):
+                if log.is_file():
+                    shutil.copyfile(log, args.artifacts / log.name)
         # Windows can keep a QEMU disk handle locked briefly after job termination.
         deadline = time.monotonic() + 10
         while True:

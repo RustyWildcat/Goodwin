@@ -134,7 +134,7 @@ pub(crate) fn valid_model_id(id: &str) -> bool {
 #[serde(from = "ModelWire")]
 pub(crate) struct Model {
     pub selection: Selection,
-    filename: String,
+    pub(crate) filename: String,
     format: String,
     sample_rate_hz: u32,
     size_bytes: u64,
@@ -207,7 +207,7 @@ impl Model {
     }
 
     #[cfg(not(target_os = "espidf"))]
-    fn copy_verified(&self, input: impl Read, mut output: impl Write) -> Result<()> {
+    pub(crate) fn copy_verified(&self, input: impl Read, mut output: impl Write) -> Result<()> {
         let mut input = input.take(self.size_bytes + 1);
         let mut buffer = [0; 16 * 1024];
         let mut hash = Sha256Writer::default();
@@ -273,10 +273,13 @@ impl Catalog {
     pub(crate) fn latest(runtimes: &[Runtime]) -> Result<Self> {
         let response = get(&format!("{RELEASES}/latest/download/metadata.json"))
             .context("Download the latest wake model catalog")?;
+        Self::read(response, runtimes)
+    }
+
+    #[cfg(not(target_os = "espidf"))]
+    pub(crate) fn read(input: impl Read, runtimes: &[Runtime]) -> Result<Self> {
         let mut metadata = Vec::new();
-        response
-            .take(CATALOG_LIMIT + 1)
-            .read_to_end(&mut metadata)?;
+        input.take(CATALOG_LIMIT + 1).read_to_end(&mut metadata)?;
         ensure!(
             metadata.len() as u64 <= CATALOG_LIMIT,
             "Wake model catalog is too large"
