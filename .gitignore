@@ -10,6 +10,7 @@
 /firmware/esp32s3/provisioning.csv
 /.env
 /datasets/
+*.ext4
 .codex
 prototypes
 __pycache__/

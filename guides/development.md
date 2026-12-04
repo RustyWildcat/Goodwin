@@ -122,6 +122,27 @@ This checks the three configured pipeline stages and saves the spoken answer as 
 
 ## Local verification
 
+### Run a Mini 3 scenario in KUYASE
+
+Use Python 3.12+, a prepared KUYASE `.ext4` system image and the dependencies for your x86-64 host. Keep private dumps and images outside the checkout. Allow temporary disk space for a full copy of the image.
+
+| Host | QEMU (`qemu-system-aarch64`) | KUYASE 1.5.0 archive |
+| --- | --- | --- |
+| Linux | 10.2.1 (`qemu-system-arm` and `ipxe-qemu` on Ubuntu 26.04) | [kuyase-headless-linux64.tar.gz](https://github.com/vypivshiy/kuyase/releases/download/1.5.0/kuyase-headless-linux64.tar.gz) |
+| Windows | 11.1.0 | [kuyase-headless-win64.zip](https://github.com/vypivshiy/kuyase/releases/download/1.5.0/kuyase-headless-win64.zip) |
+
+Place the unopened archive in `target/kuyase-1.5.0/` or pass its path with `--package`. The runner checks its SHA-256 and the QEMU version before booting. Put QEMU on `PATH` or use its default Windows install directory. On Windows, install `pywin32` into the Python environment that runs the command (`python -m pip install pywin32==311`). Host scenarios also need Android SDK Platform-Tools 34+ (`adb`) on `PATH`.
+
+From the repository root, run a host command after the guest is ready. This example prints `qemu-bergamot`.
+
+```sh
+python scripts/test-kuyase.py --image /path/to/bergamot-system.ext4 -- adb shell hostname
+```
+
+Omit the command after the image path for a boot check using KUYASE's built-in ADB client. Use `--board <canonical-slug>` with a prepared image for another board. Each boot uses a temporary image copy in snapshot mode. Host commands inherit `ANDROID_SERIAL` for the guest, `ADB_SERVER_SOCKET` for the private ADB server and `GOODWIN_BRIDGE_PORT` for the loopback hardware bridge. They run from the caller's working directory.
+
+The runner returns the host command's exit code. The boot and scenario timeouts default to 180 and 300 seconds. Override them with `--boot-timeout` and `--scenario-timeout` before the command. A timeout returns 124. To exercise success, failure and timeout cleanup with the same image, run `python scripts/test_kuyase_lifecycle.py --image /path/to/bergamot-system.ext4`.
+
 ### Profile Rust allocations
 
 Build with `--features hotpath-alloc` to collect allocation counts and bytes by function and thread. On Windows, `.\scripts\build-station.ps1 -ProfileAllocations` enables the feature in the Station build. For the Linux Station build, use `--features wake-tflite,wasm-plugins,hotpath-alloc`.

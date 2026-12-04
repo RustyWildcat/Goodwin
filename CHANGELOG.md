@@ -4,6 +4,7 @@
 
 ### English
 
+- Developers can run a host test against an isolated Mini 3 guest in KUYASE on Linux and Windows.
 - Goodwin Companion for Android and iOS can control the speaker microphone, voice requests and supported volume settings. Server owners can select a home, manage rooms and set a timer for a paired speaker’s room from the app.
 - Fixed distorted ESP32-S3 speaker output at low volume by correcting the I²S transmit clock divider.
 - ESP32-S3 speaker volume can be set from 0 to 100% in Diagnostics. The setting also applies to the test tone and timer alarms and survives a restart.
@@ -28,6 +29,7 @@
 
 ### Русский
 
+- На Linux и Windows можно запустить тест с компьютера на изолированной Мини 3 в эмуляторе КУЯСЭ.
 - В Goodwin Companion для Android и iOS можно управлять микрофоном, запускать и останавливать голосовые запросы и менять громкость на поддерживаемых колонках. Владелец сервера может выбрать дом, добавить комнату и поставить таймер в комнате привязанной колонки.
 - Исправлен хрип динамика ESP32-S3 на малой громкости: скорректирован делитель тактовой частоты передатчика I²S.
 - В диагностике ESP32-S3 можно установить громкость динамика от 0 до 100%. Настройка действует также на тестовый сигнал и таймеры и сохраняется после перезагрузки.
