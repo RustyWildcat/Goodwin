@@ -1,3 +1,5 @@
+mod companion;
+
 use std::{
     collections::HashMap,
     sync::Arc,
@@ -76,6 +78,7 @@ pub(super) fn router(dir: Directory, trust_pem: Arc<str>) -> Router {
         .route("/api/setup", post(setup))
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))
+        .merge(companion::routes())
         .merge(protected)
         .layer(DefaultBodyLimit::max(16_384))
         .layer(middleware::from_fn(browser_headers))
@@ -212,7 +215,10 @@ async fn login(State(p): State<Panel>, Json(body): Json<Password>) -> Response {
     authenticate(p, body.password, None).await
 }
 
-async fn authenticate(p: Panel, password: String, setup_local: Option<bool>) -> Response {
+async fn login_attempt(
+    p: &Panel,
+    work: impl FnOnce(Directory) -> Result<Response> + Send + 'static,
+) -> Response {
     let retry = || problem(StatusCode::TOO_MANY_REQUESTS, "login_retry");
     let Ok(mut next) = p.next_login.try_lock() else {
         return retry();
@@ -220,7 +226,13 @@ async fn authenticate(p: Panel, password: String, setup_local: Option<bool>) -> 
     if next.is_some_and(|t| t > Instant::now()) {
         return retry();
     }
-    let response = database(&p.dir, move |dir| {
+    let response = database(&p.dir, work).await.into_response_result();
+    *next = (!response.status().is_success()).then(|| Instant::now() + Duration::from_secs(1));
+    response
+}
+
+async fn authenticate(p: Panel, password: String, setup_local: Option<bool>) -> Response {
+    login_attempt(&p, move |dir| {
         let mut db = dir.db()?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let saved: Option<String> = tx
@@ -265,9 +277,6 @@ async fn authenticate(p: Panel, password: String, setup_local: Option<bool>) -> 
         Ok(cookie(&secret, SESSION_SECONDS))
     })
     .await
-    .into_response_result();
-    *next = (!response.status().is_success()).then(|| Instant::now() + Duration::from_secs(1));
-    response
 }
 
 fn cookie(token: &str, age: i64) -> Response {
@@ -305,11 +314,7 @@ async fn require_membership(
             return Ok(None);
         };
         let allowed = if let Some(home) = home {
-            dir.db()?.query_row(
-                "SELECT EXISTS(SELECT 1 FROM memberships WHERE user_id=?1 AND home=?2)",
-                params![user, home],
-                |r| r.get(0),
-            )?
+            crate::members::is_member(&dir.db()?, user, &home)?
         } else {
             true
         };
@@ -329,15 +334,7 @@ async fn require_membership(
 
 async fn homes(State(p): State<Panel>, Extension(user): Extension<i64>) -> Response {
     database(&p.dir, move |dir| {
-        let db = dir.db()?;
-        let mut query = db.prepare(
-            "SELECT h.id,h.name FROM homes h JOIN memberships m ON m.home=h.id
-             WHERE user_id=?1 ORDER BY h.name,h.id",
-        )?;
-        let homes = query
-            .query_map([user], crate::directory::named_row)?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(Json(homes))
+        Ok(Json(crate::members::member_homes(&dir.db()?, user)?))
     })
     .await
     .into_response_result()

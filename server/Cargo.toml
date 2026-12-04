@@ -20,6 +20,7 @@ hyper-util = { version = "0.1", features = ["tokio", "service"] }
 mdns-sd = { version = "0.22", default-features = false }
 phc = { version = "0.6", default-features = false }
 ring = "0.17"
+rpassword = "7"
 rusqlite = { version = "0.40", default-features = false, features = ["bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 serde = { version = "1", features = ["derive"] }
@@ -28,6 +29,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time",
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 
 [dev-dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json"] }
 tokio-tungstenite = "0.28"
 rcgen = { version = "0.14", default-features = false, features = ["pem", "ring"] }
 tempfile = "3"

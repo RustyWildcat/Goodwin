@@ -33,6 +33,49 @@ The HTTPS panel and the WSS protocol share a port. Sessions use a secure HTTP-on
 
 Build the panel and both debug binaries, install Python packages `playwright` and `cryptography`, and run `python server/tests/panel_pairing.py` with Chrome installed. Use `--bin-dir` to select another build directory. The test starts both services on loopback with temporary data and a TLS identity, copies the invitation and certificate through the browser, checks the plugin inventory, exercises certificate and invitation errors, restarts the services and revokes access.
 
+## Companion sign-in and home selection
+
+After the owner sets up the server in the panel, the local administrator can create a household user, grant access to existing homes and authorize a phone. The owner can also authorize a phone for their own account using user ID 1.
+
+```sh
+user=$("$server" add-user "$dir")
+"$server" grant-home "$dir" "$user" "$home"
+"$server" authorize-phone "$dir" "$user" "Anna's phone"
+```
+
+`add-user` prompts for a password or reads one line from standard input. A new user starts with an empty list of homes. Repeat `grant-home` for each home the user can access. The last command prints a public `phoneId` and a secret `credential` for that installation. Transfer the credential privately and store it in the phone's secure storage under the server profile.
+
+### Flutter HTTP contract
+
+Use the server's verified HTTPS address and send JSON bodies with `Content-Type: application/json`. After sign-in, send `Authorization: Bearer <token>` on every Companion request. Persist the token in secure storage if the session should survive an app restart.
+
+| Request | Successful response | Client action |
+| --- | --- | --- |
+| `POST /api/companion/login` with `{"password":"<user password>","credential":"<phone credential>"}` | `200 {"token":"<token>","expiresAt":1800000000}` | Save the session token. The credential identifies the user and phone. Expiry is in Unix seconds, 30 days after sign-in. |
+| `GET /api/companion/homes` | `200 [{"id":"h1","name":"Home"},{"id":"h2","name":"Work"}]` | Display the homes the user can currently access. An empty array is valid. |
+| `PUT /api/companion/home` with `{"homeId":"h1"}` | `204` | Switch this session to the selected home. Each new session starts without a selection. |
+| `GET /api/companion/home` | `200` with the snapshot below | Match each speaker's `roomId` to a room in the response. Display names can repeat across homes. |
+| `POST /api/companion/logout` | `204` | Discard this session token. The phone can sign in again. |
+
+```json
+{
+  "homeId": "h1",
+  "rooms": [{"id": "r1", "name": "Kitchen"}],
+  "devices": [{
+    "id": "s1", "name": "Mini", "roomId": "r1", "revoked": false,
+    "lastSeen": null, "inventoryLive": false, "lastInventory": null, "panelUrl": null
+  }]
+}
+```
+
+On `409 {"error":"select_home"}`, show the home picker. A denied switch returns `403 {"error":"home_access"}` and preserves the previous selection. If membership in the selected home is removed, reading it also returns 403. Clear the displayed snapshot and refresh the home list. An expired or revoked session returns `401 {"error":"login_required"}`. Clear its token and return to sign-in. Sign-in itself returns `401 {"error":"invalid_credentials"}` for an invalid password or phone credential. On `429 {"error":"login_retry"}`, wait at least one second before retrying.
+
+### Revoke access
+
+Use `goodwin-server revoke-home <dir> <user-id> <home-id>` to remove one membership. To revoke a lost phone, find its ID with `goodwin-server phones <dir> <user-id>` and run `goodwin-server revoke-phone <dir> <phone-id>`. This invalidates every session for that phone and its sign-in credential immediately. Other phones retain their sessions and home selections.
+
+Run `cargo test --locked -p goodwin-server phone_sessions_isolate_homes` for the HTTPS test with two homes, identically named kitchens, paired speakers and independently revocable phones.
+
 ## Find a speaker on the LAN
 
 Run `goodwin-server discover` on the same multicast-capable LAN as the speaker. Each result contains its display name, discovery ID, current IP addresses and stable panel URL. Replace the ID below with one of the returned values to create an invitation.

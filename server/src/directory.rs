@@ -40,7 +40,7 @@ pub(super) fn token() -> Result<String> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-fn name(value: &str) -> Result<&str> {
+pub(super) fn name(value: &str) -> Result<&str> {
     let value = value.trim();
     ensure!(
         !value.is_empty() && value.len() <= 128 && !value.chars().any(char::is_control),
@@ -153,7 +153,10 @@ impl Directory {
     }
 
     pub fn rooms(&self, home: &str) -> Result<Vec<Value>> {
-        let db = self.db()?;
+        Self::rooms_in(&self.db()?, home)
+    }
+
+    pub(super) fn rooms_in(db: &Connection, home: &str) -> Result<Vec<Value>> {
         let mut query = db.prepare("SELECT id, name FROM rooms WHERE home=?1 ORDER BY name, id")?;
         Ok(query
             .query_map([home], named_row)?
@@ -318,7 +321,10 @@ impl Directory {
     }
 
     pub fn devices(&self, home: &str) -> Result<Vec<Value>> {
-        let db = self.db()?;
+        Self::devices_in(&self.db()?, home)
+    }
+
+    pub(super) fn devices_in(db: &Connection, home: &str) -> Result<Vec<Value>> {
         let mut query = db.prepare(
             "SELECT d.id,d.name,d.room,d.credential IS NULL,d.last_seen,
             coalesce(d.valid_until>?2 AND d.revision>0,0), i.snapshot,d.panel_url

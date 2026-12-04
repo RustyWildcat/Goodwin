@@ -17,6 +17,8 @@ Pairing is explicit and admin-authorized. Use a short-lived, single-use enrollme
 
 ## Control protocol v1
 
+The [Companion HTTPS API](../../server/README.md#companion-sign-in-and-home-selection) implements user sign-in, session-bound home selection and phone revocation. The Station control connection uses the protocol below.
+
 Use a persistent WebSocket over TLS. Device identity comes from authentication. Bind every frame to the negotiated connection. Ignore traffic from superseded sessions. The following message names and fields are proposed v1 contracts.
 
 | Exchange | Required behavior |

@@ -17,6 +17,9 @@ use tokio_tungstenite::{WebSocketStream, client_async, tungstenite::Message};
 
 type Client = WebSocketStream<TlsStream<TcpStream>>;
 
+#[path = "control/companion.rs"]
+mod companion;
+
 struct Running(Child);
 
 impl Drop for Running {

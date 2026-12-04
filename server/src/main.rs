@@ -14,6 +14,7 @@ mod alarm_command;
 mod commands;
 mod directory;
 mod discovery;
+mod members;
 mod protocol;
 mod timers;
 
@@ -26,6 +27,12 @@ const USAGE: &str = "Usage: goodwin-server <command> <private-data-dir> [argumen
   init       <dir>
   home       <dir> <name>
   homes      <dir>
+  add-user   <dir>
+  grant-home <dir> <user-id> <home-id>
+  revoke-home <dir> <user-id> <home-id>
+  authorize-phone <dir> <user-id> <phone-name>
+  phones     <dir> <user-id>
+  revoke-phone <dir> <phone-id>
   room       <dir> <home-id> <name>
   rooms      <dir> <home-id>
   discover
@@ -61,6 +68,26 @@ async fn main() -> Result<()> {
         ("init", []) => directory.initialize()?,
         ("home", [name]) => println!("{}", directory.add_home(name)?),
         ("homes", []) => println!("{}", serde_json::to_string_pretty(&directory.homes()?)?),
+        ("add-user", []) => {
+            let password = if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+                rpassword::prompt_password("New user password: ")?
+            } else {
+                let mut line = String::new();
+                std::io::stdin().read_line(&mut line)?;
+                line.trim_end_matches(['\r', '\n']).to_owned()
+            };
+            println!("{}", directory.add_user(&password)?);
+        }
+        ("grant-home", [user, home]) => directory.grant_home(user.parse()?, home)?,
+        ("revoke-home", [user, home]) => directory.revoke_home(user.parse()?, home)?,
+        ("authorize-phone", [user, name]) => {
+            println!("{}", directory.authorize_phone(user.parse()?, name)?)
+        }
+        ("phones", [user]) => println!(
+            "{}",
+            serde_json::to_string_pretty(&directory.phones(user.parse()?)?)?
+        ),
+        ("revoke-phone", [phone]) => directory.revoke_phone(phone.parse()?)?,
         ("room", [home, name]) => println!("{}", directory.add_room(home, name)?),
         ("rooms", [home]) => println!("{}", serde_json::to_string_pretty(&directory.rooms(home)?)?),
         ("invite", [home, room, station]) => println!("{}", directory.invite(home, room, station)?),
