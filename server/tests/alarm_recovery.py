@@ -1,5 +1,6 @@
 """Loopback acceptance test for the Goodwin Server and Station binaries."""
 import argparse
+import io
 import json
 import os
 import shlex
@@ -8,24 +9,27 @@ import subprocess
 import sys
 import tempfile
 import time
+import wave
 from contextlib import ExitStack, closing
 from pathlib import Path
 
 from panel_pairing import certificate, free_port, start, stop
 
 
-def wait_for(predicate):
+def wait_for(predicate, description=None):
     deadline = time.monotonic() + 40
     while time.monotonic() < deadline:
         if predicate():
             return
         time.sleep(.05)
-    raise TimeoutError(f"Timed out waiting for {predicate.__name__}")
+    raise TimeoutError(f"Timed out waiting for {description or predicate.__name__}")
 
 
 def record_wave(root):
-    wave = sys.stdin.buffer.read()
-    assert wave.startswith(b"RIFF") and wave[8:12] == b"WAVE" and len(wave) > 44
+    with wave.open(io.BytesIO(sys.stdin.buffer.read()), "rb") as sound:
+        pcm = sound.readframes(sound.getnframes())
+        assert sound.getsampwidth() == 2 and any(pcm), "Expected a non-silent PCM16 alarm"
+        assert len(pcm) == sound.getnframes() * sound.getnchannels() * sound.getsampwidth()
     with (root / "sounds").open("ab") as output:
         output.write(b"!")
     wait_for(lambda: (root / "release-player").exists())

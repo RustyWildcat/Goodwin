@@ -101,6 +101,17 @@ Paired protocol clients can negotiate `timers-v1` and use the same operations fo
 
 Each response has type `timer.result`, a numeric HTTP-style status and a JSON body. On create, status 201 indicates a new timer and 200 a replay. Reusing an operation with different parameters returns 409.
 
+### Two-room acceptance test
+
+Build the embedded panel, install Python's `cryptography` package and run the test from the repository root.
+
+```sh
+cargo build --locked -p goodwin -p goodwin-server
+python server/tests/home_timers.py
+```
+
+The test starts a server and two Station processes on loopback. Each Station has its own data directory and a test player that counts non-silent WAV outputs. Timers originate in the kitchen through the authenticated panel API. The test checks another household member's activity, an explicit kitchen destination, and the owner's move to the living room. It interrupts the server after the living room receives the audio, restarts all three processes, and checks the recovered timer and playback counts. The Linux verification job runs this scenario without cloud keys, a wake model, or audio hardware. Use `--bin-dir` to select a different build directory.
+
 ## Send an alarm
 
 Choose a device ID from `devices`. Use a unique operation ID for each intended sound and reuse it when retrying that operation. The last argument gives the delivery window in seconds (1–86400). Delivery normally starts on the next ten-second heartbeat.

@@ -51,6 +51,12 @@ jobs:
         run: python -m unittest discover -s scripts -p test_wakeword_manifest.py
       - name: Test the default workspace
         run: cargo test --locked --workspace
+      - name: Test home timers with two Stations
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install cryptography
+          cargo build --locked -p goodwin -p goodwin-server
+          python server/tests/home_timers.py
       - name: Lint the default workspace
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Check the Linux VLESS workers
