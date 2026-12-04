@@ -5,5 +5,5 @@ pub(super) const MODEL: LinuxModel = LinuxModel {
     playback_device: "speakers",
     ring_pixels: 3,
     indicators: ring_indicators,
-    hardware: |leds| Hardware::sysfs_ring(leds, "plum", None),
+    hardware: |leds| Hardware::sysfs_ring(leds, "plum", MODEL.ring_pixels, None),
 };

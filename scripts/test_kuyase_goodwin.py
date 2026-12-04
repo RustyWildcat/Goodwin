@@ -29,6 +29,7 @@ REPLY_TONES = (750, 1250)
 PROFILES = {
     # Panel device, indicator surfaces, sysfs ring prefix and pixel count.
     "bergamot": ("mini3", ["logo", "clock"], None, 0),
+    "pickle": ("mini3pro", ["ring", "logo", "clock"], None, 16),
     "yandexmicro": ("lite", ["ring"], "micro", 3),
     "yandexmini2": ("mini2", ["ring", "clock"], "mini2", 6),
     "yandexmini2nc": ("mini2nc", ["ring"], "mini2", 6),
@@ -214,34 +215,59 @@ def verify_output(stream, provider, panel, request_id, read_speaking_ring=None):
     raise TimeoutError(f"received {index} of {len(REPLY_TONES)} reply tones; provider calls {provider.calls}")
 
 
+def prepare_clock(guest, prefix):
+    # Give the emulated display a visible 12:34 frame to restore.
+    clock_root = f"/sys/class/leds/{prefix}:white:clock"
+    letters, first_digit = "ABCDEFG", 1
+    symbols = ["DEGREE", "PLUS1", "PLUS2", "MINUS"]
+    lit_symbols = ()
+    if prefix in ("plum", "pickle"):
+        # Use canonical segment names when available, independent of the driver's choice.
+        if guest("shell", f"test -d {clock_root}-a4 && echo yes || echo no") == "yes":
+            clock_root += "-"
+            letters = "abcdefg"
+            symbols = ["deg", "p3", "q3", "m1"]
+            lit_symbols = ("p3", "q3")
+            if prefix == "plum":
+                symbols += ["h1", "h2", "l1", "l2"]
+                lit_symbols += ("h1", "l1")
+        else:
+            first_digit = 0
+            symbols = ["DEGREE", "DH", "DL", "DM"]
+            lit_symbols = ("DH", "DL")
+            if prefix == "plum":
+                symbols += ["H0", "H1", "H2", "H3"]
+                lit_symbols += ("H0", "H2")
+    digits = ["BC", "ABDEG", "ABCDG", "BCFG"]
+    pattern = {f"{letter}{digit}": letter.upper() in active
+               for digit, active in enumerate(digits, first_digit) for letter in letters}
+    pattern.update((symbol, symbol in lit_symbols) for symbol in symbols)
+    clock = [f"{clock_root}{name}/brightness" for name in pattern]
+    guest("shell", " && ".join(f"echo {64 if lit else 0} > {path}" for lit, path in zip(pattern.values(), clock)))
+    return clock
+
+
+def pickle_lights(guest):
+    clock = prepare_clock(guest, "pickle")
+    # Distinct native patterns catch a swapped restore even if both surfaces start dark.
+    for device, pixels, bgr in (("fb0", 16, r"\001\002\003"), ("fb1", 6, r"\004\005\006")):
+        guest("shell", f"printf '{bgr * pixels}' | dd of=/dev/{device} bs=1 conv=notrunc 2>/dev/null")
+
+    def sample():
+        data = guest("shell", "od -An -v -tu1 -N48 /dev/fb0 && od -An -v -tu1 -N18 /dev/fb1 && cat "
+                     + " ".join(clock))
+        frame = list(map(int, data.split()))
+        # The guest emulates sysfs with regular files. A read can race a clock segment rewrite.
+        return frame if len(frame) == 48 + 18 + 32 else None
+
+    return lambda: wait_for(sample, "incomplete Mini 3 Pro indicator frame", timeout=2)
+
+
 def sysfs_lights(guest, prefix, pixels, with_clock):
     root = f"/sys/class/leds/{prefix}:"
     first = 0 if guest("shell", f"test -e {root}red:ring0/brightness && echo zero || echo one") == "zero" else 1
     ring = [f"{root}{color}:ring{i}/brightness" for i in range(first, first + pixels) for color in ("blue", "green", "red")]
-    clock = []
-    if with_clock:
-        # Give the emulated display a visible 12:34 frame to restore.
-        clock_root = root + "white:clock"
-        letters, first_digit = "ABCDEFG", 1
-        symbols = ["DEGREE", "PLUS1", "PLUS2", "MINUS"]
-        lit_symbols = ()
-        if prefix == "plum":
-            # Use canonical segment names when available, independent of the driver's choice.
-            if guest("shell", f"test -d {clock_root}-a4 && echo yes || echo no") == "yes":
-                clock_root += "-"
-                letters = "abcdefg"
-                symbols = ["deg", "p3", "q3", "m1", "h1", "h2", "l1", "l2"]
-                lit_symbols = ("p3", "q3", "h1", "l1")
-            else:
-                first_digit = 0
-                symbols = ["DEGREE", "DH", "DL", "DM", "H0", "H1", "H2", "H3"]
-                lit_symbols = ("DH", "DL", "H0", "H2")
-        digits = ["BC", "ABDEG", "ABCDG", "BCFG"]
-        pattern = {f"{letter}{digit}": letter.upper() in active
-                   for digit, active in enumerate(digits, first_digit) for letter in letters}
-        pattern.update((symbol, symbol in lit_symbols) for symbol in symbols)
-        clock = [f"{clock_root}{name}/brightness" for name in pattern]
-        guest("shell", " && ".join(f"echo {64 if lit else 0} > {path}" for lit, path in zip(pattern.values(), clock)))
+    clock = prepare_clock(guest, prefix) if with_clock else []
 
     def read():
         return [int(value) for value in guest("shell", "cat " + " ".join(ring + clock)).split()]
@@ -325,10 +351,18 @@ def run(args, artifacts):
             bridge = ("127.0.0.1", int(os.environ["GOODWIN_BRIDGE_PORT"]))
             with socket.create_connection(bridge, timeout=8) as sock, sock.makefile("rb") as stream:
                 mic_level(sock, stream, 0)
-                channels = pixels * 3
+                logo_pixels = 6 if board == "pickle" else 0
+                lit_pixels = pixels + logo_pixels
+                channels = lit_pixels * 3
+                check_playback_lights = pixels == 3 or board == "pickle"
                 lights, triggers = (sysfs_lights(guest, ring_prefix, pixels, "clock" in indicators)
                                     if ring_prefix else (None, None))
+                if board == "pickle":
+                    lights = pickle_lights(guest)
                 idle = lights() if lights else None
+                if logo_pixels:
+                    require(idle[:channels] == [1, 2, 3] * pixels + [4, 5, 6] * logo_pixels,
+                            "could not seed distinct ring and logo frames")
                 native_triggers = triggers() if triggers else None
                 request_id = panel.request("/api/test", "POST", {"mode": "manual"})["request_id"]
                 mic_level(sock, stream, 6000)
@@ -338,7 +372,7 @@ def run(args, artifacts):
                         for i in range(0, channels, 3):
                             if not any(frame[i:i+3]) or frame[i:i+3] == idle[i:i+3]:
                                 return None
-                        if pixels == 3 and frame[:channels] != frame[:3] * pixels:
+                        if check_playback_lights and frame[:channels] != frame[:3] * lit_pixels:
                             return None
                         if len(frame) > channels and frame[channels:] == idle[channels:]:
                             return None
@@ -348,17 +382,19 @@ def run(args, artifacts):
                     listening = wait_for(active, "indicators did not show the listening scene", timeout=3)
 
                 def speaking():
-                    # The Lite holds all three pixels at a different level while it plays the reply.
                     frame = lights()[:channels]
                     pixel = frame[:3]
-                    if any(pixel) and frame == pixel * pixels and frame not in (listening[:channels], idle[:channels]):
+                    if (0 < sum(pixel) < sum(listening[:3]) and frame == pixel * lit_pixels
+                            and frame != idle[:channels]):
                         return frame
                     return None
                 time.sleep(0.8)
                 mic_level(sock, stream, 0)
-                report, speaking_ring = verify_output(stream, provider, panel, request_id, speaking if pixels == 3 else None)
+                report, speaking_ring = verify_output(stream, provider, panel, request_id,
+                                                      speaking if check_playback_lights else None)
                 if lights:
                     wait_for(lambda: lights() == idle, "indicators did not restore their idle frame", timeout=5)
+                if triggers:
                     wait_for(lambda: triggers() == native_triggers, "ring triggers were not restored", timeout=5)
             require(provider.calls == ["/v1/audio/transcriptions", "/v1/chat/completions", "/v1/audio/speech"],
                     f"unexpected provider calls: {provider.calls}")
@@ -372,10 +408,12 @@ def run(args, artifacts):
                       "request_id": request_id, "input_burst_ms": provider.burst_ms,
                       "provider_calls": provider.calls, "reply_tones_hz": REPLY_TONES,
                       "transcript": report["transcript"], "answer": report["answer"]}
-            if pixels == 3:
+            if check_playback_lights:
                 restored = lights()
-                result["ring_bgr"] = {"idle": idle[:channels], "listening": listening[:channels],
-                                      "speaking": speaking_ring, "restored": restored[:channels]}
+                scenes = {"idle": idle, "listening": listening, "speaking": speaking_ring, "restored": restored}
+                result["ring_bgr"] = {name: frame[:pixels * 3] for name, frame in scenes.items()}
+                if logo_pixels:
+                    result["logo_bgr"] = {name: frame[pixels * 3:channels] for name, frame in scenes.items()}
                 if "clock" in indicators:
                     result["clock_segments"] = {"idle": idle[channels:], "listening": listening[channels:],
                                                 "restored": restored[channels:]}

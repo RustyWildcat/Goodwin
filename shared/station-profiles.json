@@ -46,5 +46,11 @@
       "v0.1.0": "2de16d66ecd1e33d234a02c6869175d5e95f3b0e1f01fac254c814e76cc6b2b2",
       "v0.0.1": "75c935b3d1ec3c77369045780a93608977a56969230deca9ce40619fb43489e6"
     }
+  },
+  {
+    "id": "mini3pro",
+    "board": "pickle",
+    "target": "aarch64-unknown-linux-musl",
+    "label": "Станция Мини 3 Про"
   }
 ]

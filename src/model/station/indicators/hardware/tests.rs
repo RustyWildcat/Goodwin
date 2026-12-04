@@ -15,6 +15,7 @@ fn fixture() -> (tempfile::TempDir, Hardware) {
         dir,
         Hardware {
             ring: RingDevice::Framebuffer(ring),
+            logo: None,
             segments,
         },
     )
@@ -25,6 +26,44 @@ fn write_clock(segments: &[Segment], frame: &[u8]) {
     for (segment, &value) in segments.iter().zip(frame) {
         set_brightness(&segment.path, value).unwrap();
     }
+}
+
+#[test]
+fn ring_and_logo_restore_independent_frames_and_respect_a_new_logo_frame() {
+    let (dir, mut hardware) = fixture();
+    let logo = dir.path().join("fb1");
+    let original = [9; LOGO_PIXELS * 3];
+    fs::write(&logo, original).unwrap();
+    hardware.logo = Some(logo.clone());
+    let frame = Frame {
+        ring: [12; RING_PIXELS * 3],
+        clock: [128; SEGMENTS],
+    };
+    {
+        let mut lights = hardware.begin();
+        lights.show(&frame);
+        assert_eq!(fs::read(&logo).unwrap(), [12; LOGO_PIXELS * 3]);
+        assert_eq!(fs::read(dir.path().join("fb0")).unwrap(), frame.ring);
+    }
+    assert_eq!(fs::read(&logo).unwrap(), original);
+    let mut lights = hardware.begin();
+    lights.show(&frame);
+    let firmware_logo = [25; LOGO_PIXELS * 3];
+    fs::write(&logo, firmware_logo).unwrap();
+    lights.show(&Frame {
+        ring: [18; RING_PIXELS * 3],
+        ..frame
+    });
+    assert_eq!(
+        fs::read(dir.path().join("fb0")).unwrap(),
+        [18; RING_PIXELS * 3]
+    );
+    drop(lights);
+    assert_eq!(fs::read(&logo).unwrap(), firmware_logo);
+    assert_eq!(
+        fs::read(dir.path().join("fb0")).unwrap(),
+        [3; RING_PIXELS * 3]
+    );
 }
 
 #[test]
@@ -134,6 +173,49 @@ fn lite2_restores_all_native_clock_segments_and_the_clockless_model_ignores_them
     let clockless = (crate::model::lite2nc::MODEL.hardware)(leds).unwrap();
     assert_eq!(clockless.ring_indicators(), &["ring"]);
     assert!(clockless.begin().clock.is_none());
+}
+
+#[cfg(all(unix, goodwin_model = "mini3pro"))]
+#[test]
+fn pickle_recognizes_native_clock_names_and_checks_both_framebuffer_layouts() {
+    let dir = tempfile::tempdir().unwrap();
+    let leds = dir.path().join("leds");
+    fs::create_dir(&leds).unwrap();
+    for name in ["pickle:red:ring0", "pickle:red:logo0"] {
+        add_led(&leds, name.into());
+    }
+    for digit in 0..4 {
+        for letter in 'A'..='G' {
+            add_led(&leds, format!("pickle:white:clock{letter}{digit}"));
+        }
+    }
+    for symbol in ["DEGREE", "DH", "DL", "DM"] {
+        add_led(&leds, format!("pickle:white:clock{symbol}"));
+    }
+    let graphics = dir.path().join("graphics");
+    for (device, name, size, stride) in
+        [("fb0", "ring", "16,1", "48"), ("fb1", "logo", "6,1", "18")]
+    {
+        let fb = graphics.join(device);
+        fs::create_dir_all(&fb).unwrap();
+        for (attr, value) in [
+            ("name", name),
+            ("virtual_size", size),
+            ("stride", stride),
+            ("bits_per_pixel", "24"),
+        ] {
+            fs::write(fb.join(attr), value).unwrap();
+        }
+    }
+    let detect = crate::model::mini3pro::MODEL.hardware;
+    let hardware = detect(&leds).unwrap();
+    assert_eq!(hardware.segments.len(), 32);
+    assert_eq!(hardware.ring_indicators(), &["ring", "logo", "clock"]);
+    fs::write(graphics.join("fb0/name"), "logo").unwrap();
+    assert!(detect(&leds).is_none());
+    fs::write(graphics.join("fb0/name"), "ring").unwrap();
+    fs::write(graphics.join("fb1/stride"), "48").unwrap();
+    assert!(detect(&leds).is_none());
 }
 
 #[cfg(unix)]

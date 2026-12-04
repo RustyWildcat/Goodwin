@@ -228,7 +228,15 @@ mod tests {
             "mini3"
         );
         assert!(StationProfile::detect(config, "armv7l", || unreachable!()).is_err());
-        for board in ["pickle", "", "bergamot-pro"] {
+        let pro = br#"{"common":{"deviceType":"pickle"}}"#;
+        assert_eq!(
+            StationProfile::detect(pro, "aarch64", || unreachable!())
+                .unwrap()
+                .archive(),
+            "goodwin-mini3pro-aarch64.tar.gz"
+        );
+        assert!(StationProfile::detect(pro, "armv7l", || unreachable!()).is_err());
+        for board in ["cucumber", "", "bergamot-pro"] {
             let config = format!(r#"{{"common":{{"deviceType":"{board}"}}}}"#);
             assert!(
                 StationProfile::detect(config.as_bytes(), "aarch64", || unreachable!()).is_err()

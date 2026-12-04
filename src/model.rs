@@ -13,6 +13,8 @@ mod mini2nc;
 #[cfg(not(target_os = "espidf"))]
 mod mini3;
 #[cfg(not(target_os = "espidf"))]
+mod mini3pro;
+#[cfg(not(target_os = "espidf"))]
 mod native;
 #[cfg(not(target_os = "espidf"))]
 mod station;
@@ -37,6 +39,8 @@ const LINUX_MODEL: station::LinuxModel = if cfg!(goodwin_model = "lite") {
     mini2nc::MODEL
 } else if cfg!(goodwin_model = "mini3") {
     mini3::MODEL
+} else if cfg!(goodwin_model = "mini3pro") {
+    mini3pro::MODEL
 } else {
     native::MODEL
 };
