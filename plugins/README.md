@@ -42,9 +42,9 @@ Supported Lucide names are `activity`, `audio-lines`, `calendar-days`, `database
 
 ## WASM plugins
 
-Station and ESP32-S3 builds use the same WAMR Fast adapter and guest contract. To use it on a Linux development host, install Git, CMake 3.23 or newer, and Ninja, build the panel, and enable the Cargo feature `wasm-plugins`. The first build fetches the pinned WAMR sources. See the [ESP32-S3 guide](../firmware/esp32s3/README.md) for that target's flash, HTTP and memory limits. To build the WASM plugins and the test fixture, install Zig and the Rust target `wasm32-unknown-unknown`, then run `python scripts/build-wasm-plugins.py`.
+Station and ESP32-S3 builds use the same WAMR Fast adapter and guest contract. To use it on a Linux development host, install Git, CMake 3.23 or newer, and Ninja, build the panel, and enable the Cargo feature `wasm-plugins`. The first build fetches the pinned WAMR sources. See the [ESP32-S3 guide](../firmware/esp32s3/README.md) for that target's flash, HTTP and memory limits. To build the WASM plugins and the test fixture, install Zig and the Rust target `wasm32-unknown-unknown`, then run `bash scripts/build-wasm-plugins.sh`.
 
-The Timers WASM build uses `no_std` with `alloc` and enables full LTO in the build script.
+To build the eight release archives, run `bash scripts/build-wasm-plugins.sh --package-dir target/plugins` after installing the panel dependencies. This mode skips the native host's test fixture. Both modes accept `--jobs N` to set Cargo's parallelism. The Timers WASM build uses `no_std` with `alloc` and enables full LTO in the build script.
 
 Use `wasm32` as the package target. The Station build packages Memory, Timers, OpenAI-compatible, Wake-word dataset and the four realtime voice providers as `target/plugins/<id>-wasm32.tar.gz`. To package Timers manually, run the following command and upload the archive from the panel.
 

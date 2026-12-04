@@ -164,6 +164,8 @@ async fn a_delayed_reply_never_reaches_the_next_turn_and_a_sequence_gap_ends_pla
                     .unwrap();
             }
         }
+        // Keep the connection open until the client has read the out-of-sequence frame.
+        peer
     };
     timeout(IO_TIMEOUT, async {
         tokio::join!(transport, player, host);

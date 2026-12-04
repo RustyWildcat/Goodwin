@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
@@ -17,10 +21,8 @@ jobs:
       matrix:
         include:
           - runner: windows-2022
-            station_runtimes: false
             timeout: 35
           - runner: ubuntu-24.04
-            station_runtimes: true
             timeout: 65
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
@@ -32,6 +34,7 @@ jobs:
         with:
           node-version: '24'
       - uses: actions/setup-python@v6
+        if: runner.os == 'Linux'
         with:
           python-version: '3.12'
       - name: Install Rust
@@ -43,11 +46,13 @@ jobs:
           npm ci --prefix web
           npm run build --prefix web
       - name: Check formatting
+        if: runner.os == 'Linux'
         run: |
           cargo fmt --all --check
           cargo fmt --manifest-path installer/Cargo.toml --all --check
           cargo fmt --manifest-path plugins/vpn/engines/Cargo.toml --all --check
       - name: Check wake corpus isolation
+        if: runner.os == 'Linux'
         run: python -m unittest discover -s scripts -p test_wakeword_manifest.py
       - name: Test the default workspace
         run: cargo test --locked --workspace
@@ -61,7 +66,7 @@ jobs:
       - name: Lint the default workspace
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Check the Linux VLESS workers
-        if: matrix.station_runtimes
+        if: runner.os == 'Linux'
         run: |
           cargo test --locked --manifest-path plugins/vpn/engines/Cargo.toml --target-dir target
           cargo clippy --locked --manifest-path plugins/vpn/engines/Cargo.toml --target-dir target --all-targets -- -D warnings
@@ -71,41 +76,34 @@ jobs:
       - name: Test the Windows headless installer
         if: runner.os == 'Windows'
         run: cargo test --locked --release --manifest-path installer/Cargo.toml --no-default-features
+      - uses: ./.github/actions/setup-zig
+        if: runner.os == 'Linux'
       - name: Build native and WASM fixtures
-        if: matrix.station_runtimes
-        shell: bash
+        if: runner.os == 'Linux'
         run: |
-          zig=zig-x86_64-linux-0.17.1
-          archive="$RUNNER_TEMP/$zig.tar.xz"
-          curl -fsSL --retry 3 "https://ziglang.org/download/0.17.1/$zig.tar.xz" -o "$archive"
-          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  $archive" | sha256sum -c
-          tar -xJf "$archive" -C "$RUNNER_TEMP"
-          export PATH="$RUNNER_TEMP/$zig:$PATH"
           rustup target add wasm32-unknown-unknown
           python scripts/build-wake-tflite.py
-          python scripts/build-wasm-plugins.py
+          bash scripts/build-wasm-plugins.sh
       - name: Test with Station runtimes
-        if: matrix.station_runtimes
+        if: runner.os == 'Linux'
         run: cargo test --locked --workspace --features goodwin/wake-tflite,goodwin/wasm-plugins
       - name: Test the home server cascade with the WASM provider
-        if: matrix.station_runtimes
+        if: runner.os == 'Linux'
         run: |
           cargo build --locked -p goodwin -p goodwin-server --features goodwin/wasm-plugins
           python server/tests/cascade.py
       - name: Check published wake model reference scores
-        if: matrix.station_runtimes
-        shell: bash
+        if: runner.os == 'Linux'
         run: |
           python scripts/prepare-wake-reference.py
           GOODWIN_WAKE_REFERENCE_DIR="$PWD/target/wake-reference" \
-            cargo test --locked --workspace --features goodwin/wake-tflite,goodwin/wasm-plugins \
+            cargo test --locked -p goodwin --features wake-tflite,wasm-plugins \
             -- --ignored --exact wake::tests::published_models_match_the_synthetic_reference
       - name: Lint with Station runtimes
-        if: matrix.station_runtimes
+        if: runner.os == 'Linux'
         run: cargo clippy --locked --workspace --all-targets --features goodwin/wake-tflite,goodwin/wasm-plugins -- -D warnings
       - name: Check the INT8-only Station profile
-        if: matrix.station_runtimes
-        shell: bash
+        if: runner.os == 'Linux'
         run: |
           cargo test --locked -p goodwin --no-default-features --features model-mini3,wake-tflite,wasm-plugins
           GOODWIN_WAKE_REFERENCE_DIR="$PWD/target/wake-reference" \
@@ -113,18 +111,15 @@ jobs:
             -- --ignored --exact wake::tests::published_models_match_the_synthetic_reference
           cargo clippy --locked -p goodwin --all-targets --no-default-features --features model-mini3,wake-tflite,wasm-plugins -- -D warnings
       - name: Check the native runtime boundaries with ASan and UBSan
-        if: matrix.station_runtimes
-        shell: bash
+        if: runner.os == 'Linux'
         run: bash scripts/test-native-boundaries.sh
       - name: Test the Linux headless installer and upgrade script
-        if: matrix.station_runtimes
-        shell: bash
+        if: runner.os == 'Linux'
         run: |
           cargo test --locked --manifest-path installer/Cargo.toml --no-default-features
           sh installer/tests/station-install.sh
       - name: Install the ESP32-S3 toolchains
-        if: matrix.station_runtimes
-        shell: bash
+        if: runner.os == 'Linux'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -138,8 +133,7 @@ jobs:
             https://github.com/espressif/esp-idf.git "$RUNNER_TEMP/esp-idf"
           "$RUNNER_TEMP/esp-idf/install.sh" esp32s3
       - name: Build ESP32-S3 firmware and package the WASM guests
-        if: matrix.station_runtimes
-        shell: bash
+        if: runner.os == 'Linux'
         run: |
           source "$RUNNER_TEMP/export-esp.sh"
           source "$RUNNER_TEMP/esp-idf/export.sh"
@@ -150,8 +144,7 @@ jobs:
           python scripts/package-plugin.py plugins/wake-dataset target/wasm32-unknown-unknown/release/goodwin-wake-dataset.wasm \
             wasm32 target/plugins/wake-dataset-wasm32.tar.gz
       - name: Test ESP32-S3 firmware in ESP-EMU
-        if: matrix.station_runtimes
-        shell: bash
+        if: runner.os == 'Linux'
         run: |
           source "$RUNNER_TEMP/esp-idf/export.sh"
           release=https://github.com/espressif/esp-emulator/releases/download/v1.2.0

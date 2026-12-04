@@ -1,0 +1,13 @@
+name: Set up Zig
+description: Install the pinned Linux x86-64 Zig toolchain
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        zig=zig-x86_64-linux-0.17.1
+        archive="$RUNNER_TEMP/$zig.tar.xz"
+        curl -fsSL --retry 3 "https://ziglang.org/download/0.17.1/$zig.tar.xz" -o "$archive"
+        echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  $archive" | sha256sum -c
+        tar -xJf "$archive" -C "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/$zig" >> "$GITHUB_PATH"

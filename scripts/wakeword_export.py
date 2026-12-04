@@ -9,6 +9,7 @@ import io
 import json
 import math
 import re
+import time
 from pathlib import Path
 
 import numpy as np
@@ -16,8 +17,24 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import soundfile as sf
 
-from wakeword_dataset import read_json, write_json
 from wakeword_manifest import RATE, load_corpus, verified_pcm
+
+
+def read_json(path: Path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def write_json(path: Path, value):
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    for attempt in range(7):
+        try:
+            temporary.replace(path)
+            return
+        except PermissionError:
+            if attempt == 6:
+                raise
+            time.sleep(0.08 * (attempt + 1))
 
 
 def parquet_schema():

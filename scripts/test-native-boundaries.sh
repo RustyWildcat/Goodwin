@@ -10,5 +10,8 @@ export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
 export GOODWIN_TFLITE_MODEL=target/wake-tflite/native-sanitized/goodwin-micro-int8.tflite
 
 features=wake-tflite,wasm-plugins
-cargo test --locked -p goodwin --features "$features"
+catalog=plugins::process::wasm::integration::provider_catalog_larger_than_esp_guest_memory_is_processed_incrementally
+# The instrumented interpreter streams this catalog under a real HTTP deadline.
+cargo test --locked -p goodwin --features "$features" -- --skip "$catalog"
+cargo test --locked -p goodwin --features "$features" -- --exact "$catalog"
 cargo test --locked -p goodwin --features "$features" tflite_reset_restores -- --ignored

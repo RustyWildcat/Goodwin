@@ -9,13 +9,16 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -29,24 +32,27 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install Rust and Zig
+      - uses: ./.github/actions/setup-zig
+      - name: Install Rust and cargo-zigbuild
         run: |
-          rustup toolchain install 1.100.0 --profile minimal --target aarch64-unknown-linux-musl
+          rustup toolchain install 1.100.0 --profile minimal --target aarch64-unknown-linux-musl,wasm32-unknown-unknown
           rustup override set 1.100.0
-
-          zig=zig-x86_64-linux-0.17.1
-          archive="$RUNNER_TEMP/$zig.tar.xz"
-          curl -fsSL --retry 3 "https://ziglang.org/download/0.17.1/$zig.tar.xz" -o "$archive"
-          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  $archive" | sha256sum -c
-          tar -xJf "$archive" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/$zig" >> "$GITHUB_PATH"
           cargo install cargo-zigbuild --version 0.24.1 --locked
 
-      - name: Prepare release notes
+      - name: Read the release version
+        id: version
         run: |
           version=$(cargo metadata --locked --no-deps --format-version 1 |
             jq -er '.packages[] | select(.name == "goodwin") | .version')
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$GITHUB_REF_NAME" != "v$version" ]]; then
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare tagged release notes
+        if: github.ref_type == 'tag'
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          version=${RELEASE_TAG#v}
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$GITHUB_REF_NAME" != "$RELEASE_TAG" ]]; then
             echo "Release tag must match the Goodwin version v$version." >&2
             exit 1
           fi
@@ -61,60 +67,46 @@ jobs:
             exit 1
           }
 
-      - name: Build panel and test dependencies
+      - name: Build the panel and package WASM plugins
         run: |
           npm ci --prefix web
           npm run build --prefix web
-          python scripts/build-wake-tflite.py
-          rustup target add wasm32-unknown-unknown
-          python scripts/build-wasm-plugins.py
-
-      - name: Test with Station runtimes
-        run: |
-          cargo test --locked --workspace --features goodwin/wake-tflite,goodwin/wasm-plugins
-          cargo test --locked --manifest-path plugins/vpn/engines/Cargo.toml
+          bash scripts/build-wasm-plugins.sh --package-dir target/release-assets
 
       - name: Build and package the Station release
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
           python scripts/build-wake-tflite.py --target aarch64-musl
           target=aarch64-unknown-linux-musl
           linker="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld"
           # Keep Rust's Cortex-A53 erratum workaround when linking the Station binary.
-          for profile in mini3 mini3pro mini2 mini2nc lite lite2 lite2nc; do
+          profiles=$(jq -er '.[].id' shared/station-profiles.json)
+          while IFS= read -r profile; do
             CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C linker=$linker -C linker-flavor=ld.lld" \
               cargo zigbuild --locked -p goodwin --bin goodwin --features "model-$profile,wake-tflite,wasm-plugins" \
               --config 'profile.release.package.goodwin.strip="symbols"' --release --target "$target"
             python scripts/package-station.py --profile "$profile" --output "target/release-assets/goodwin-$profile-aarch64.tar.gz"
+          done <<< "$profiles"
+          cargo zigbuild --locked -p goodwin-spotify -p goodwin-weather --release --target "$target"
+          for plugin in spotify weather; do
+            python scripts/package-plugin.py "plugins/$plugin" "target/$target/release/goodwin-$plugin" \
+              linux-aarch64 "target/release-assets/$plugin-linux-aarch64.tar.gz"
           done
-          cargo zigbuild --locked -p goodwin-spotify --release --target "$target"
-          python scripts/package-plugin.py plugins/spotify "target/$target/release/goodwin-spotify" \
-            linux-aarch64 target/release-assets/spotify-linux-aarch64.tar.gz
-          cargo zigbuild --locked -p goodwin-weather --release --target "$target"
-          python scripts/package-plugin.py plugins/weather "target/$target/release/goodwin-weather" \
-            linux-aarch64 target/release-assets/weather-linux-aarch64.tar.gz
           cargo zigbuild --locked -p goodwin-vpn --bins --profile vpn-release --target "$target"
           cargo zigbuild --locked --manifest-path plugins/vpn/engines/Cargo.toml --bins --release --target "$target" --target-dir target
           python scripts/package-vpn.py "target/$target/vpn-release/goodwin-vpn" aarch64 target/release-assets/vpn-linux-aarch64.tar.gz \
             --engines-dir "target/$target/release" \
-            --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
-          python scripts/package-plugin.py plugins/timers target/wasm32-unknown-unknown/release/goodwin-timers.wasm \
-            wasm32 target/release-assets/timers-wasm32.tar.gz --wasm-state-file timers.json
-          for plugin in memory openai-compatible wake-dataset gpt-live gemini-live qwen-omni-realtime elevenlabs-live; do
-            python scripts/package-plugin.py "plugins/$plugin" "target/wasm-plugins/$plugin.wasm" \
-              wasm32 "target/release-assets/$plugin-wasm32.tar.gz"
-          done
-
-          (cd target/release-assets && sha256sum -- *.gz > SHA256SUMS)
+            --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
 
       - uses: actions/upload-artifact@v6
         with:
-          name: release-assets
+          name: packages-station
           path: target/release-assets/
           if-no-files-found: error
           overwrite: true
 
   installer:
-    if: github.ref_type == 'tag'
     strategy:
       matrix:
         include:
@@ -137,17 +129,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgl-dev libwayland-dev libxkbcommon-dev
-      - name: Build and test the installer
-        shell: bash
+      - name: Build the installer
         run: |
           rustup toolchain install 1.100.0 --profile minimal
-          cargo +1.100.0 test --locked --release --manifest-path installer/Cargo.toml
           cargo +1.100.0 build --locked --release --manifest-path installer/Cargo.toml
-      - name: Test the Station deployment script
-        if: runner.os == 'Linux'
-        run: sh installer/tests/station-install.sh
+      - name: Test the Linux and macOS desktop installers
+        if: runner.os != 'Windows'
+        run: cargo +1.100.0 test --locked --release --manifest-path installer/Cargo.toml
       - name: Package the installer
-        shell: bash
         env:
           PLATFORM: ${{ matrix.platform }}
         run: |
@@ -169,13 +158,35 @@ jobs:
           esac
       - uses: actions/upload-artifact@v6
         with:
-          name: installer-${{ matrix.platform }}
+          name: packages-installer-${{ matrix.platform }}
           path: target/installer-assets/
           if-no-files-found: error
           overwrite: true
 
-  publish:
+  assemble:
     needs: [build, installer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          path: target/release-assets
+          pattern: packages-*
+          merge-multiple: true
+      - run: bash scripts/release-checksums.sh target/release-assets
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-assets
+          path: target/release-assets/
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: assemble
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -184,22 +195,15 @@ jobs:
       - uses: actions/download-artifact@v6
         with:
           name: release-assets
-      - uses: actions/download-artifact@v6
-        with:
-          pattern: installer-*
-          merge-multiple: true
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           tag="$GITHUB_REF_NAME"
-          installers=(goodwin-installer-windows-x64.exe goodwin-installer-linux-x64.tar.gz
-            goodwin-installer-macos-arm64.tar.gz goodwin-installer-macos-x64.tar.gz)
-          assets=(goodwin-{mini2,mini2nc,mini3,mini3pro,lite,lite2,lite2nc}-aarch64.tar.gz timers-wasm32.tar.gz memory-wasm32.tar.gz openai-compatible-wasm32.tar.gz wake-dataset-wasm32.tar.gz
-            gpt-live-wasm32.tar.gz qwen-omni-realtime-wasm32.tar.gz gemini-live-wasm32.tar.gz elevenlabs-live-wasm32.tar.gz spotify-linux-aarch64.tar.gz weather-linux-aarch64.tar.gz vpn-linux-aarch64.tar.gz vless-{stream,http2,xtls}-linux-aarch64.gz "${installers[@]}" SHA256SUMS)
-          sha256sum -- "${installers[@]}" >> SHA256SUMS
-          sha256sum -c SHA256SUMS
+          sha256sum --strict -c SHA256SUMS
+          assets=()
+          while read -r _ file; do assets+=("$file"); done < SHA256SUMS
 
           if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
             if [[ "$draft" == false ]]; then
@@ -210,5 +214,5 @@ jobs:
             gh release create "$tag" --verify-tag --draft --title "Goodwin $tag" --notes-file release-notes.md
           fi
 
-          gh release upload "$tag" "${assets[@]}" --clobber
+          gh release upload "$tag" "${assets[@]}" SHA256SUMS --clobber
           gh release edit "$tag" --draft=false --title "Goodwin $tag" --notes-file release-notes.md

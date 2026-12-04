@@ -106,7 +106,10 @@ python "%~dp0zig-tool.py" ar %*
 
     # Rust's LLD preserves the Cortex-A53 erratum workaround used by this target.
     Invoke-Checked python @('scripts/build-wake-tflite.py', '--target', 'aarch64-musl', '--jobs', "$Jobs")
-    Invoke-Checked python @('scripts/build-wasm-plugins.py', '--jobs', "$Jobs")
+    $gitExecPath = (& git --exec-path).Trim()
+    if ($LASTEXITCODE -ne 0) { throw 'Could not locate Git for Windows' }
+    $gitBash = Join-Path $gitExecPath '../../../bin/bash.exe'
+    Invoke-Checked $gitBash @('scripts/build-wasm-plugins.sh', '--jobs', "$Jobs", '--package-dir', 'target/plugins')
     $previous['CARGO_ENCODED_RUSTFLAGS'] = [Environment]::GetEnvironmentVariable('CARGO_ENCODED_RUSTFLAGS', 'Process')
     # Cargo separates encoded flags with ASCII unit separators, preserving paths with spaces.
     $env:CARGO_ENCODED_RUSTFLAGS = (@('-C', "linker=$linker", '-C', 'linker-flavor=ld.lld') -join [char]31)
@@ -114,9 +117,12 @@ python "%~dp0zig-tool.py" ar %*
     if ($ProfileAllocations) {
         $features += ',goodwin/hotpath-alloc'
     }
-    Invoke-Checked cargo @('build', '--locked', '--workspace', '--exclude', 'goodwin-vpn', '--bins', '--release', '--target', $target,
-        '--jobs', "$Jobs", '--features', $features)
-    foreach ($plugin in @('timers', 'openai-compatible', 'spotify', 'weather', 'wake-dataset')) {
+    $nativePlugins = @('timers', 'openai-compatible', 'spotify', 'weather', 'wake-dataset')
+    $packages = @('-p', 'goodwin')
+    foreach ($plugin in $nativePlugins) { $packages += @('-p', "goodwin-$plugin") }
+    Invoke-Checked cargo (@('build', '--locked', '--bins', '--release', '--target', $target,
+        '--jobs', "$Jobs", '--features', $features) + $packages)
+    foreach ($plugin in $nativePlugins) {
         Invoke-Checked python @('scripts/package-plugin.py', "plugins/$plugin", "target/$target/release/goodwin-$plugin",
             'linux-aarch64', "target/plugins/$plugin-linux-aarch64.tar.gz")
     }
@@ -132,14 +138,6 @@ python "%~dp0zig-tool.py" ar %*
         'aarch64', 'target/plugins/vpn-linux-aarch64.tar.gz', '--engines-dir', "target/$target/release")
     if ($VpnEngineBaseUrl) { $vpnPackage += @('--base-url', $VpnEngineBaseUrl) }
     Invoke-Checked python $vpnPackage
-    Invoke-Checked python @('scripts/package-plugin.py', 'plugins/timers',
-        'target/wasm32-unknown-unknown/release/goodwin-timers.wasm', 'wasm32',
-        'target/plugins/timers-wasm32.tar.gz', '--wasm-state-file', 'timers.json')
-    foreach ($plugin in @('memory', 'openai-compatible', 'wake-dataset', 'gpt-live', 'gemini-live', 'qwen-omni-realtime', 'elevenlabs-live')) {
-        Invoke-Checked python @('scripts/package-plugin.py', "plugins/$plugin",
-            "target/wasm-plugins/$plugin.wasm", 'wasm32',
-            "target/plugins/$plugin-wasm32.tar.gz")
-    }
 }
 finally {
     foreach ($setting in $previous.GetEnumerator()) {

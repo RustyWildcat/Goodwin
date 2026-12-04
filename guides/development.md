@@ -77,14 +77,14 @@ rustup target add aarch64-unknown-linux-musl wasm32-unknown-unknown
 
 Choose `mini3pro` for Mini 3 Pro (`pickle`) and `lite` for the first-generation Lite. Choose `lite2` or `mini2` for models with a clock and `lite2nc` or `mini2nc` for their clockless variants. On Windows run `./scripts/build-station.ps1 -StationProfile <profile>` followed by `python scripts/package-station.py --profile <profile>`. The archive is `target/goodwin-<profile>-aarch64.tar.gz`. On Linux select the corresponding `model-<profile>` Cargo feature and pass the profile to the packager. Package each profile before building another in the same target directory.
 
-The Windows script reuses installed panel dependencies while the Node.js version, platform, and npm lockfiles match. It also reuses the built panel while its inputs and generated files match. Pass `-CleanWebDependencies` to reinstall the dependencies and rebuild the panel.
+The Windows script uses Bash from Git for Windows to build the same WASM packages as the Linux release. It reuses installed panel dependencies while the Node.js version, platform, and npm lockfiles match. It also reuses the built panel while its inputs and generated files match. Pass `-CleanWebDependencies` to reinstall the dependencies and rebuild the panel.
 
 On Linux, use [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) with Zig.
 
 ```sh
 rustup target add aarch64-unknown-linux-musl wasm32-unknown-unknown
 python3 scripts/build-wake-tflite.py --target aarch64-musl
-python3 scripts/build-wasm-plugins.py
+bash scripts/build-wasm-plugins.sh
 cargo zigbuild --locked --release --features model-mini3,wake-tflite,wasm-plugins --target aarch64-unknown-linux-musl
 ```
 
@@ -202,7 +202,7 @@ On Linux x86-64, build the optional wake runtime and WASM fixtures to test both 
 
 ```sh
 python scripts/build-wake-tflite.py
-python scripts/build-wasm-plugins.py
+bash scripts/build-wasm-plugins.sh
 cargo test --locked --workspace --features goodwin/wake-tflite,goodwin/wasm-plugins
 ```
 
@@ -210,6 +210,6 @@ The panel embeds [Inter](https://rsms.me/inter/) under the [SIL Open Font Licens
 
 ## Publish a release
 
-Set the release version in the Goodwin and installer Cargo manifests and lockfiles. Add an entry headed `## [<version>] - YYYY-MM-DD` to `CHANGELOG.md` with English and Russian notes. Push the commit, then push a `v<version>` tag on it. GitHub Actions builds the ARM64 Station package, WASM plugin archives and desktop installers, runs the tests, and publishes the downloads and `SHA256SUMS` with the matching changelog entry.
+Set the release version in the Goodwin and installer Cargo manifests and lockfiles. Add an entry headed `## [<version>] - YYYY-MM-DD` to `CHANGELOG.md` with English and Russian notes. Push the commit, then push a `v<version>` tag on it. The `Verify` workflow covers workspace tests, Station runtimes, the deployment script and the Windows installer on pull requests. The release workflow builds every Station profile, the plugins, VPN workers and desktop installers. It tests the Linux and macOS desktop installers and publishes the verified packages and `SHA256SUMS` with the matching changelog entry.
 
-To start the workflow manually for an existing release tag, run `gh workflow run release.yml --ref v<version>`.
+To check a release build before tagging, run `gh workflow run release.yml --ref <branch>`. Download the resulting `release-assets` workflow artifact and run `sha256sum -c SHA256SUMS` inside it. The manifest covers every Station profile, plugin, VPN worker and desktop installer. A branch run ends after artifact verification. To publish from an existing version tag, run `gh workflow run release.yml --ref v<version>`.
