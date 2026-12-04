@@ -1,0 +1,254 @@
+{
+  "dimensions": [
+    {
+      "name": "space/1",
+      "value": 4,
+      "kind": "gap",
+      "desktop": "Иконка и короткая подпись",
+      "mobile": "Индикатор и подпись"
+    },
+    {
+      "name": "space/2",
+      "value": 8,
+      "kind": "gap",
+      "desktop": "Интервал внутри действия",
+      "mobile": "Между соседними целями"
+    },
+    {
+      "name": "space/3",
+      "value": 12,
+      "kind": "gap",
+      "desktop": "Интервал между колонками",
+      "mobile": "Интервал между колонками"
+    },
+    {
+      "name": "space/4",
+      "value": 16,
+      "kind": "gap",
+      "desktop": "Внутри карточки",
+      "mobile": "Внутри карточки"
+    },
+    {
+      "name": "space/6",
+      "value": 24,
+      "kind": "gap",
+      "desktop": "Между группами полей",
+      "mobile": "Между разделами"
+    },
+    {
+      "name": "space/8",
+      "value": 32,
+      "kind": "gap",
+      "desktop": "Между крупными блоками",
+      "mobile": "Отступ в конце списка"
+    },
+    {
+      "name": "radius/control",
+      "value": 8,
+      "kind": "radius",
+      "desktop": "Поле, кнопка",
+      "mobile": "Поле, кнопка"
+    },
+    {
+      "name": "radius/card",
+      "value": 12,
+      "kind": "radius",
+      "desktop": "Карточка настроек",
+      "mobile": "Карточка колонки"
+    },
+    {
+      "name": "radius/pill",
+      "value": 999,
+      "kind": "radius",
+      "desktop": "Метка состояния",
+      "mobile": "Метка состояния"
+    },
+    {
+      "name": "icon/inline",
+      "value": 16,
+      "kind": "size",
+      "desktop": "Знак в строке статуса",
+      "mobile": "Знак у подписи"
+    },
+    {
+      "name": "icon/control",
+      "value": 20,
+      "kind": "size",
+      "desktop": "Иконка в кнопке",
+      "mobile": "Иконка внутри цели 48"
+    },
+    {
+      "name": "icon/navigation",
+      "value": 24,
+      "kind": "size",
+      "desktop": "Значок раздела",
+      "mobile": "Значок навигации"
+    },
+    {
+      "name": "control/pointer-min",
+      "value": 40,
+      "kind": "size",
+      "desktop": "Мин. высота кнопки с мышью",
+      "mobile": "Для сенсора см. touch-min"
+    },
+    {
+      "name": "control/touch-min",
+      "value": 48,
+      "kind": "size",
+      "desktop": "Цель на сенсорном экране",
+      "mobile": "Кнопка или поле ≥ 48, цель ≥ 48 × 48"
+    },
+    {
+      "name": "control/row-min",
+      "value": 56,
+      "kind": "size",
+      "desktop": "Строка выбора",
+      "mobile": "Строка настройки, растёт с текстом"
+    },
+    {
+      "name": "layout/sidebar",
+      "value": 200,
+      "kind": "size",
+      "desktop": "Постоянная навигация",
+      "mobile": "Навигация свёрнута"
+    },
+    {
+      "name": "layout/content",
+      "value": 760,
+      "kind": "size",
+      "desktop": "Максимум для форм и текста",
+      "mobile": "Ограничено доступной шириной"
+    },
+    {
+      "name": "layout/dashboard",
+      "value": 1120,
+      "kind": "size",
+      "desktop": "Максимум для «Сейчас»",
+      "mobile": "Ограничено доступной шириной"
+    },
+    {
+      "name": "layout/inset-wide",
+      "value": 32,
+      "kind": "gap",
+      "desktop": "Мин. боковое поле у контента",
+      "mobile": "Для окна шире 760"
+    },
+    {
+      "name": "layout/inset-mobile",
+      "value": 16,
+      "kind": "gap",
+      "desktop": "В компактном окне",
+      "mobile": "Поле при ширине 320–760"
+    },
+    {
+      "name": "layout/inset-narrow",
+      "value": 12,
+      "kind": "gap",
+      "desktop": "В самом узком окне",
+      "mobile": "Поле при ширине 280–319"
+    },
+    {
+      "name": "layout/gutter",
+      "value": 12,
+      "kind": "gap",
+      "desktop": "Между колонками сетки",
+      "mobile": "Между колонками сетки"
+    },
+    {
+      "name": "layout/compact-max",
+      "value": 760,
+      "kind": "size",
+      "desktop": "До этой ширины меню свёрнуто",
+      "mobile": "Последняя ширина компактной сетки"
+    },
+    {
+      "name": "layout/narrow-max",
+      "value": 319,
+      "kind": "size",
+      "desktop": "Нижний диапазон окна",
+      "mobile": "Верхняя граница узкого режима"
+    }
+  ],
+  "typography": [
+    {
+      "name": "Title/Large",
+      "family": "Inter",
+      "style": "Semi Bold",
+      "size": 32,
+      "lineHeight": 40,
+      "usage": "Заголовок страницы",
+      "ru": "Колонки дома",
+      "en": "Home speakers"
+    },
+    {
+      "name": "Title/Compact",
+      "family": "Inter",
+      "style": "Semi Bold",
+      "size": 24,
+      "lineHeight": 32,
+      "usage": "Заголовок компактной страницы",
+      "ru": "Настройки колонки",
+      "en": "Speaker settings"
+    },
+    {
+      "name": "Heading/Section",
+      "family": "Inter",
+      "style": "Semi Bold",
+      "size": 20,
+      "lineHeight": 28,
+      "usage": "Заголовок раздела",
+      "ru": "Голосовая активация",
+      "en": "Voice activation"
+    },
+    {
+      "name": "Body/Default",
+      "family": "Inter",
+      "style": "Regular",
+      "size": 16,
+      "lineHeight": 24,
+      "usage": "Основной текст и ввод",
+      "ru": "Скажите команду",
+      "en": "Say a command"
+    },
+    {
+      "name": "Body/Emphasis",
+      "family": "Inter",
+      "style": "Semi Bold",
+      "size": 16,
+      "lineHeight": 24,
+      "usage": "Имя колонки, важное значение",
+      "ru": "Колонка на кухне",
+      "en": "Kitchen speaker"
+    },
+    {
+      "name": "Label/Action",
+      "family": "Inter",
+      "style": "Semi Bold",
+      "size": 14,
+      "lineHeight": 20,
+      "usage": "Кнопка, вкладка, поле",
+      "ru": "Сохранить настройки",
+      "en": "Save settings"
+    },
+    {
+      "name": "Caption/Default",
+      "family": "Inter",
+      "style": "Regular",
+      "size": 13,
+      "lineHeight": 20,
+      "usage": "Подписи и время",
+      "ru": "Обновлено в 13:45",
+      "en": "Updated at 13:45"
+    },
+    {
+      "name": "Code/Value",
+      "family": "IBM Plex Mono",
+      "style": "Regular",
+      "size": 14,
+      "lineHeight": 20,
+      "usage": "Версия, адрес, модель",
+      "ru": "Мини 3 · bergamot",
+      "en": "v0.8.0 · 192.0.2.14"
+    }
+  ]
+}

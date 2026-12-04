@@ -1,0 +1,44 @@
+{
+  "source": "offline-fig",
+  "label": "Goodwin-Actions.fig",
+  "decoded": true,
+  "container": "zip",
+  "nodeCount": 287,
+  "assetCount": 0,
+  "hasThumbnail": true,
+  "fonts": [
+    {
+      "family": "Inter",
+      "styles": [
+        "Semi Bold",
+        "Regular"
+      ]
+    }
+  ],
+  "unsupportedNodes": [],
+  "warnings": [],
+  "figMeta": {
+    "client_meta": {
+      "background_color": {
+        "r": 0.9599999785423279,
+        "g": 0.9599999785423279,
+        "b": 0.9599999785423279,
+        "a": 1
+      },
+      "thumbnail_size": {
+        "width": 512,
+        "height": 288
+      },
+      "render_coordinates": {
+        "x": 0,
+        "y": 0,
+        "width": 2370,
+        "height": 1332
+      }
+    },
+    "file_name": "Untitled",
+    "developer_related_links": [],
+    "exported_at": "2026-12-03T15:16:02.436Z"
+  },
+  "exportedAt": "2026-12-03T16:03:47.450Z"
+}

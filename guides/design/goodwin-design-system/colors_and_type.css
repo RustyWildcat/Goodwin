@@ -1,0 +1,45 @@
+:root {
+  --goodwin-design-system-background: #fbfaf7;
+  --goodwin-design-system-surface: #ffffff;
+  --goodwin-design-system-surface-muted: #f4f1ec;
+  --goodwin-design-system-foreground: #1f1d1b;
+  --goodwin-design-system-muted: #706b65;
+  --goodwin-design-system-border: #ddd8d0;
+  --goodwin-design-system-accent: #d66f4d;
+  --goodwin-design-system-success: #5d8f5a;
+  --goodwin-design-system-font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --goodwin-design-system-font-serif: Georgia, "Times New Roman", serif;
+  --goodwin-design-system-font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --goodwin-design-system-radius-sm: 6px;
+  --goodwin-design-system-radius-md: 10px;
+  --goodwin-design-system-radius-lg: 16px;
+  --goodwin-design-system-space-1: 4px;
+  --goodwin-design-system-space-2: 8px;
+  --goodwin-design-system-space-3: 12px;
+  --goodwin-design-system-space-4: 16px;
+  --goodwin-design-system-space-6: 24px;
+  --goodwin-design-system-space-8: 32px;
+
+  --color-background: var(--goodwin-design-system-background);
+  --color-surface: var(--goodwin-design-system-surface);
+  --color-background-soft: var(--goodwin-design-system-surface-muted);
+  --color-text: var(--goodwin-design-system-foreground);
+  --color-text-1: var(--goodwin-design-system-foreground);
+  --color-text-secondary: var(--goodwin-design-system-muted);
+  --color-border: var(--goodwin-design-system-border);
+  --color-primary: var(--goodwin-design-system-accent);
+  --color-primary-soft: color-mix(in srgb, var(--goodwin-design-system-accent) 14%, transparent);
+  --font-family: var(--goodwin-design-system-font-sans);
+  --code-font-family: var(--goodwin-design-system-font-mono);
+  --radius-control: var(--goodwin-design-system-radius-sm);
+  --radius-card: var(--goodwin-design-system-radius-md);
+  --space-2: var(--goodwin-design-system-space-2);
+  --space-3: var(--goodwin-design-system-space-3);
+  --space-4: var(--goodwin-design-system-space-4);
+}
+
+.od-design-system-preview {
+  color: var(--goodwin-design-system-foreground);
+  background: var(--goodwin-design-system-background);
+  font-family: var(--goodwin-design-system-font-sans);
+}

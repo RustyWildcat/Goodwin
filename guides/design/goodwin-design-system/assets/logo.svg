@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160" viewBox="0 0 320 160" role="img" aria-label="Goodwin Design System">
+  <rect width="320" height="160" rx="28" fill="#fbfaf7"/>
+  <circle cx="84" cy="80" r="38" fill="#d66f4d"/>
+  <text x="84" y="92" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" fill="#ffffff">GD</text>
+  <text x="140" y="88" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="700" fill="#1f1d1b">Goodwin Design System</text>
+</svg>
