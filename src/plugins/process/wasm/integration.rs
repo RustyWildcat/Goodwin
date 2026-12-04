@@ -905,27 +905,23 @@ async fn wasm_dataset_captures_audio_and_reopens_saved_clips() {
         .await
         .unwrap();
     let subscription = dataset.wake_subscription().unwrap();
-    dataset
-        .observe_wake(
-            subscription,
-            &Event::Frame(Frame {
-                stream: 10,
-                index: 0,
-                model: Model {
-                    id: "fixture".into(),
-                    wake_word: "Goodwin".into(),
-                    kind: "micro".into(),
-                    sha256: "abc".into(),
-                },
-                ended_at_ms: 1000,
-                sample_rate: 16_000,
-                gain: 2.0,
-                threshold: 0.4,
-                score: 0.5,
-                pcm: STANDARD.encode((-20_000_i16).to_le_bytes().repeat(1280)),
-            }),
-        )
-        .unwrap();
+    let frame = Event::Frame(Frame {
+        stream: 10,
+        index: 0,
+        model: Model {
+            id: "fixture".into(),
+            wake_word: "Goodwin".into(),
+            kind: "micro".into(),
+            sha256: "abc".into(),
+        },
+        ended_at_ms: 1000,
+        sample_rate: 16_000,
+        gain: 2.0,
+        threshold: 0.4,
+        score: 0.5,
+        pcm: STANDARD.encode((-20_000_i16).to_le_bytes().repeat(1280)),
+    });
+    dataset.observe_wake(subscription, &frame).unwrap();
     dataset
         .observe_wake(subscription, &Event::End { stream: 10 })
         .unwrap();
@@ -951,7 +947,21 @@ async fn wasm_dataset_captures_audio_and_reopens_saved_clips() {
         .unwrap();
     dataset.stop().await;
     let (dataset, _) = plugin(root.path(), data.path(), &manifest).await;
-    assert_eq!(dataset.wake_subscription(), None);
+    let restored = dataset.wake_subscription().unwrap();
+    dataset.observe_wake(restored, &frame).unwrap();
+    dataset
+        .observe_wake(restored, &Event::End { stream: 10 })
+        .unwrap();
+    let list = dataset
+        .call(
+            "http",
+            json!({"method":"GET", "path":"/clips", "body":null}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(list["body"]["status"]["collecting"], true);
+    assert_eq!(list["body"]["status"]["pending"], 1);
+    assert_eq!(list["body"]["status"]["positive"], 1);
     assert!(
         data.path()
             .join(format!("clips/positive/{id}.clip"))
@@ -970,5 +980,15 @@ async fn wasm_dataset_captures_audio_and_reopens_saved_clips() {
     assert_eq!(&wav[..4], b"RIFF");
     assert_eq!(wav.len(), 44 + 2560);
     assert_eq!(&wav[44..], &i16::MIN.to_le_bytes().repeat(1280));
+    dataset
+        .call(
+            "http",
+            json!({"method":"PUT", "path":"/capture", "body":{"enabled":false}}),
+        )
+        .await
+        .unwrap();
+    dataset.stop().await;
+    let (dataset, _) = plugin(root.path(), data.path(), &manifest).await;
+    assert_eq!(dataset.wake_subscription(), None);
     dataset.stop().await;
 }

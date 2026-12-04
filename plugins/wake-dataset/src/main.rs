@@ -20,6 +20,8 @@ const PAGE_SIZE: usize = 20;
 
 #[derive(Deserialize, Serialize)]
 struct CaptureSettings {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    collecting: bool,
     minimum_score: f64,
     #[serde(default = "default_storage_mib")]
     storage_mib: usize,
@@ -32,6 +34,7 @@ fn default_storage_mib() -> usize {
 impl Default for CaptureSettings {
     fn default() -> Self {
         Self {
+            collecting: false,
             minimum_score: 0.1,
             storage_mib: DEFAULT_STORAGE_MIB,
         }
@@ -67,13 +70,14 @@ impl Dataset {
             "Invalid wake dataset storage limit"
         );
         store.set_storage_mib(settings.storage_mib, bytes.len());
+        let active = settings.collecting && !store.full();
         Ok(Self {
             store,
             collector: Collector::default(),
             settings,
             settings_path,
-            active: false,
-            session: 0,
+            active,
+            session: u64::from(active),
             storage_failed: false,
         })
     }
@@ -137,7 +141,13 @@ impl Dataset {
         let Some(enabled) = body["enabled"].as_bool() else {
             return Ok(invalid());
         };
+        // The host quota includes capture.json, so enabling can consume the
+        // last bytes needed to start a clip.
+        if !enabled || !self.store.full() {
+            self.save_collecting(enabled)?;
+        }
         if enabled && self.store.full() {
+            self.save_collecting(false)?;
             return Ok(HttpResponse::json(409, json!({"error": "dataset_full"})));
         }
         if enabled && !self.active {
@@ -184,16 +194,34 @@ impl Dataset {
         let settings = CaptureSettings {
             minimum_score,
             storage_mib,
+            ..self.settings
         };
-        let encoded = goodwin_plugin::json_codec::to_vec(&settings)?;
-        files::write(&self.settings_path, &encoded, true)?;
-        self.store.set_storage_mib(storage_mib, encoded.len());
-        self.settings = settings;
+        self.save_settings(settings)?;
         self.record_result(Ok(()))?;
         Ok(HttpResponse::empty(204))
     }
 
+    fn save_collecting(&mut self, collecting: bool) -> Result<()> {
+        if self.settings.collecting != collecting {
+            self.save_settings(CaptureSettings {
+                collecting,
+                ..self.settings
+            })?;
+        }
+        Ok(())
+    }
+
+    fn save_settings(&mut self, settings: CaptureSettings) -> Result<()> {
+        let encoded = goodwin_plugin::json_codec::to_vec(&settings)?;
+        files::write(&self.settings_path, &encoded, true)?;
+        self.store
+            .set_storage_mib(settings.storage_mib, encoded.len());
+        self.settings = settings;
+        Ok(())
+    }
+
     fn delete_all(&mut self) -> Result<HttpResponse> {
+        self.save_collecting(false)?;
         self.active = false;
         self.collector = Collector::default();
         self.store.remove_all()?;
@@ -208,6 +236,7 @@ impl Dataset {
         if self.storage_failed || self.store.full() {
             self.active = false;
             self.collector = Collector::default();
+            return result.and(self.save_collecting(false));
         }
         result
     }
@@ -369,6 +398,53 @@ mod tests {
                 .unwrap(),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn restored_collection_records_across_a_microphone_pause_without_opening_the_panel() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut plugin = dataset(dir.path());
+        assert_eq!(plugin.wake_subscription(), 0);
+        assert_eq!(plugin.status()["collecting"], false);
+        request(&mut plugin, "PUT", "/capture", json!({"enabled": true}));
+        request(
+            &mut plugin,
+            "PUT",
+            "/capture-settings",
+            json!({"minimumScore": 0.4}),
+        );
+        drop(plugin);
+
+        let mut plugin = dataset(dir.path());
+        let subscription = plugin.wake_subscription();
+        assert_ne!(subscription, 0);
+        for stream in [1, 2] {
+            let mut observation = frame(subscription, 0, 100, 0.5);
+            if let Event::Frame(frame) = &mut observation.event {
+                frame.stream = stream;
+            }
+            plugin.wake_event(observation).unwrap();
+            plugin
+                .wake_event(Observation {
+                    subscription,
+                    event: Event::End { stream },
+                })
+                .unwrap();
+            assert_eq!(plugin.wake_subscription(), subscription);
+        }
+        let page = request(&mut plugin, "GET", "/clips", Value::Null);
+        assert_eq!(page["body"]["status"]["collecting"], true);
+        assert_eq!(page["body"]["status"]["pending"], 2);
+        request(&mut plugin, "PUT", "/capture", json!({"enabled": false}));
+        drop(plugin);
+
+        let mut plugin = dataset(dir.path());
+        assert_eq!(plugin.wake_subscription(), 0);
+        plugin.wake_event(frame(subscription, 1, 100, 0.9)).unwrap();
+        let status = &request(&mut plugin, "GET", "/clips", Value::Null)["body"]["status"];
+        assert_eq!(status["collecting"], false);
+        assert_eq!(status["pending"], 2);
+        assert_eq!(status["minimumScore"], 0.4);
     }
 
     #[test]
@@ -607,6 +683,7 @@ mod tests {
 
         let collector = dataset(dir.path());
         assert!(collector.store.clips.is_empty());
+        assert_eq!(collector.wake_subscription(), 0);
         assert_eq!(collector.settings.minimum_score, 0.0);
     }
 
@@ -619,6 +696,7 @@ mod tests {
         )
         .unwrap();
         let mut collector = dataset(dir.path());
+        assert_eq!(collector.wake_subscription(), 0);
         assert_eq!(collector.status()["storageMiB"], DEFAULT_STORAGE_MIB);
         assert_eq!(collector.status()["maxStorageMiB"], MAX_STORAGE_MIB);
         assert_eq!(
@@ -643,5 +721,29 @@ mod tests {
         assert_eq!(reopened.status()["storageMiB"], 6);
         assert_eq!(reopened.status()["storageLimitBytes"], 6 * store::MIB);
         assert_eq!(reopened.status()["minimumScore"], 0.42);
+    }
+
+    #[test]
+    fn enabling_requires_room_for_both_the_setting_and_audio() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut plugin = dataset(dir.path());
+        plugin.store =
+            Store::open(&dir.path().join("clips"), 44 + store::FRAME_SAMPLES * 2).unwrap();
+        assert_eq!(
+            request(&mut plugin, "PUT", "/capture", json!({"enabled": true}))["status"],
+            409
+        );
+        assert_eq!(plugin.wake_subscription(), 0);
+        assert_eq!(dataset(dir.path()).wake_subscription(), 0);
+    }
+
+    #[test]
+    fn a_failed_settings_write_does_not_start_a_subscription() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut plugin = dataset(dir.path());
+        std::fs::create_dir(dir.path().join("capture.json")).unwrap();
+        assert!(plugin.collect(&json!({"enabled": true})).is_err());
+        assert_eq!(plugin.wake_subscription(), 0);
+        assert_eq!(plugin.status()["collecting"], false);
     }
 }
