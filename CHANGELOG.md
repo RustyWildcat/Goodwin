@@ -7,6 +7,7 @@
 - Speaker chat has a compact message field with a send button inside it. On narrow screens, Now keeps the chat title and settings on one line.
 - Companion bundles the dashboard, chat, settings and built-in plugin pages. Updates to these screens ship with the app. Third-party plugin screens open inside Companion in isolated frames.
 - On Android, Companion keeps profiles and device pages clear of the display cutout, status bar and system navigation bar.
+- Drag the handle at the top of the mobile menu down to close it in the web panel and Companion.
 
 - Home timers show a confirmation after the server accepts a request. If the response is lost, Retry keeps the same speaker, destination and timer. Phone layouts in OpenPencil include these fields and the shared home-server navigation.
 - Sound settings use a compact volume card. The panel and plugin UI kit share a slider with keyboard controls and a 48-pixel phone touch target.
@@ -82,6 +83,7 @@
 - В чате с колонкой появилось компактное поле сообщения с кнопкой отправки внутри. На узких экранах заголовок чата и его настройки помещаются в одну строку.
 - Companion включает свою главную, чат, настройки и страницы встроенных плагинов. Эти экраны обновляются вместе с приложением. Страницы сторонних плагинов открываются внутри Companion в изолированных рамках.
 - На Android профили и страницы устройств в Companion учитывают вырез экрана, строку состояния и системную панель навигации.
+- В мобильной веб-панели и Companion меню можно закрыть, потянув вниз за ручку.
 
 - После запуска домашнего таймера панель показывает подтверждение. При потере ответа кнопка «Повторить» сохраняет колонку, комнату и параметры таймера. Эти поля и общая навигация домашнего сервера добавлены в мобильные макеты OpenPencil.
 - В настройках звука стала компактнее карточка громкости. Ползунок веб-панели доступен плагинам, поддерживает клавиатуру и область касания высотой 48 px на телефонах.
