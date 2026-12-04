@@ -11,10 +11,8 @@ use goodwin_error::{Context, Result, bail, ensure};
 use reqwest::blocking::Client;
 
 use crate::checksum::Sha256Writer;
+use crate::station_profile::{RELEASE_REPO, StationProfile};
 
-const REPO: &str = "i7d3v3l0p3r/Goodwin";
-const ARCHIVE: &str = "goodwin-mini3-aarch64.tar.gz";
-const PREFIX: &str = "goodwin-mini3";
 const SUMS: &str = "SHA256SUMS";
 const PACKAGE_LIMIT: u64 = 128 * 1024 * 1024;
 const METADATA_LIMIT: u64 = 64 * 1024;
@@ -24,15 +22,22 @@ pub(crate) enum Source {
     Local(PathBuf),
 }
 
-pub(crate) fn prepare(source: Source, work: &Path, log: &impl Fn(String)) -> Result<String> {
+pub(crate) fn prepare(
+    source: Source,
+    work: &Path,
+    profile: &StationProfile,
+    log: &impl Fn(String),
+) -> Result<String> {
     let unpack = work.join("payload");
+    let name = profile.archive();
+    let prefix = profile.prefix();
     fs::create_dir_all(&unpack)?;
     let label = match source {
         Source::Latest => {
-            let archive = work.join(ARCHIVE);
-            let tag = download_release(work, log)?;
+            let archive = work.join(&name);
+            let tag = download_release(work, &name, log)?;
             log("Проверяем пакет Goodwin…".into());
-            unpack_archive(&archive, &unpack)?;
+            unpack_archive(&archive, &unpack, &prefix)?;
             tag
         }
         Source::Local(path) => {
@@ -45,30 +50,35 @@ pub(crate) fn prepare(source: Source, work: &Path, log: &impl Fn(String)) -> Res
             let archive = if path.is_file() {
                 path.clone()
             } else {
-                path.join(ARCHIVE)
+                path.join(&name)
             };
             if archive.is_file() {
                 let manifest = archive.with_file_name(SUMS);
-                if archive.file_name().is_some_and(|name| name == ARCHIVE) && manifest.is_file() {
-                    verify(&archive, ARCHIVE, &read_checksums(&manifest)?)?;
+                if archive
+                    .file_name()
+                    .is_some_and(|file| file == name.as_str())
+                    && manifest.is_file()
+                {
+                    verify(&archive, &name, &read_checksums(&manifest)?)?;
                 }
-                unpack_archive(&archive, &unpack)?;
+                unpack_archive(&archive, &unpack, &prefix)?;
             } else {
-                let nested = path.join(PREFIX);
+                let nested = path.join(&prefix);
                 let files = if !path.join("goodwin").is_file() && nested.is_dir() {
                     &nested
                 } else {
                     &path
                 };
-                copy_folder(files, &unpack)?;
+                copy_folder(files, &unpack, &name)?;
             }
             path.display().to_string()
         }
     };
+    profile.verify_binary(File::open(unpack.join("goodwin"))?)?;
     Ok(label)
 }
 
-fn download_release(work: &Path, log: &impl Fn(String)) -> Result<String> {
+fn download_release(work: &Path, archive_name: &str, log: &impl Fn(String)) -> Result<String> {
     let client = Client::builder()
         .tls_backend_preconfigured(crate::http_tls::client_config())
         .https_only(true)
@@ -77,7 +87,7 @@ fn download_release(work: &Path, log: &impl Fn(String)) -> Result<String> {
         .timeout(Duration::from_secs(240))
         .build()?;
     let release = client
-        .get(format!("https://github.com/{REPO}/releases/latest"))
+        .get(format!("https://github.com/{RELEASE_REPO}/releases/latest"))
         .timeout(Duration::from_secs(30))
         .send()
         .and_then(reqwest::blocking::Response::error_for_status)
@@ -85,15 +95,15 @@ fn download_release(work: &Path, log: &impl Fn(String)) -> Result<String> {
     let tag = release
         .url()
         .path()
-        .strip_prefix(&format!("/{REPO}/releases/tag/"))
+        .strip_prefix(&format!("/{RELEASE_REPO}/releases/tag/"))
         .filter(|tag| release.url().host_str() == Some("github.com") && release_tag(tag))
         .context("GitHub не вернул тег последнего релиза Goodwin")?
         .to_owned();
     log(format!("Найден релиз {tag}. Скачиваем пакет…"));
-    for (name, limit) in [(SUMS, METADATA_LIMIT), (ARCHIVE, PACKAGE_LIMIT)] {
+    for (name, limit) in [(SUMS, METADATA_LIMIT), (archive_name, PACKAGE_LIMIT)] {
         let response = client
             .get(format!(
-                "https://github.com/{REPO}/releases/download/{tag}/{name}"
+                "https://github.com/{RELEASE_REPO}/releases/download/{tag}/{name}"
             ))
             .send()
             .and_then(reqwest::blocking::Response::error_for_status)
@@ -102,8 +112,8 @@ fn download_release(work: &Path, log: &impl Fn(String)) -> Result<String> {
         copy_limited(response, &work.join(name), limit)?;
     }
     verify(
-        &work.join(ARCHIVE),
-        ARCHIVE,
+        &work.join(archive_name),
+        archive_name,
         &read_checksums(&work.join(SUMS))?,
     )?;
     Ok(tag)
@@ -121,7 +131,7 @@ fn release_tag(tag: &str) -> bool {
     })
 }
 
-fn unpack_archive(source: &Path, output: &Path) -> Result<()> {
+fn unpack_archive(source: &Path, output: &Path, prefix: &str) -> Result<()> {
     let input = File::open(source)?;
     ensure!(
         input.metadata()?.len() <= PACKAGE_LIMIT,
@@ -130,6 +140,7 @@ fn unpack_archive(source: &Path, output: &Path) -> Result<()> {
     let mut archive = tar::Archive::new(GzDecoder::new(input));
     let mut seen = HashSet::new();
     let mut left = PACKAGE_LIMIT;
+    let directory = format!("{prefix}/");
     for (index, entry) in archive.entries()?.enumerate() {
         let entry = entry?;
         ensure!(index < 32 && entry.size() <= left, "Пакет слишком большой");
@@ -137,13 +148,13 @@ fn unpack_archive(source: &Path, output: &Path) -> Result<()> {
         let path = entry.path_bytes();
         let path = std::str::from_utf8(&path)?;
         let kind = entry.header().entry_type();
-        if kind.is_dir() && path.trim_end_matches('/') == PREFIX {
+        if kind.is_dir() && path.trim_end_matches('/') == prefix {
             continue;
         }
         ensure!(kind.is_file(), "В пакете есть специальный файл: {path}");
-        let name = path
-            .strip_prefix("goodwin-mini3/")
-            .with_context(|| format!("Неожиданный путь в пакете: {path}"))?;
+        let name = path.strip_prefix(&directory).with_context(|| {
+            format!("Для этой Станции ожидается каталог {directory}, в пакете: {path}")
+        })?;
         ensure!(seen.insert(name.to_owned()), "Повторяющийся файл: {name}");
         if matches!(name, "README.md" | "LICENSE" | "start.sh") {
             continue;
@@ -164,14 +175,14 @@ fn unpack_archive(source: &Path, output: &Path) -> Result<()> {
     verify(&output.join("goodwin"), "goodwin", &sums)
 }
 
-fn copy_folder(source: &Path, output: &Path) -> Result<()> {
+fn copy_folder(source: &Path, output: &Path, archive_name: &str) -> Result<()> {
     let manifest = source.join(SUMS);
     let sums = manifest
         .is_file()
         .then(|| read_checksums(&manifest))
         .transpose()?;
     let file = File::open(source.join("goodwin")).with_context(|| {
-        format!("В папке нет файла goodwin. Выберите папку с архивом {ARCHIVE} или распакованной сборкой")
+        format!("В папке нет файла goodwin. Выберите папку с архивом {archive_name} или распакованной сборкой")
     })?;
     let dest = output.join("goodwin");
     copy_limited(file, &dest, PACKAGE_LIMIT)?;
@@ -243,17 +254,6 @@ fn verify(path: &Path, name: &str, sums: &HashMap<String, String>) -> Result<()>
 pub(crate) fn build_payload(work: &Path, model: Option<&str>) -> Result<u64> {
     let input = work.join("payload");
     let output = work.join("payload.tar.gz");
-    let mut header = [0; 20];
-    let valid_elf = File::open(input.join("goodwin"))?
-        .read_exact(&mut header)
-        .is_ok()
-        && &header[..6] == b"\x7fELF\x02\x01"
-        && header[18..20] == [0xb7, 0];
-    ensure!(
-        valid_elf,
-        "В пакете ожидается Linux-бинарник Goodwin для AArch64"
-    );
-
     let mut manifest = File::create(input.join(SUMS))?;
     let files = std::iter::once("goodwin")
         .chain(model.into_iter().flat_map(|name| [name, "wake-model.json"]));
@@ -276,11 +276,96 @@ pub(crate) fn build_payload(work: &Path, model: Option<&str>) -> Result<u64> {
 mod tests {
     use super::*;
 
+    fn mini3() -> &'static StationProfile {
+        StationProfile::from_board("bergamot").unwrap()
+    }
+
+    fn fixture_profile() -> StationProfile {
+        StationProfile {
+            id: "fixture".into(),
+            board: "fixture-board".into(),
+            target: mini3().target.clone(),
+            label: "Fixture Station".into(),
+            legacy_binaries: Default::default(),
+        }
+    }
+
     fn local_fixture(folder: &Path) {
-        let mut elf = [0; 20];
-        elf[..6].copy_from_slice(b"\x7fELF\x02\x01");
+        let mut elf = vec![0; 20];
+        elf[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+        elf[16] = 2;
         elf[18] = 0xb7;
+        elf.extend_from_slice(b"Goodwin/station-build/v1/mini3/aarch64-unknown-linux-musl\0");
         fs::write(folder.join("goodwin"), elf).unwrap();
+    }
+
+    #[test]
+    fn an_untagged_local_build_must_match_a_published_binary_byte_for_byte() {
+        let input = tempfile::tempdir().unwrap();
+        local_fixture(input.path());
+        let binary = input.path().join("goodwin");
+        let mut data = fs::read(&binary).unwrap();
+        data.truncate(20);
+        fs::write(&binary, &data).unwrap();
+        let mut profile = fixture_profile();
+        profile
+            .legacy_binaries
+            .insert("v0.1.0".into(), checksum(&binary).unwrap());
+        profile.verify_binary(File::open(&binary).unwrap()).unwrap();
+        data.push(0);
+        fs::write(&binary, data).unwrap();
+        assert!(profile.verify_binary(File::open(binary).unwrap()).is_err());
+    }
+
+    #[test]
+    fn archive_must_match_both_the_directory_and_the_compiled_profile() {
+        let other = fixture_profile();
+        let input = tempfile::tempdir().unwrap();
+        local_fixture(input.path());
+        let binary = input.path().join("goodwin");
+        let archives = tempfile::tempdir().unwrap();
+        let mut elf = fs::read(&binary).unwrap();
+        elf.truncate(20);
+        elf.extend_from_slice(b"Goodwin/station-build/v1/fixture/aarch64-unknown-linux-musl\0");
+        fs::write(&binary, elf).unwrap();
+        fs::write(
+            input.path().join(SUMS),
+            format!("{}  goodwin\n", checksum(&binary).unwrap()),
+        )
+        .unwrap();
+        for (profile, prefix, expected) in [
+            (&other, other.prefix(), None),
+            (
+                mini3(),
+                other.prefix(),
+                Some("ожидается каталог goodwin-mini3/"),
+            ),
+            (mini3(), mini3().prefix(), Some("метку профиля mini3")),
+        ] {
+            let mut archive = tar::Builder::new(GzEncoder::new(
+                File::create(archives.path().join(profile.archive())).unwrap(),
+                Compression::fast(),
+            ));
+            for name in ["goodwin", SUMS] {
+                archive
+                    .append_path_with_name(input.path().join(name), format!("{prefix}/{name}"))
+                    .unwrap();
+            }
+            archive.into_inner().unwrap().finish().unwrap();
+            let work = tempfile::tempdir().unwrap();
+            let result = prepare(
+                Source::Local(archives.path().into()),
+                work.path(),
+                profile,
+                &|_| {},
+            );
+            match expected {
+                Some(message) => assert!(result.unwrap_err().to_string().contains(message)),
+                None => {
+                    result.unwrap();
+                }
+            }
+        }
     }
 
     #[test]
@@ -289,29 +374,36 @@ mod tests {
         local_fixture(input.path());
         let unpacked = tempfile::tempdir().unwrap();
         let source = Source::Local(input.path().into());
-        prepare(source, unpacked.path(), &|_| {}).unwrap();
+        prepare(source, unpacked.path(), mini3(), &|_| {}).unwrap();
         build_payload(unpacked.path(), None).unwrap();
 
         let mut archive = tar::Builder::new(GzEncoder::new(
-            File::create(input.path().join(ARCHIVE)).unwrap(),
+            File::create(input.path().join(mini3().archive())).unwrap(),
             Compression::fast(),
         ));
         for name in ["goodwin", SUMS] {
             archive
                 .append_path_with_name(
                     unpacked.path().join("payload").join(name),
-                    format!("{PREFIX}/{name}"),
+                    format!("{}/{name}", mini3().prefix()),
                 )
                 .unwrap();
         }
         archive.into_inner().unwrap().finish().unwrap();
         let packed = tempfile::tempdir().unwrap();
-        prepare(Source::Local(input.path().into()), packed.path(), &|_| {}).unwrap();
+        prepare(
+            Source::Local(input.path().into()),
+            packed.path(),
+            mini3(),
+            &|_| {},
+        )
+        .unwrap();
         build_payload(packed.path(), None).unwrap();
         let selected_archive = tempfile::tempdir().unwrap();
         prepare(
-            Source::Local(input.path().join(ARCHIVE)),
+            Source::Local(input.path().join(mini3().archive())),
             selected_archive.path(),
+            mini3(),
             &|_| {},
         )
         .unwrap();
@@ -339,7 +431,13 @@ mod tests {
         binary.write_all(b"changed").unwrap();
         drop(binary);
         let work = tempfile::tempdir().unwrap();
-        let error = prepare(Source::Local(input.path().into()), work.path(), &|_| {}).unwrap_err();
+        let error = prepare(
+            Source::Local(input.path().into()),
+            work.path(),
+            mini3(),
+            &|_| {},
+        )
+        .unwrap_err();
         assert!(
             error
                 .to_string()
@@ -352,7 +450,10 @@ mod tests {
     #[ignore = "downloads the public Station package from GitHub"]
     fn latest_public_release_has_a_valid_station_package() {
         let work = tempfile::tempdir().unwrap();
-        let tag = prepare(Source::Latest, work.path(), &|line| println!("{line}")).unwrap();
+        let tag = prepare(Source::Latest, work.path(), mini3(), &|line| {
+            println!("{line}")
+        })
+        .unwrap();
         build_payload(work.path(), None).unwrap();
         assert!(release_tag(&tag));
         assert!(work.path().join("payload.tar.gz").is_file());

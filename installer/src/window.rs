@@ -10,7 +10,7 @@ use eframe::egui::{self, Color32, RichText};
 use crate::{
     discovery::{self, Station},
     package::Source,
-    station::{self, Address, InstallIssue, InstallStage, Installed, Model},
+    station::{self, Address, CheckedStation, InstallIssue, InstallStage, Installed, Model},
     wake_catalog::{Catalog, Runtime},
 };
 
@@ -42,8 +42,8 @@ pub(crate) struct InstallerWindow {
     catalog_worker: Option<Receiver<Result<Catalog, String>>>,
     catalog_error: Option<String>,
     worker: Option<Receiver<Event>>,
-    check_worker: Option<Receiver<Result<bool, InstallFailure>>>,
-    checked: Option<bool>,
+    check_worker: Option<Receiver<Result<CheckedStation, InstallFailure>>>,
+    checked: Option<CheckedStation>,
     target: Option<InstallTarget>,
     stage: Option<InstallStage>,
     log: Vec<String>,
@@ -120,11 +120,7 @@ fn failure_recovery(
             None,
             true,
         ),
-        Some(Issue::Unsupported) => (
-            "Выберите другую подготовленную Станцию Мини 3.",
-            None,
-            false,
-        ),
+        Some(Issue::Unsupported) => ("Проверьте модель и подготовку Станции.", None, false),
         Some(Issue::LocalPackage) => (
             "Выберите другой архив или папку со сборкой Goodwin. Можно сбросить выбор, чтобы скачать релиз.",
             Some(RecoveryAction::Package),
@@ -480,7 +476,7 @@ impl InstallerWindow {
     }
 
     fn wake_model_picker(&mut self, ui: &mut egui::Ui) {
-        let keep = if self.checked == Some(true) {
+        let keep = if self.checked.is_some_and(|station| station.installed) {
             "Оставить текущую модель"
         } else {
             "«Гудвин» Standard"
@@ -799,8 +795,15 @@ impl InstallerWindow {
                     ui.spinner();
                     ui.label("Проверяем ADB, права и совместимость Станции…");
                 });
-            } else if let Some(updated) = self.checked {
-                ui.label(RichText::new("Станция готова").color(ACCENT).strong());
+            } else if let Some(station) = self.checked {
+                ui.label(
+                    RichText::new(format!(
+                        "{} ({}) готова",
+                        station.profile.label, station.profile.board
+                    ))
+                    .color(ACCENT)
+                    .strong(),
+                );
                 ui.label(if let Some(path) = &self.local_build {
                     format!("Источник: {}", path.display())
                 } else {
@@ -809,7 +812,7 @@ impl InstallerWindow {
                 self.wake_model_picker(ui);
                 install = primary_action(
                     ui,
-                    if updated {
+                    if station.installed {
                         "Обновить Goodwin"
                     } else {
                         "Установить Goodwin"
@@ -1072,7 +1075,7 @@ impl InstallerWindow {
             return;
         };
         match worker.try_recv() {
-            Ok(Ok(updated)) => self.checked = Some(updated),
+            Ok(Ok(station)) => self.checked = Some(station),
             Ok(Err(error)) => self.failure = Some(error),
             Err(TryRecvError::Disconnected) => {
                 self.failure =
@@ -1259,10 +1262,15 @@ mod tests {
         assert!(visible_text(&pending, "Установить Goodwin").is_none());
         assert!(visible_text(&pending, "Обновить Goodwin").is_none());
 
-        send.send(Ok(true)).unwrap();
+        send.send(Ok(CheckedStation {
+            profile: crate::station_profile::StationProfile::from_board("bergamot").unwrap(),
+            installed: true,
+        }))
+        .unwrap();
         window.poll_check();
         draw(&mut window);
         let verified = draw(&mut window);
+        assert!(visible_text(&verified, "Станция Мини 3 (bergamot) готова").is_some());
         assert!(visible_text(&verified, "192.168.1.42:5555").is_some());
         assert!(visible_text(&verified, "Обновить Goodwin").is_some());
         assert!(visible_text(&verified, "Установить Goodwin").is_none());

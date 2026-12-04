@@ -14,6 +14,7 @@ use goodwin_error::{Context, Error, Result, bail, ensure, report};
 
 use crate::{
     package::{self, Source},
+    station_profile::StationProfile,
     wake_catalog::{Catalog, INT8_ONLY_MARKER, Runtime, tflite_marker},
 };
 
@@ -40,12 +41,12 @@ fn packaged_wake_runtime(binary: &[u8]) -> (&'static [Runtime], &'static str) {
 const PREFLIGHT: &str = r#"
 if [ "$(id -u)" != 0 ]; then
     echo ROOT_REQUIRED
-elif [ "$(uname -m)" != aarch64 ] || [ ! -x /etc/init.d/S95data-services ]; then
+elif [ ! -x /etc/init.d/S95data-services ]; then
     echo UNSUPPORTED_STATION
 elif [ -e /data/opt/.goodwin-install-lock ]; then
-    echo GOODWIN_STATION_RECOVERY
+    echo GOODWIN_STATION_RECOVERY "$(uname -m)"
 else
-    echo GOODWIN_STATION_READY
+    echo GOODWIN_STATION_READY "$(uname -m)"
 fi
 "#;
 
@@ -164,7 +165,7 @@ impl std::fmt::Display for InstallIssue {
             Self::Connection => "Станция недоступна через ADB",
             Self::Root => "Для установки на подготовленной Станции нужен ADB с правами root",
             Self::Unsupported => {
-                "Ожидается подготовленная Станция Мини 3 с поддержкой /data/init.d"
+                "Нужна поддерживаемая Станция с подготовленной службой /data/init.d"
             }
             Self::LocalPackage => "Не удалось подготовить локальную сборку",
             Self::Release => "Не удалось скачать или проверить релиз Goodwin",
@@ -224,7 +225,7 @@ pub(crate) enum InstallStage {
     Install,
 }
 
-fn connect(adb: &Adb<'_>, log: &impl Fn(String)) -> Result<bool> {
+fn connect(adb: &Adb<'_>, log: &impl Fn(String)) -> Result<(&'static StationProfile, bool)> {
     log(format!("Подключаемся к {}…", adb.serial));
     let output = adb.run(None, 25, ["connect", adb.serial])?;
     if !output.is_empty() {
@@ -234,17 +235,33 @@ fn connect(adb: &Adb<'_>, log: &impl Fn(String)) -> Result<bool> {
         adb.on_station(15, ["get-state"])?.trim() == "device",
         InstallIssue::Connection
     );
-    match adb.on_station(15, ["shell", PREFLIGHT])?.trim() {
+    let response = adb.on_station(15, ["shell", PREFLIGHT])?;
+    let (state, architecture) = response.trim().split_once(' ').unwrap_or((&response, ""));
+    let recovery = match state {
         "ROOT_REQUIRED" => {
             bail!(InstallIssue::Root)
         }
         "UNSUPPORTED_STATION" => {
             bail!(InstallIssue::Unsupported)
         }
-        "GOODWIN_STATION_RECOVERY" => Ok(true),
-        "GOODWIN_STATION_READY" => Ok(false),
+        "GOODWIN_STATION_RECOVERY" => true,
+        "GOODWIN_STATION_READY" => false,
         output => bail!("Не удалось проверить Станцию: {output}"),
-    }
+    };
+    let config = adb
+        .on_station(
+            15,
+            ["shell", "head -c 262145 /system/vendor/quasar/quasar.cfg"],
+        )
+        .context("Не удалось прочитать quasar.cfg на Станции")
+        .map_err(|e| InstallError::new(InstallIssue::Unsupported, e))?;
+    let profile = StationProfile::detect(config.as_bytes(), architecture)
+        .map_err(|e| InstallError::new(InstallIssue::Unsupported, e))?;
+    log(format!(
+        "{} ({}, {architecture})",
+        profile.label, profile.board
+    ));
+    Ok((profile, recovery))
 }
 
 fn already_installed(adb: &Adb<'_>) -> Result<bool> {
@@ -263,14 +280,24 @@ fn already_installed(adb: &Adb<'_>) -> Result<bool> {
 }
 
 #[cfg(feature = "gui")]
-pub(crate) fn check(adb: &Path, address: &Address) -> Result<bool> {
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CheckedStation {
+    pub profile: &'static StationProfile,
+    pub installed: bool,
+}
+
+#[cfg(feature = "gui")]
+pub(crate) fn check(adb: &Path, address: &Address) -> Result<CheckedStation> {
     let serial = address.serial();
     let adb = Adb {
         executable: adb,
         serial: &serial,
     };
-    connect(&adb, &|_| {})?;
-    already_installed(&adb)
+    let (profile, _) = connect(&adb, &|_| {})?;
+    Ok(CheckedStation {
+        profile,
+        installed: already_installed(&adb)?,
+    })
 }
 
 pub(crate) fn install(
@@ -322,23 +349,22 @@ pub(crate) fn install_with_progress(
         serial: &serial,
     };
     phase(InstallStage::Connect);
-    let recovery_needed = connect(&adb, &log)?;
+    let (profile, recovery_needed) = connect(&adb, &log)?;
 
     let work = tempfile::Builder::new().prefix("goodwin-").tempdir()?;
     let install_script = work.path().join("install-station.sh");
     fs::write(&install_script, INSTALL.replace("\r\n", "\n"))?;
-    if recovery_needed {
-        recover(&adb, &install_script, &log)?;
-    }
-
     phase(InstallStage::Package);
     let issue = if matches!(&source, Source::Local(_)) {
         InstallIssue::LocalPackage
     } else {
         InstallIssue::Release
     };
-    let source = package::prepare(source, work.path(), &log)
+    let source = package::prepare(source, work.path(), profile, &log)
         .map_err(|error| InstallError::new(issue, error))?;
+    if recovery_needed {
+        recover(&adb, &install_script, &log)?;
+    }
     let (choice, model_file) = if matches!(model, Model::Id(_)) || !already_installed(&adb)? {
         let payload = work.path().join("payload");
         let binary = fs::read(payload.join("goodwin"))?;

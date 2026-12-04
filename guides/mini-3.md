@@ -11,7 +11,9 @@ The Rust installer runs on Windows, Linux and macOS. It installs Goodwin on a pr
 3. Click **Установить Goodwin** or **Обновить Goodwin**. The installer verifies the Station package and any model download with SHA-256, starts the service and enables it at boot.
 4. After a fresh installation, click **Настроить Goodwin** and choose how to access the panel. Use a password to install the provider add-on and check text and voice replies.
 
-For local testing, open **Дополнительные настройки → Локальная сборка** and select an archive or a directory containing `goodwin-mini3-aarch64.tar.gz` or an extracted package. An unpackaged test build needs the AArch64 `goodwin` binary. If the directory contains `SHA256SUMS`, make sure it matches the local build. Click **Сбросить** in **Локальная сборка** to resume installing from GitHub.
+For local testing, open **Дополнительные настройки → Локальная сборка** and select an archive or a directory containing `goodwin-mini3-aarch64.tar.gz` or an extracted package. Build local packages with the `model-mini3` feature for `aarch64-unknown-linux-musl`. Both installers check the firmware's `common.deviceType` (`bergamot`), CPU architecture and binary profile before uploading files. If the directory contains `SHA256SUMS`, make sure it matches the local build. Click **Сбросить** in **Локальная сборка** to resume installing from GitHub.
+
+Official Mini 3 binaries through v0.8.0 predate profile tags. The installer identifies them by their published release binary's SHA-256, including when installing from disk. Rebuild older custom binaries with the current Station build script.
 
 Updates to the managed Station service reuse its data directory at `/data/opt/etc/goodwin` and keep its wake model selection by default, including models from older bundled releases. When there is room, the installer uploads and extracts the package in `/tmp`. If the startup check fails, it restores the previous version and restarts it if it was running.
 

@@ -40,15 +40,16 @@ Goodwin also has a standalone [ESP32-S3 N16R8 build](../firmware/esp32s3/README.
 It supports local «Гудвин» activation, push-to-talk, Wi-Fi setup and firmware updates from the panel.
 The Cargo target selects the platform backend. The build features
 `model-mini3` and `model-esp32s3-generic` select the model and its drivers.
-Each platform defaults to its supported model, so existing Mini 3 build commands
-continue to work. Both builds use the same Rust voice pipeline, panel contract,
-and Solid panel assets. `/api/capabilities` describes the selected model to the browser.
+Desktop builds default to the `native` profile with the default playback device
+and no hardware indicators. ESP-IDF defaults to `esp32s3-generic`.
+The shared panel reads the device, indicators and compiled wake runtimes from
+`/api/capabilities`. The Mini 3 build scripts select `model-mini3` explicitly.
 
 | Build | Target | Wake runtimes | Providers and add-ons | Audio and panel |
 | --- | --- | --- | --- | --- |
-| Mini 3 release | `aarch64-unknown-linux-musl` with `wake-tflite,wasm-plugins` | Standard and Micro ONNX, Micro INT8 TFLite | Native ARM64 and WASM | YIO microphone, ALSA playback, logo and clock indicators, panel events |
+| Mini 3 release | `aarch64-unknown-linux-musl` with `model-mini3,wake-tflite,wasm-plugins` | Standard and Micro ONNX, Micro INT8 TFLite | Native ARM64 and WASM | YIO microphone, ALSA playback, logo and clock indicators, panel events |
 | Mini 3 without TFLite | Same target, omit `wake-tflite` | Standard and Micro ONNX | Native ARM64, WASM with `wasm-plugins` | Same Station hardware and panel |
-| Mini 3 INT8-only | Same target, `--no-default-features --features wake-tflite,wasm-plugins` | Micro INT8 TFLite | Native ARM64 and WASM | Same Station hardware and panel |
+| Mini 3 INT8-only | Same target, `--no-default-features --features model-mini3,wake-tflite,wasm-plugins` | Micro INT8 TFLite | Native ARM64 and WASM | Same Station hardware and panel |
 | Native development | Linux x86-64 and Windows builds | Standard and Micro ONNX by default, optional Micro INT8 on Linux x86-64 | WASM is supported on Linux with `wasm-plugins` | Panel and test fixtures for Station audio |
 | ESP32-S3 N16R8 | `xtensa-esp32s3-espidf`, default firmware script | Bundled microWakeWord and LiveKit Micro INT8 catalog | WASM or built-in providers | I²S, push-to-talk, Wi-Fi setup, panel polling, OTA |
 | ESP32-S3 button-only | Same target with `--button-only` | None | WASM or built-in providers | Same ESP hardware and panel, activation by button |
@@ -76,7 +77,7 @@ On Linux, use [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) wit
 rustup target add aarch64-unknown-linux-musl wasm32-unknown-unknown
 python3 scripts/build-wake-tflite.py --target aarch64-musl
 python3 scripts/build-wasm-plugins.py
-cargo zigbuild --locked --release --features wake-tflite,wasm-plugins --target aarch64-unknown-linux-musl
+cargo zigbuild --locked --release --features model-mini3,wake-tflite,wasm-plugins --target aarch64-unknown-linux-musl
 ```
 
 The Station binary is `target/aarch64-unknown-linux-musl/release/goodwin`. The native binary runs the panel on a development computer. The live microphone and playback tests require a Station or an audio test fixture.
@@ -90,7 +91,7 @@ See the [native runtime notes](../native/README.md) for dependency pins, FFI own
 After building the panel and native runtime prerequisites above, build and package the INT8-only binary with cargo-zigbuild.
 
 ```sh
-cargo zigbuild --locked --release --no-default-features --features wake-tflite,wasm-plugins \
+cargo zigbuild --locked --release --no-default-features --features model-mini3,wake-tflite,wasm-plugins \
   --target aarch64-unknown-linux-musl --target-dir target/mini3-int8 \
   --config 'profile.release.package.goodwin.strip="symbols"'
 python3 scripts/package-station.py \
@@ -145,7 +146,7 @@ The runner returns the host command's exit code. The boot and scenario timeouts 
 
 #### Test the packaged Station in CI
 
-The **KUYASE Station** workflow builds the current checkout and runs the headless installer against a fresh `bergamot` guest. It sets a panel password, installs the OpenAI-compatible provider, saves the assistant settings and checks them after restarting the service. A manual voice request records a fixed multitone burst from the virtual microphone. The local provider checks the recorded waveform and returns a two-tone reply. The test listens for 750 Hz followed by 1250 Hz on the guest's stereo ALSA loopback through the hardware bridge.
+The **KUYASE Station** workflow builds the current checkout and runs the headless installer against a fresh `bergamot` guest. It checks the panel's Mini 3 capabilities, sets a password, installs the OpenAI-compatible provider and saves the assistant settings. It checks those settings after an update with the current wake model and again after restarting the service. A manual voice request records a fixed multitone burst from the virtual microphone. The local provider checks the recorded waveform and returns a two-tone reply. The test listens for 750 Hz followed by 1250 Hz on the guest's stereo ALSA loopback through the hardware bridge.
 
 Use a Windows x64 self-hosted runner with the `kuyase` label, PowerShell 7, the Mini 3 build toolchain above, and the Windows emulator dependencies. Set the following GitHub Actions repository variables to absolute paths outside the checkout.
 
@@ -169,7 +170,7 @@ python scripts/test-kuyase.py --board bergamot --image /path/to/bergamot-system.
 
 ### Profile Rust allocations
 
-Build with `--features hotpath-alloc` to collect allocation counts and bytes by function and thread. On Windows, `.\scripts\build-station.ps1 -ProfileAllocations` enables the feature in the Station build. For the Linux Station build, use `--features wake-tflite,wasm-plugins,hotpath-alloc`.
+Build with `--features hotpath-alloc` to collect allocation counts and bytes by function and thread. On Windows, `.\scripts\build-station.ps1 -ProfileAllocations` enables the feature in the Station build. For the Linux Station build, use `--features model-mini3,wake-tflite,wasm-plugins,hotpath-alloc`.
 
 Run a short profile and stop Goodwin normally to write the report.
 

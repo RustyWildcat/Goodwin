@@ -7,10 +7,12 @@ fn headless_installer_returns_the_panel_url_and_propagates_remote_failures() {
     let scratch = tempfile::tempdir().unwrap();
     let package = scratch.path().join("Local build");
     fs::create_dir(&package).unwrap();
-    let mut elf = [0; 20];
-    elf[..6].copy_from_slice(b"\x7fELF\x02\x01");
+    let mut elf = vec![0; 20];
+    elf[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+    elf[16] = 2;
     elf[18] = 0xb7;
-    fs::write(package.join("goodwin"), elf).unwrap();
+    elf.extend_from_slice(b"Goodwin/station-build/v1/mini3/aarch64-unknown-linux-musl\0");
+    fs::write(package.join("goodwin"), &elf).unwrap();
 
     let adb = scratch.path().join("mock adb");
     fs::write(
@@ -30,11 +32,12 @@ case "$3" in
         case "$4" in
             *GOODWIN_STATION_READY*)
                 if [ "$MOCK_RECOVERY_STATUS" = skip ]; then
-                    echo GOODWIN_STATION_READY
+                    echo GOODWIN_STATION_READY aarch64
                 else
-                    echo GOODWIN_STATION_RECOVERY
+                    echo GOODWIN_STATION_RECOVERY aarch64
                 fi
                 ;;
+            *quasar.cfg) printf '{"common":{"deviceType":"%s"}}' "$MOCK_BOARD" ;;
             *config.json*)
                 [ "$MOCK_RECOVERY_STATUS" = skip ] || [ -f "$MOCK_RECOVERED" ]
                 echo update
@@ -73,13 +76,14 @@ esac
     .unwrap();
     fs::set_permissions(&adb, fs::Permissions::from_mode(0o700)).unwrap();
 
-    let run = |status: &str, tmp_kib: &str, upload_parent: &str, recovery: &str| {
+    let run = |status: &str, tmp_kib: &str, upload_parent: &str, recovery: &str, board: &str| {
         Command::new(env!("CARGO_BIN_EXE_goodwin-installer"))
             .args(["install", "station.local:5556", "--model", "keep", "--adb"])
             .arg(&adb)
             .arg("--package")
             .arg(&package)
             .env("MOCK_INSTALL_STATUS", status)
+            .env("MOCK_BOARD", board)
             .env("MOCK_TMP_KIB", tmp_kib)
             .env("MOCK_UPLOAD_PARENT", upload_parent)
             .env("MOCK_RECOVERY_STATUS", recovery)
@@ -89,7 +93,7 @@ esac
             .output()
             .unwrap()
     };
-    let success = run("0", "65536", "/tmp", "skip");
+    let success = run("0", "65536", "/tmp", "skip", "bergamot");
     assert!(
         success.status.success(),
         "{}",
@@ -98,17 +102,25 @@ esac
     assert_eq!(success.stdout, b"http://station.local:8787/\n");
     assert!(String::from_utf8_lossy(&success.stderr).contains("mock ADB connected"));
 
-    let failure = run("2", "0", "/data/opt", "skip");
+    let failure = run("2", "0", "/data/opt", "skip", "bergamot");
     assert_eq!(failure.status.code(), Some(1));
     assert!(failure.stdout.is_empty());
     assert!(String::from_utf8_lossy(&failure.stderr).contains("завершился с кодом 2"));
 
-    let locked = run("0", "65536", "/tmp", "1");
+    let locked = run("0", "65536", "/tmp", "1", "bergamot");
     assert_eq!(locked.status.code(), Some(1));
     assert!(locked.stdout.is_empty());
     assert!(String::from_utf8_lossy(&locked.stderr).contains("Другая установка ещё идёт"));
 
-    let recovered = run("0", "65536", "/tmp", "0");
+    let unknown = run("0", "65536", "/tmp", "0", "pickle");
+    assert!(String::from_utf8_lossy(&unknown.stderr).contains("Неизвестная плата Станции: pickle"));
+    assert!(!scratch.path().join("recovered").exists());
+    fs::write(package.join("goodwin"), &elf[..20]).unwrap();
+    let incompatible = run("0", "65536", "/tmp", "0", "bergamot");
+    assert!(String::from_utf8_lossy(&incompatible.stderr).contains("метку профиля mini3"));
+    assert!(!scratch.path().join("recovered").exists());
+    fs::write(package.join("goodwin"), elf).unwrap();
+    let recovered = run("0", "65536", "/tmp", "0", "bergamot");
     assert!(
         recovered.status.success(),
         "{}",

@@ -1,0 +1,20 @@
+[
+  {
+    "id": "mini3",
+    "board": "bergamot",
+    "target": "aarch64-unknown-linux-musl",
+    "label": "Станция Мини 3",
+    "legacy_binaries": {
+      "v0.8.0": "7b18567018a9b5cb89f0b815284520efbdf60e692ab6197be518c985aeb329ba",
+      "v0.7.1": "beda7cfe6f8462a1d96aeba9f2ea1c6886b0263c0d4c312bd3dbbcd8d564b796",
+      "v0.6.1": "7e01f5a9f332520794fe22719fb3d0b7bdd3a41f764c1dc864675bdac8c1d22d",
+      "v0.6.0": "87fe22b3dd995ac57ee624039c5af37294ae3a3f1a96b7ed1b0f62f3eaa60fe6",
+      "v0.5.0": "de6c65aa906ed0bb8a6531f67ff8bfdb8ed46906a5413159016a2be3b45cb9fc",
+      "v0.4.0": "9c5aad3b7f57635d5e44596266d0a508ef90e54f9870fda28a50b02103287297",
+      "v0.3.1": "fb9a4702898e264c45432679ba9744819386f44ef9f9f73ba883f8dcfbc03890",
+      "v0.2.0": "f6e03faf050660a8ea9ed046fb8937c681ceb66e24be6c4dda3732957e7599bf",
+      "v0.1.0": "2de16d66ecd1e33d234a02c6869175d5e95f3b0e1f01fac254c814e76cc6b2b2",
+      "v0.0.1": "75c935b3d1ec3c77369045780a93608977a56969230deca9ce40619fb43489e6"
+    }
+  }
+]

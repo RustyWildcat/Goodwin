@@ -81,7 +81,7 @@ jobs:
           linker="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld"
           # Keep Rust's Cortex-A53 erratum workaround when linking the Station binary.
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C linker=$linker -C linker-flavor=ld.lld" \
-            cargo zigbuild --locked -p goodwin --bin goodwin --features wake-tflite,wasm-plugins \
+            cargo zigbuild --locked -p goodwin --bin goodwin --features model-mini3,wake-tflite,wasm-plugins \
               --config 'profile.release.package.goodwin.strip="symbols"' --release --target "$target"
 
           python scripts/package-station.py --output target/release-assets/goodwin-mini3-aarch64.tar.gz

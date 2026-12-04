@@ -25,6 +25,13 @@ mod wake_bench;
     hotpath::main(report = "functions-alloc,threads")
 )]
 pub(crate) async fn run() -> Result<()> {
+    std::hint::black_box(concat!(
+        "Goodwin/station-build/v1/",
+        env!("GOODWIN_MODEL"),
+        "/",
+        env!("GOODWIN_BUILD_TARGET"),
+        "\0"
+    ));
     #[cfg(all(feature = "wasm-plugins", target_os = "linux"))]
     std::hint::black_box("goodwin.plugins.wamr.v1");
     let args: Vec<_> = env::args_os().skip(1).collect();

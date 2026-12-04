@@ -4,6 +4,7 @@
 
 ### English
 
+- The installer selects the Mini 3 package from the Station's board ID and checks the binary before uploading it. Panel updates also verify the board and build target. Desktop builds report their own profile and hardware capabilities.
 - The headless installer accepts a local wake-model release with `--model-dir` and can install on a prepared Station with an empty `/data`. The KUYASE CI scenario checks first-time installation, settings after restart and the audio reply on an emulated Mini 3.
 - Developers can run a host test against an isolated Mini 3 guest in KUYASE on Linux and Windows.
 - Goodwin Companion for Android and iOS can control the speaker microphone, voice requests and supported volume settings. Server owners can select a home, manage rooms and set a timer for a paired speaker’s room from the app.
@@ -30,6 +31,7 @@
 
 ### Русский
 
+- Установщик выбирает пакет Мини 3 по идентификатору платы и проверяет бинарник до передачи на Станцию. Обновления из панели также проверяют плату и целевую сборку. Сборка для компьютера сообщает панели собственный профиль и возможности.
 - Headless-установщик принимает локальный релиз wake-моделей через `--model-dir` и устанавливает Goodwin на подготовленную Станцию с пустым `/data`. Сценарий CI в КУЯСЭ проверяет первую установку, сохранение настроек после перезапуска и звук ответа на эмулируемой Мини 3.
 - На Linux и Windows можно запустить тест с компьютера на изолированной Мини 3 в эмуляторе КУЯСЭ.
 - В Goodwin Companion для Android и iOS можно управлять микрофоном, запускать и останавливать голосовые запросы и менять громкость на поддерживаемых колонках. Владелец сервера может выбрать дом, добавить комнату и поставить таймер в комнате привязанной колонки.

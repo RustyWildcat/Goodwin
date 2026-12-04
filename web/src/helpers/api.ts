@@ -13,6 +13,7 @@ export interface DeviceCapabilities {
   activation?: string[];
   platform: string;
   device: string;
+  indicators?: string[];
   wake_runtimes: string[];
   wake_catalog?: boolean;
   panel_updates: "events" | "poll";

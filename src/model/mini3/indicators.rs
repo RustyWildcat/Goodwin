@@ -48,7 +48,7 @@ struct Worker {
 
 impl Indicators {
     pub(crate) fn new() -> Self {
-        if cfg!(test) {
+        if cfg!(test) || !cfg!(goodwin_model = "mini3") {
             return Self { worker: None };
         }
         let worker = Hardware::detect().and_then(|hardware| {

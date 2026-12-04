@@ -16,6 +16,9 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 
 use super::{VERSION, newer, version_parts};
 use crate::checksum::Sha256Writer;
+#[path = "../../shared/station_profile.rs"]
+mod station_profile;
+use station_profile::{RELEASE_REPO, StationProfile};
 
 const BIN: &str = "/data/opt/bin/goodwin";
 const DATA: &str = "/data/opt/etc/goodwin";
@@ -24,8 +27,6 @@ const PID_FILE: &str = "/tmp/goodwin.pid";
 const OPT: &str = "/data/opt";
 const LOCK: &str = "/data/opt/.goodwin-core-update.lock";
 const JOB: &str = "/data/opt/.goodwin-core-update.json";
-const REPO: &str = "i7d3v3l0p3r/Goodwin";
-const ARCHIVE: &str = "goodwin-mini3-aarch64.tar.gz";
 const PACKAGE_LIMIT: u64 = 128 * 1024 * 1024;
 const METADATA_LIMIT: u64 = 64 * 1024;
 
@@ -51,6 +52,19 @@ fn installed_executable(path: &str) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
+fn installed_profile() -> Result<&'static StationProfile> {
+    let mut config = Vec::new();
+    File::open("/system/vendor/quasar/quasar.cfg")?
+        .take(262145)
+        .read_to_end(&mut config)?;
+    let profile = StationProfile::detect(&config, env::consts::ARCH)?;
+    ensure!(
+        profile.id == env!("GOODWIN_MODEL") && profile.target == env!("GOODWIN_BUILD_TARGET"),
+        "The installed Goodwin build does not match the Station board"
+    );
+    Ok(profile)
+}
+
 pub(super) fn supported(dir: &Path) -> bool {
     installed_executable(BIN)
         && installed_executable(INIT)
@@ -64,6 +78,7 @@ pub(super) fn supported(dir: &Path) -> bool {
             .is_some_and(|(a, b)| a == b)
         && fs::read_to_string(PID_FILE)
             .is_ok_and(|pid| pid.trim().parse() == Ok(std::process::id()))
+        && installed_profile().is_ok()
 }
 
 fn lock_file() -> io::Result<File> {
@@ -119,7 +134,7 @@ pub(super) fn latest() -> Result<String> {
 
 fn latest_version(client: &Client) -> Result<String> {
     let url = client
-        .head(format!("https://github.com/{REPO}/releases/latest"))
+        .head(format!("https://github.com/{RELEASE_REPO}/releases/latest"))
         .timeout(Duration::from_secs(15))
         .send()?
         .error_for_status()?
@@ -127,7 +142,7 @@ fn latest_version(client: &Client) -> Result<String> {
         .clone();
     let version = url
         .path()
-        .strip_prefix(&format!("/{REPO}/releases/tag/v"))
+        .strip_prefix(&format!("/{RELEASE_REPO}/releases/tag/v"))
         .filter(|version| url.host_str() == Some("github.com") && version_parts(version).is_some())
         .context("Could not determine the latest stable Goodwin release")?;
     Ok(version.to_owned())
@@ -155,6 +170,7 @@ pub(super) async fn start(version: String) -> Result<bool> {
 
 pub(crate) fn run_worker(version: &str) -> Result<()> {
     ensure!(newer(version, VERSION), "Invalid update version");
+    let profile = installed_profile()?;
     let lock = lock_file()?;
     match lock.try_lock() {
         Ok(()) => {}
@@ -180,7 +196,7 @@ pub(crate) fn run_worker(version: &str) -> Result<()> {
             latest_version(&client)? == version,
             "The latest release changed"
         );
-        prepare(&client, version, upload.path())?;
+        prepare(&client, version, upload.path(), profile)?;
         let script = upload.path().join("install-station.sh");
         fs::write(
             &script,
@@ -213,8 +229,9 @@ pub(crate) fn run_worker(version: &str) -> Result<()> {
     result.map(|_| ())
 }
 
-fn prepare(client: &Client, version: &str, dir: &Path) -> Result<()> {
-    let base = format!("https://github.com/{REPO}/releases/download/v{version}");
+fn prepare(client: &Client, version: &str, dir: &Path, profile: &StationProfile) -> Result<()> {
+    let asset = profile.archive();
+    let base = format!("https://github.com/{RELEASE_REPO}/releases/download/v{version}");
     let mut manifest = String::new();
     client
         .get(format!("{base}/SHA256SUMS"))
@@ -228,7 +245,7 @@ fn prepare(client: &Client, version: &str, dir: &Path) -> Result<()> {
     );
     let mut hashes = manifest.lines().filter_map(|line| {
         let (hash, name) = line.split_once(' ')?;
-        (name.strip_prefix([' ', '*'])? == ARCHIVE).then_some(hash)
+        (name.strip_prefix([' ', '*'])? == asset).then_some(hash)
     });
     let hash = hashes
         .next()
@@ -242,7 +259,7 @@ fn prepare(client: &Client, version: &str, dir: &Path) -> Result<()> {
 
     let mut archive = tempfile::tempfile_in(dir)?;
     let response = client
-        .get(format!("{base}/{ARCHIVE}"))
+        .get(format!("{base}/{asset}"))
         .send()?
         .error_for_status()?;
     let size = io::copy(&mut response.take(PACKAGE_LIMIT + 1), &mut archive)?;
@@ -257,35 +274,26 @@ fn prepare(client: &Client, version: &str, dir: &Path) -> Result<()> {
     archive.rewind()?;
 
     let binary = dir.join("goodwin");
+    let entry_name = format!("{}/goodwin", profile.prefix());
     let mut tar = tar::Archive::new(GzDecoder::new(archive).take(PACKAGE_LIMIT + 1));
     let mut found = false;
     for entry in tar.entries()?.raw(true) {
         let mut entry = entry?;
-        if entry.path_bytes() == b"goodwin-mini3/goodwin".as_slice() {
+        if entry.path_bytes() == entry_name.as_bytes() {
             ensure!(
                 !found && entry.header().entry_type().is_file(),
                 "Invalid executable entry"
             );
-            let mut header = [0; 20];
-            entry.read_exact(&mut header)?;
-            ensure!(
-                &header[..6] == b"\x7fELF\x02\x01" && header[18..20] == [0xb7, 0],
-                "Expected an AArch64 ELF executable"
-            );
             let mut file = File::create(&binary)?;
-            use std::io::Write;
-            file.write_all(&header)?;
-            let rest = io::copy(&mut entry, &mut file)?;
-            ensure!(
-                rest + header.len() as u64 == entry.size(),
-                "Truncated Goodwin executable"
-            );
+            let size = io::copy(&mut entry, &mut file)?;
+            ensure!(size == entry.size(), "Truncated Goodwin executable");
             file.set_permissions(fs::Permissions::from_mode(0o755))?;
             file.sync_all()?;
             found = true;
         }
     }
     ensure!(found, "Goodwin executable is missing");
+    profile.verify_binary(File::open(&binary)?)?;
     let output = Command::new(binary).arg("--version").output()?;
     ensure!(
         output.status.success() && std::str::from_utf8(&output.stdout)?.trim() == version,

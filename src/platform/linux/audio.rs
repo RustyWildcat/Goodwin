@@ -4,7 +4,6 @@ use tokio::process::Command;
 
 use crate::model;
 
-#[cfg(goodwin_model = "mini3")]
 pub(crate) mod yio;
 
 #[derive(Clone)]

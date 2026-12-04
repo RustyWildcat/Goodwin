@@ -109,7 +109,7 @@ python "%~dp0zig-tool.py" ar %*
     $previous['CARGO_ENCODED_RUSTFLAGS'] = [Environment]::GetEnvironmentVariable('CARGO_ENCODED_RUSTFLAGS', 'Process')
     # Cargo separates encoded flags with ASCII unit separators, preserving paths with spaces.
     $env:CARGO_ENCODED_RUSTFLAGS = (@('-C', "linker=$linker", '-C', 'linker-flavor=ld.lld') -join [char]31)
-    $features = 'goodwin/wake-tflite,goodwin/wasm-plugins'
+    $features = 'goodwin/model-mini3,goodwin/wake-tflite,goodwin/wasm-plugins'
     if ($ProfileAllocations) {
         $features += ',goodwin/hotpath-alloc'
     }

@@ -9,12 +9,20 @@ fn main() {
     let mini3 = env::var_os("CARGO_FEATURE_MODEL_MINI3").is_some();
     let esp_generic = env::var_os("CARGO_FEATURE_MODEL_ESP32S3_GENERIC").is_some();
     let model = match (esp, mini3, esp_generic) {
-        (false, _, false) => "mini3",
+        (false, true, false) => "mini3",
+        (false, false, false) => "native",
         (true, false, _) => "esp32s3-generic",
         _ => panic!("Select one model compatible with the platform"),
     };
-    println!("cargo:rustc-check-cfg=cfg(goodwin_model, values(\"mini3\", \"esp32s3-generic\"))");
+    println!(
+        "cargo:rustc-check-cfg=cfg(goodwin_model, values(\"native\", \"mini3\", \"esp32s3-generic\"))"
+    );
     println!("cargo:rustc-cfg=goodwin_model=\"{model}\"");
+    println!("cargo:rustc-env=GOODWIN_MODEL={model}");
+    println!(
+        "cargo:rustc-env=GOODWIN_BUILD_TARGET={}",
+        env::var("TARGET").unwrap()
+    );
 
     if esp {
         assert_eq!(

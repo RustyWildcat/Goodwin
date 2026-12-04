@@ -218,10 +218,17 @@ def run(args, artifacts):
                        check=True, stdout=log, stderr=subprocess.STDOUT)
     stage("panel setup")
     panel = Panel(int(guest("forward", "tcp:0", "tcp:8787")))
+    capabilities = panel.request("/api/capabilities")
+    require(capabilities["device"] == "mini3" and capabilities["indicators"] == ["logo", "clock"],
+            "unexpected Mini 3 hardware profile")
+    require(set(capabilities["wake_runtimes"]) == {
+        "livekit-v2-standard-onnx", "livekit-v2-micro-onnx", "livekit-v2-micro-tflite"
+    }, "unexpected release wake runtimes")
     require(b"<html" in panel.request("/").lower(), "missing panel HTML")
     require(panel.request("/api/access")["setup_required"], "expected a fresh installation")
     password = secrets.token_urlsafe(24)
     panel.request("/api/setup", "POST", {"password": password, "confirmation": password})
+    require(panel.request("/api/core-update")["supported"], "managed Mini 3 profile cannot update")
     stage("configure provider")
     panel.request("/api/plugin-packages", "POST", args.plugin.read_bytes())
     with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as provider:
@@ -240,6 +247,14 @@ def run(args, artifacts):
             for name, model in (("transcription", "fixture-stt"), ("chat", "fixture-chat"), ("speech", "fixture-tts")):
                 pipeline[name] = {"provider": provider_id, "selection": {"model": model}}
             panel.request("/api/settings", "PUT", {"settings": settings})
+            stage("update with the installed wake model")
+            model_path = "/data/opt/etc/goodwin/wake-model.json"
+            selection = guest("shell", "sha256sum", model_path)
+            with (artifacts / "update.log").open("wb") as log:
+                subprocess.run([args.installer, "install", serial, "--adb", adb[0], "--package", args.station,
+                                "--model", "keep"], check=True, stdout=log, stderr=subprocess.STDOUT)
+            require(panel.request("/api/state")["settings"] == settings, "settings changed across update")
+            require(guest("shell", "sha256sum", model_path) == selection, "wake selection changed across update")
             stage("restart and verify settings")
             old_pid = guest("shell", "cat /tmp/goodwin.pid")
             guest("shell", "/data/init.d/S96goodwin restart")

@@ -7,6 +7,8 @@ mod discovery;
 mod http_tls;
 mod package;
 mod station;
+#[path = "../../shared/station_profile.rs"]
+mod station_profile;
 #[path = "../../shared/wake_catalog.rs"]
 mod wake_catalog;
 #[cfg(feature = "gui")]

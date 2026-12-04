@@ -78,9 +78,7 @@ fn station_from_records(
     name: Option<&str>,
     addresses: impl IntoIterator<Item = IpAddr>,
 ) -> Option<Station> {
-    if !platform.is_some_and(|value| value.eq_ignore_ascii_case("bergamot")) {
-        return None;
-    }
+    let profile = crate::station_profile::StationProfile::from_board(platform?)?;
     let address = addresses
         .into_iter()
         .filter(|address| {
@@ -99,7 +97,7 @@ fn station_from_records(
     Some(Station {
         address,
         name: if name.trim().is_empty() {
-            "Станция Мини 3"
+            &profile.label
         } else {
             name.trim()
         }
