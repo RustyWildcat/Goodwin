@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-04
+
 ### English
 
 - Speaker chat has a compact message field with a send button inside it. On narrow screens, Now keeps the chat title and settings on one line.
