@@ -1,0 +1,4 @@
+# OpenDesign maintains these files for the local installation.
+/.od-generated.json
+/.file-versions/
+/node_modules/
