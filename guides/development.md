@@ -39,7 +39,7 @@ python scripts/export-logo.py
 Goodwin also has a standalone [ESP32-S3 N16R8 build](../firmware/esp32s3/README.md).
 It supports local «Гудвин» activation, push-to-talk, Wi-Fi setup and firmware updates from the panel.
 The Cargo target selects the platform backend. The build features
-`model-lite`, `model-mini2`, `model-mini2nc`, `model-mini3` and `model-esp32s3-generic` select the model and its drivers.
+`model-lite`, `model-lite2`, `model-lite2nc`, `model-mini2`, `model-mini2nc`, `model-mini3` and `model-esp32s3-generic` select the model and its drivers.
 Desktop builds default to the `native` profile with the default playback device
 and no hardware indicators. ESP-IDF defaults to `esp32s3-generic`.
 The shared panel reads the device, indicators and compiled wake runtimes from
@@ -50,6 +50,8 @@ The shared panel reads the device, indicators and compiled wake runtimes from
 | Mini 2 with clock | `aarch64-unknown-linux-musl` with `model-mini2,wake-tflite,wasm-plugins` | Standard and Micro ONNX, Micro INT8 TFLite | Native ARM64 and WASM | YIO microphone, default ALSA route, ring and clock |
 | Mini 2 without clock | Same target with `model-mini2nc,wake-tflite,wasm-plugins` | Standard and Micro ONNX, Micro INT8 TFLite | Native ARM64 and WASM | YIO microphone, speakers ALSA route, ring |
 | Lite (1st gen) | Same target with `model-lite,wake-tflite,wasm-plugins` | Standard and Micro ONNX, Micro INT8 TFLite | Native ARM64 and WASM | YIO microphone, default ALSA route, three-pixel ring |
+| Lite 2 with clock | Same target with `model-lite2,wake-tflite,wasm-plugins` | Standard and Micro ONNX, Micro INT8 TFLite | Native ARM64 and WASM | YIO microphone, speakers ALSA route, three-pixel ring and 36-segment clock |
+| Lite 2 without clock | Same target with `model-lite2nc,wake-tflite,wasm-plugins` | Standard and Micro ONNX, Micro INT8 TFLite | Native ARM64 and WASM | YIO microphone, speakers ALSA route, three-pixel ring |
 | Mini 3 release | `aarch64-unknown-linux-musl` with `model-mini3,wake-tflite,wasm-plugins` | Standard and Micro ONNX, Micro INT8 TFLite | Native ARM64 and WASM | YIO microphone, ALSA playback, logo and clock indicators, panel events |
 | Mini 3 without TFLite | Same target, omit `wake-tflite` | Standard and Micro ONNX | Native ARM64, WASM with `wasm-plugins` | Same Station hardware and panel |
 | Mini 3 INT8-only | Same target, `--no-default-features --features model-mini3,wake-tflite,wasm-plugins` | Micro INT8 TFLite | Native ARM64 and WASM | Same Station hardware and panel |
@@ -72,7 +74,7 @@ rustup target add aarch64-unknown-linux-musl wasm32-unknown-unknown
 .\scripts\build-station.ps1
 ```
 
-Choose `lite` for the first-generation Lite, `mini2` for the Mini 2 with a clock or `mini2nc` for the Mini 2 without one. On Windows run `./scripts/build-station.ps1 -StationProfile <profile>` followed by `python scripts/package-station.py --profile <profile>`. The archive is `target/goodwin-<profile>-aarch64.tar.gz`. On Linux select the corresponding `model-<profile>` Cargo feature and pass the profile to the packager. Package each profile before building another in the same target directory.
+Choose `lite` for the first-generation Lite. Choose `lite2` or `mini2` for models with a clock and `lite2nc` or `mini2nc` for their clockless variants. On Windows run `./scripts/build-station.ps1 -StationProfile <profile>` followed by `python scripts/package-station.py --profile <profile>`. The archive is `target/goodwin-<profile>-aarch64.tar.gz`. On Linux select the corresponding `model-<profile>` Cargo feature and pass the profile to the packager. Package each profile before building another in the same target directory.
 
 The Windows script reuses installed panel dependencies while the Node.js version, platform, and npm lockfiles match. It also reuses the built panel while its inputs and generated files match. Pass `-CleanWebDependencies` to reinstall the dependencies and rebuild the panel.
 
@@ -151,7 +153,7 @@ The runner returns the host command's exit code. The boot and scenario timeouts 
 
 #### Test the packaged Station in CI
 
-The **KUYASE Station** workflow builds the current checkout and runs the headless installer against the selected Lite, Mini 2 or Mini 3 guest. It checks the panel's hardware capabilities, sets a password, installs the OpenAI-compatible provider and saves the assistant settings. It checks those settings after an update with the current wake model and again after restarting the service. A manual voice request records a fixed multitone burst from the virtual microphone. The local provider checks the recorded waveform and returns a two-tone reply. The test listens for 750 Hz followed by 1250 Hz on the guest's stereo ALSA loopback through the hardware bridge. On Mini 2 it also checks all six ring pixels during listening and after the reply. The clock variant starts with a 12:34 test pattern and must restore it at the end. On Lite it checks all three ring pixels during listening and playback, then verifies that their original brightness and firmware triggers return. On Lite and Mini 2, muting from the panel must close capture and unmuting must reconnect it.
+The **KUYASE Station** workflow builds the current checkout and runs the headless installer against the selected Lite, Lite 2, Mini 2 or Mini 3 guest. It checks the panel's hardware capabilities, sets a password, installs the OpenAI-compatible provider and saves the assistant settings. It checks those settings after an update with the current wake model and again after restarting the service. A manual voice request records a fixed multitone burst from the virtual microphone. The local provider checks the recorded waveform and returns a two-tone reply. The test listens for 750 Hz followed by 1250 Hz on the guest's stereo ALSA loopback through the hardware bridge. On Mini 2 it also checks all six ring pixels during listening and after the reply. The clock variant starts with a 12:34 test pattern and must restore it at the end. On Lite and Lite 2 it checks all three ring pixels during listening and playback, then verifies that their original brightness and firmware triggers return. On the clock-equipped Lite 2 it also checks restoration of all 36 segments, including the separator and upper strokes. On Lite, Lite 2 and Mini 2, muting from the panel must close capture and unmuting must reconnect it.
 
 Use a Windows x64 self-hosted runner with the `kuyase` label, PowerShell 7, the Mini 3 build toolchain above, and the Windows emulator dependencies. Set the following GitHub Actions repository variables to absolute paths outside the checkout.
 
@@ -161,7 +163,7 @@ Use a Windows x64 self-hosted runner with the `kuyase` label, PowerShell 7, the 
 | `KUYASE_PACKAGE` | Path to the pinned Windows headless KUYASE archive. |
 | `KUYASE_MODEL_DIR` | Directory containing `metadata.json` and `goodwin-micro-int8.tflite` from the same Goodwin-wakeword release (tested with v0.4.1). |
 
-Select `bergamot`, `yandexmini2`, `yandexmini2nc` or `yandexmicro` under **Actions → KUYASE Station → Run workflow**. Set `KUYASE_CI_ENABLED=true` to also test the default `bergamot` image on pushes to `master`. A missing image fails preflight with exit 66. Installation and audio failures fail the job. Download the `kuyase-<board>-*` artifact for the last stage, the installer output, guest serial log and Goodwin journal. Successful runs also include the observed input duration, provider calls and detected reply frequencies in `voice.json`.
+Select `bergamot`, `yandexmini2`, `yandexmini2nc`, `yandexmicro`, `plum` or `plumnc` under **Actions → KUYASE Station → Run workflow**. Set `KUYASE_CI_ENABLED=true` to also test the default `bergamot` image on pushes to `master`. A missing image fails preflight with exit 66. Installation and audio failures fail the job. Download the `kuyase-<board>-*` artifact for the last stage, the installer output, guest serial log and Goodwin journal. Successful runs also include the observed input duration, provider calls and detected reply frequencies in `voice.json`.
 
 To run the same check locally after building the installer, Station archive and WASM provider, pass a new or empty artifacts directory. On Windows, append `.exe` to the installer path.
 

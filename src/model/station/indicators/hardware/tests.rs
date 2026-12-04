@@ -38,7 +38,7 @@ fn sysfs_ring_restores_each_channel_and_yields_to_a_firmware_redraw() {
         set_fixture_brightness(&path, i as u8);
         Segment { path, max: 127 }
     });
-    let native = read_leds(&channels).unwrap();
+    let native = read_leds::<{ RING_PIXELS * 3 }>(&channels).unwrap();
     let colors = std::array::from_fn(|i| [32, 64, 128][i % 3]);
     {
         let mut ring = SysfsRing::open(&channels).unwrap();
@@ -93,28 +93,66 @@ fn lite_claims_only_a_complete_three_pixel_ring() {
 }
 
 #[cfg(unix)]
+fn add_led(root: &Path, name: String) {
+    let path = root.join(name);
+    fs::create_dir(&path).unwrap();
+    set_fixture_brightness(&path.join("brightness"), 0);
+    set_fixture_brightness(&path.join("max_brightness"), 255);
+    fs::write(path.join("trigger"), "[none]").unwrap();
+}
+
+#[cfg(all(unix, any(goodwin_model = "lite2", goodwin_model = "lite2nc")))]
+#[test]
+fn lite2_restores_all_native_clock_segments_and_the_clockless_model_ignores_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let leds = dir.path();
+    for pixel in 1..=3 {
+        for color in ["red", "green", "blue"] {
+            add_led(leds, format!("plum:{color}:ring{pixel}"));
+        }
+    }
+    for digit in 0..4 {
+        for letter in 'A'..='G' {
+            add_led(leds, format!("plum:white:clock{letter}{digit}"));
+        }
+    }
+    for symbol in ["DEGREE", "DH", "DL", "DM", "H0", "H1", "H2", "H3"] {
+        add_led(leds, format!("plum:white:clock{symbol}"));
+    }
+    let hardware = (crate::model::lite2::MODEL.hardware)(leds).unwrap();
+    let before: [u8; 36] = std::array::from_fn(|i| (i + 1) as u8);
+    write_clock(&hardware.segments, &before);
+    {
+        let mut lights = hardware.begin();
+        lights.show(&Frame {
+            ring: [0; RING_PIXELS * 3],
+            clock: [0; SEGMENTS],
+        });
+        assert_eq!(read_leds(&hardware.segments), Some([0; 36]));
+    }
+    assert_eq!(read_leds(&hardware.segments), Some(before));
+    let clockless = (crate::model::lite2nc::MODEL.hardware)(leds).unwrap();
+    assert_eq!(clockless.ring_indicators(), &["ring"]);
+    assert!(clockless.begin().clock.is_none());
+}
+
+#[cfg(unix)]
 #[test]
 fn clockless_model_ignores_clock_segments_even_when_they_are_present() {
     let dir = tempfile::tempdir().unwrap();
-    let add_led = |name| {
-        let path = dir.path().join(name);
-        fs::create_dir(&path).unwrap();
-        set_fixture_brightness(&path.join("brightness"), 0);
-        set_fixture_brightness(&path.join("max_brightness"), 255);
-        fs::write(path.join("trigger"), "[none]").unwrap();
-    };
+    let leds = dir.path();
     for i in 1..=6 {
         for color in ["red", "green", "blue"] {
-            add_led(format!("mini2:{color}:ring{i}"));
+            add_led(leds, format!("mini2:{color}:ring{i}"));
         }
     }
     for digit in 1..=4 {
         for letter in 'A'..='G' {
-            add_led(format!("mini2:white:clock{letter}{digit}"));
+            add_led(leds, format!("mini2:white:clock{letter}{digit}"));
         }
     }
     for symbol in ["DEGREE", "PLUS1", "PLUS2", "MINUS"] {
-        add_led(format!("mini2:white:clock{symbol}"));
+        add_led(leds, format!("mini2:white:clock{symbol}"));
     }
     let with_clock = (crate::model::mini2::MODEL.hardware)(dir.path()).unwrap();
     assert_eq!(with_clock.ring_indicators(), &["ring", "clock"]);
@@ -152,7 +190,7 @@ fn restoring_indicators_preserves_new_writes_from_the_station() {
     lights.show(&frame);
     assert_eq!(fs::read(dir.path().join("fb0")).unwrap(), native_ring);
     assert_eq!(
-        read_leds::<SEGMENTS>(hardware.segments.as_slice().try_into().unwrap()),
+        read_leds::<SEGMENTS>(&hardware.segments),
         Some(native_display)
     );
 }
@@ -175,7 +213,7 @@ fn clock_redraw_waits_for_a_complete_frame_before_resuming_the_face() {
     let redraw_started = now + CLOCK_READBACK * 2;
     write_clock(&segments[..7], &latest_time[..7]);
     assert!(clock.show(&eyes, redraw_started));
-    let partial = read_leds(segments);
+    let partial = read_leds::<SEGMENTS>(segments);
     assert_ne!(partial, Some(face));
     assert!(clock.show(&eyes, redraw_started + CLOCK_SETTLE / 2));
     assert_eq!(read_leds(segments), partial);

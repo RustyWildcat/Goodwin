@@ -27,10 +27,13 @@ TRANSCRIPT = "What sound is this?"
 ANSWER = "This is the KUYASE test reply."
 REPLY_TONES = (750, 1250)
 PROFILES = {
-    "bergamot": ("mini3", ["logo", "clock"]),
-    "yandexmicro": ("lite", ["ring"]),
-    "yandexmini2": ("mini2", ["ring", "clock"]),
-    "yandexmini2nc": ("mini2nc", ["ring"]),
+    # Panel device, indicator surfaces, sysfs ring prefix and pixel count.
+    "bergamot": ("mini3", ["logo", "clock"], None, 0),
+    "yandexmicro": ("lite", ["ring"], "micro", 3),
+    "yandexmini2": ("mini2", ["ring", "clock"], "mini2", 6),
+    "yandexmini2nc": ("mini2nc", ["ring"], "mini2", 6),
+    "plum": ("lite2", ["ring", "clock"], "plum", 3),
+    "plumnc": ("lite2nc", ["ring"], "plum", 3),
 }
 
 
@@ -215,14 +218,30 @@ def sysfs_lights(guest, prefix, pixels, with_clock):
     root = f"/sys/class/leds/{prefix}:"
     first = 0 if guest("shell", f"test -e {root}red:ring0/brightness && echo zero || echo one") == "zero" else 1
     ring = [f"{root}{color}:ring{i}/brightness" for i in range(first, first + pixels) for color in ("blue", "green", "red")]
-    segments = [f"{letter}{digit}" for digit in range(1, 5) for letter in "ABCDEFG"]
-    segments += ["DEGREE", "PLUS1", "PLUS2", "MINUS"]
-    clock = [f"{root}white:clock{s}/brightness" for s in segments] if with_clock else []
+    clock = []
     if with_clock:
         # Give the emulated display a visible 12:34 frame to restore.
+        clock_root = root + "white:clock"
+        letters, first_digit = "ABCDEFG", 1
+        symbols = ["DEGREE", "PLUS1", "PLUS2", "MINUS"]
+        lit_symbols = ()
+        if prefix == "plum":
+            # Use canonical segment names when available, independent of the driver's choice.
+            if guest("shell", f"test -d {clock_root}-a4 && echo yes || echo no") == "yes":
+                clock_root += "-"
+                letters = "abcdefg"
+                symbols = ["deg", "p3", "q3", "m1", "h1", "h2", "l1", "l2"]
+                lit_symbols = ("p3", "q3", "h1", "l1")
+            else:
+                first_digit = 0
+                symbols = ["DEGREE", "DH", "DL", "DM", "H0", "H1", "H2", "H3"]
+                lit_symbols = ("DH", "DL", "H0", "H2")
         digits = ["BC", "ABDEG", "ABCDG", "BCFG"]
-        lit = {f"{letter}{digit}" for digit, letters in enumerate(digits, 1) for letter in letters}
-        guest("shell", " && ".join(f"echo {64 if name in lit else 0} > {path}" for name, path in zip(segments, clock)))
+        pattern = {f"{letter}{digit}": letter.upper() in active
+                   for digit, active in enumerate(digits, first_digit) for letter in letters}
+        pattern.update((symbol, symbol in lit_symbols) for symbol in symbols)
+        clock = [f"{clock_root}{name}/brightness" for name in pattern]
+        guest("shell", " && ".join(f"echo {64 if lit else 0} > {path}" for lit, path in zip(pattern.values(), clock)))
 
     def read():
         return [int(value) for value in guest("shell", "cat " + " ".join(ring + clock)).split()]
@@ -257,8 +276,8 @@ def run(args, artifacts):
     stage("panel setup")
     panel = Panel(int(guest("forward", "tcp:0", "tcp:8787")))
     capabilities = panel.request("/api/capabilities")
-    expected = PROFILES[board]
-    require((capabilities["device"], capabilities["indicators"]) == expected,
+    device, indicators, ring_prefix, pixels = PROFILES[board]
+    require((capabilities["device"], capabilities["indicators"]) == (device, indicators),
             f"unexpected {board} hardware profile: {capabilities}")
     require(set(capabilities["wake_runtimes"]) == {
         "livekit-v2-standard-onnx", "livekit-v2-micro-onnx", "livekit-v2-micro-tflite"
@@ -306,10 +325,9 @@ def run(args, artifacts):
             bridge = ("127.0.0.1", int(os.environ["GOODWIN_BRIDGE_PORT"]))
             with socket.create_connection(bridge, timeout=8) as sock, sock.makefile("rb") as stream:
                 mic_level(sock, stream, 0)
-                lite = board == "yandexmicro"
-                pixels = 3 if lite else 6
-                lights, triggers = (sysfs_lights(guest, "micro" if lite else "mini2", pixels, "clock" in expected[1])
-                                    if "ring" in expected[1] else (None, None))
+                channels = pixels * 3
+                lights, triggers = (sysfs_lights(guest, ring_prefix, pixels, "clock" in indicators)
+                                    if ring_prefix else (None, None))
                 idle = lights() if lights else None
                 native_triggers = triggers() if triggers else None
                 request_id = panel.request("/api/test", "POST", {"mode": "manual"})["request_id"]
@@ -317,27 +335,28 @@ def run(args, artifacts):
                 if lights:
                     def active():
                         frame = lights()
-                        channels = pixels * 3
                         for i in range(0, channels, 3):
                             if not any(frame[i:i+3]) or frame[i:i+3] == idle[i:i+3]:
                                 return None
-                        if lite and frame != frame[:3] * pixels:
+                        if pixels == 3 and frame[:channels] != frame[:3] * pixels:
                             return None
                         if len(frame) > channels and frame[channels:] == idle[channels:]:
+                            return None
+                        if board == "plum" and any(frame[-4:]):
                             return None
                         return frame
                     listening = wait_for(active, "indicators did not show the listening scene", timeout=3)
 
                 def speaking():
                     # The Lite holds all three pixels at a different level while it plays the reply.
-                    frame = lights()
+                    frame = lights()[:channels]
                     pixel = frame[:3]
-                    if any(pixel) and frame == pixel * pixels and frame != listening and frame != idle:
+                    if any(pixel) and frame == pixel * pixels and frame not in (listening[:channels], idle[:channels]):
                         return frame
                     return None
                 time.sleep(0.8)
                 mic_level(sock, stream, 0)
-                report, speaking_ring = verify_output(stream, provider, panel, request_id, speaking if lite else None)
+                report, speaking_ring = verify_output(stream, provider, panel, request_id, speaking if pixels == 3 else None)
                 if lights:
                     wait_for(lambda: lights() == idle, "indicators did not restore their idle frame", timeout=5)
                     wait_for(lambda: triggers() == native_triggers, "ring triggers were not restored", timeout=5)
@@ -353,9 +372,13 @@ def run(args, artifacts):
                       "request_id": request_id, "input_burst_ms": provider.burst_ms,
                       "provider_calls": provider.calls, "reply_tones_hz": REPLY_TONES,
                       "transcript": report["transcript"], "answer": report["answer"]}
-            if lite:
-                result["ring_bgr"] = {"idle": idle, "listening": listening, "speaking": speaking_ring,
-                                      "restored": lights()}
+            if pixels == 3:
+                restored = lights()
+                result["ring_bgr"] = {"idle": idle[:channels], "listening": listening[:channels],
+                                      "speaking": speaking_ring, "restored": restored[:channels]}
+                if "clock" in indicators:
+                    result["clock_segments"] = {"idle": idle[channels:], "listening": listening[channels:],
+                                                "restored": restored[channels:]}
             (artifacts / "voice.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         finally:
             provider.shutdown()

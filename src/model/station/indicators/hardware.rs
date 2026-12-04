@@ -27,7 +27,8 @@ enum RingDevice {
 pub(in crate::model) struct ClockLayout {
     pub prefix: &'static str,
     pub first_digit: usize,
-    pub symbols: [&'static str; 4],
+    pub letters: &'static [u8; 7],
+    pub symbols: &'static [&'static str],
 }
 
 impl Hardware {
@@ -90,12 +91,17 @@ fn clock_segments(leds: &Path, layout: ClockLayout) -> Vec<Segment> {
     let ClockLayout {
         prefix,
         first_digit,
+        letters,
         symbols,
     } = layout;
     (first_digit..first_digit + 4)
-        .flat_map(|digit| (b'A'..=b'G').map(move |letter| format!("{}{digit}", char::from(letter))))
-        .chain(symbols.map(str::to_owned))
-        .map(|name| Segment::detect(leds.join(format!("{prefix}:white:clock{name}"))))
+        .flat_map(|digit| {
+            letters
+                .iter()
+                .map(move |&letter| format!("{}{digit}", char::from(letter)))
+        })
+        .chain(symbols.iter().map(|&name| name.to_owned()))
+        .map(|name| Segment::detect(leds.join(format!("{prefix}{name}"))))
         .collect::<Option<Vec<_>>>()
         .unwrap_or_default()
 }
@@ -212,7 +218,7 @@ impl Segment {
 }
 
 struct Clock<'a> {
-    segments: &'a [Segment; SEGMENTS],
+    segments: &'a [Segment],
     native: [u8; SEGMENTS],
     last: [u8; SEGMENTS],
     intensity: u8,
@@ -227,7 +233,9 @@ struct ClockRedraw {
 
 impl<'a> Clock<'a> {
     fn open(segments: &'a [Segment]) -> Option<Self> {
-        let segments: &[_; SEGMENTS] = segments.try_into().ok()?;
+        if segments.is_empty() {
+            return None;
+        }
         let native = read_leds(segments)?;
         let brightest = native.iter().copied().max().unwrap_or_default();
         let intensity = if brightest == 0 {
@@ -274,10 +282,11 @@ impl<'a> Clock<'a> {
             self.redraw = None;
         }
 
-        let desired: [u8; SEGMENTS] = std::array::from_fn(|index| {
-            let limit = self.intensity.min(self.segments[index].max);
-            (u16::from(frame[index]) * u16::from(limit) / 255) as u8
-        });
+        let mut desired = [0; SEGMENTS];
+        for ((value, &level), segment) in desired.iter_mut().zip(frame).zip(self.segments) {
+            let limit = self.intensity.min(segment.max);
+            *value = (u16::from(level) * u16::from(limit) / 255) as u8;
+        }
         for (segment, (&last, &value)) in self.segments.iter().zip(self.last.iter().zip(&desired)) {
             if last != value && brightness(&segment.path) != Some(last) {
                 self.next_readback = now;
@@ -309,9 +318,9 @@ impl Drop for Clock<'_> {
     }
 }
 
-fn read_leds<const N: usize>(segments: &[Segment; N]) -> Option<[u8; N]> {
+fn read_leds<const N: usize>(segments: &[Segment]) -> Option<[u8; N]> {
     let mut frame = [0; N];
-    for (value, segment) in frame.iter_mut().zip(segments) {
+    for (value, segment) in frame.get_mut(..segments.len())?.iter_mut().zip(segments) {
         *value = brightness(&segment.path)?;
     }
     Some(frame)

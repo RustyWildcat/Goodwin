@@ -4,6 +4,7 @@
 
 ### English
 
+- The installer now selects a dedicated experimental AArch64 package for each Yandex Station Lite 2 variant. Both use the three-pixel ring during voice requests. The clock model restores its 36-segment display after the reply.
 - Prepared first-generation Yandex Station Lite speakers have an experimental AArch64 package. The panel identifies the Lite and Goodwin uses its three-pixel ring during voice requests.
 - Prepared Yandex Station Mini 2 speakers with and without a clock have separate experimental AArch64 packages. The installer identifies the model from its LED devices when the firmware reports a shared board ID. Panel diagnostics identify the model and its indicators. Goodwin uses the six-pixel light ring during voice requests and restores the clock on models that have one.
 - The [Station compatibility matrix](guides/station-compatibility.md) lists packages and test results for all 13 KUYASE boards, including which models passed a voice test, which reached the panel and which lack a test image. It also documents vendor kernel architectures, audio routes, indicators and physical Station checks.
@@ -37,6 +38,7 @@
 
 ### Русский
 
+- Установщик подбирает отдельный экспериментальный пакет AArch64 для каждой версии Станции Лайт 2. Во время голосового запроса работают все три светодиода кольца. Версия с часами восстанавливает все 36 сегментов дисплея после ответа.
 - Для подготовленной Станции Лайт первого поколения появился экспериментальный пакет AArch64. Панель распознаёт Лайт, а во время голосового запроса Goodwin управляет тремя сегментами кольца.
 - Для подготовленных Яндекс Станций Мини 2 с часами и без часов добавлены отдельные экспериментальные пакеты AArch64. При общем идентификаторе прошивки установщик различает модели по устройствам индикации. В диагностике видны модель и её индикаторы. Во время голосового запроса работает световое кольцо, а на версии с часами после ответа восстанавливается время.
 - В [матрице совместимости Станций](guides/station-compatibility.md) для каждой из 13 плат КУЯСЭ указан пакет или его отсутствие. Видно, где прошёл голосовой тест, где проверена только панель и для какой платы нет образа. Также приведены архитектуры штатных ядер, аудиомаршруты, индикаторы и результаты на физических колонках.

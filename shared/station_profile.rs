@@ -9,6 +9,7 @@ use goodwin_error::{Context, Result, ensure};
 use serde::Deserialize;
 
 pub(crate) const MINI2_FAMILY: &str = "yandexmini_2";
+pub(crate) const LITE2_FAMILY: &str = "plum";
 
 pub(crate) const RELEASE_REPO: &str = "RustyWildcat/Goodwin";
 
@@ -44,22 +45,33 @@ impl StationProfile {
 
         let firmware: Firmware = goodwin_json::from_slice(config)
             .context("Не удалось определить плату по common.deviceType в quasar.cfg")?;
-        let board = if firmware.common.board.eq_ignore_ascii_case(MINI2_FAMILY) {
-            let names = led_names().context("Не удалось прочитать список индикаторов Мини 2")?;
+        let family = firmware.common.board.as_str();
+        let variants = if family.eq_ignore_ascii_case(MINI2_FAMILY) {
+            Some((
+                "mini2:red:ring1",
+                "mini2:white:clock",
+                "yandexmini2",
+                "yandexmini2nc",
+            ))
+        } else if family.eq_ignore_ascii_case(LITE2_FAMILY) {
+            Some(("plum:red:ring1", "plum:white:clock", "plum", "plumnc"))
+        } else {
+            None
+        };
+        let board = if let Some((ring, clock, with_clock, without_clock)) = variants {
+            let names = led_names()
+                .with_context(|| format!("Не удалось прочитать список индикаторов {family}"))?;
             ensure!(
-                names.iter().any(|name| name == "mini2:red:ring1"),
-                "Не удалось подтвердить модель Мини 2 по индикаторам кольца"
+                names.iter().any(|name| name == ring),
+                "Не удалось подтвердить модель {family} по индикаторам кольца"
             );
-            if names
-                .iter()
-                .any(|name| name.starts_with("mini2:white:clock"))
-            {
-                "yandexmini2"
+            if names.iter().any(|name| name.starts_with(clock)) {
+                with_clock
             } else {
-                "yandexmini2nc"
+                without_clock
             }
         } else {
-            &firmware.common.board
+            family
         };
         let profile = Self::from_board(board)
             .with_context(|| format!("Неизвестная плата Станции: {board}"))?;
@@ -174,6 +186,28 @@ mod tests {
             ))
             .is_err()
         );
+    }
+
+    #[test]
+    fn lite2_firmware_reports_plum_for_both_packages() {
+        let config = br#"{"common":{"deviceType":"plum"}}"#;
+        let detect = |leds: &[&str], arch| {
+            StationProfile::detect(config, arch, || {
+                Ok(leds.iter().map(|name| name.to_string()).collect())
+            })
+        };
+        assert_eq!(
+            detect(&["plum:red:ring1", "plum:white:clockA0"], "aarch64")
+                .unwrap()
+                .archive(),
+            "goodwin-lite2-aarch64.tar.gz"
+        );
+        assert_eq!(
+            detect(&["plum:red:ring1"], "aarch64").unwrap().archive(),
+            "goodwin-lite2nc-aarch64.tar.gz"
+        );
+        assert!(detect(&["mini2:red:ring1"], "aarch64").is_err());
+        assert!(detect(&["plum:red:ring1"], "armv7l").is_err());
     }
 
     #[test]
