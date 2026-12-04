@@ -81,6 +81,18 @@ struct Call {
 }
 
 impl Call {
+    fn tick() -> Result<Self> {
+        Ok(Self {
+            method: "tick",
+            params: to_raw_value(&json!({}))?,
+            #[cfg(all(feature = "wasm-plugins", target_os = "linux"))]
+            connection: None,
+            response: None,
+            chunks: None,
+            limits: CallLimits::STANDARD,
+        })
+    }
+
     fn timer(poll: Poll) -> Result<Self> {
         Ok(Self {
             method: POLL_METHOD,
@@ -583,6 +595,7 @@ impl NativeProcess {
         let mut output = Frames {
             reader: BufReader::new(child.stdout.take().context("Open plugin stdout")?),
             partial: Vec::new(),
+            deadline: None,
         };
         let ready = async {
             let initialize = json!({
@@ -590,7 +603,9 @@ impl NativeProcess {
                 "params": { "apiVersion": API_VERSION, "realtimeVoice": true, "chatStreaming": true, "chatTools": true, "speechStreaming": true, "wakeEvents": true, "timerAlarms": true },
             });
             write(&mut input, &initialize, FRAME_LIMIT).await?;
-            let reply = decode_reply(output.read(FRAME_LIMIT).await?, 0)??;
+            let reply = output.read(FRAME_LIMIT).await?;
+            output.deadline = reply.wake_at.flatten();
+            let reply = decode_reply(reply, 0)??;
             let registration: Registration = serde_json::from_str(reply.get())?;
             registration.validate(manifest)?;
             let mut contract: Value = serde_json::from_str(reply.get())?;
@@ -638,6 +653,19 @@ impl NativeProcess {
     }
 }
 
+fn now_ms() -> u64 {
+    goodwin_plugin::timer::countdown_time_ms()
+}
+
+async fn wait_for_deadline(deadline: Option<u64>) {
+    let Some(deadline) = deadline else {
+        return std::future::pending().await;
+    };
+    while let Some(delay) = deadline.checked_sub(now_ms()).filter(|&delay| delay != 0) {
+        tokio::time::sleep(Duration::from_millis(delay.min(5000))).await;
+    }
+}
+
 async fn run(
     input: &mut ChildStdin,
     output: &mut Frames,
@@ -649,7 +677,12 @@ async fn run(
     let mut id = 0u64;
     let mut timer = Delivery::new(timer_alarms);
     loop {
+        let deadline = output.deadline;
         let mut call = tokio::select! {
+            _ = wait_for_deadline(deadline), if deadline.is_some() => {
+                output.deadline = None;
+                Call::tick()?
+            }
             frame = output.read(FRAME_LIMIT) => {
                 notify(frame?, sound)?;
                 continue;
@@ -777,7 +810,11 @@ async fn exchange(
             .context("Read plugin response timed out")??;
         if message.id.is_some() {
             let subscription = message.wake_subscription;
+            let deadline = message.wake_at;
             let result = decode_reply(message, id)?;
+            if let Some(next) = deadline {
+                output.deadline = next.map(|ms| ms.max(now_ms().saturating_add(10)));
+            }
             if let (Some(state), Some(subscription)) = (wake_subscription, subscription) {
                 state.store(subscription, Ordering::Release);
             }
@@ -892,6 +929,7 @@ async fn write(input: &mut ChildStdin, message: &Value, limit: usize) -> Result<
 struct Frames {
     reader: BufReader<ChildStdout>,
     partial: Vec<u8>,
+    deadline: Option<u64>,
 }
 
 impl Frames {

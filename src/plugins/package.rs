@@ -65,6 +65,15 @@ pub struct Manifest {
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct WasmHttp {
+    #[serde(default)]
+    #[cfg_attr(
+        not(all(
+            feature = "wasm-plugins",
+            any(target_os = "linux", target_os = "espidf")
+        )),
+        allow(dead_code)
+    )]
+    pub(crate) allow_put: bool,
     pub(crate) base_url: Option<String>,
     pub(crate) base_url_setting: Option<String>,
     pub(crate) key_setting: String,

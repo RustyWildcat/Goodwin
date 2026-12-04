@@ -227,6 +227,9 @@ Use `--emulator-timeout` to allow more wall-clock time on a slower runner.
 Use the packages from `python scripts/build-wasm-plugins.py` to exercise the
 plugin host in the same run. Pass `--timers-package` with the Timers archive and
 `--timer-voice-tool` to test a tool call. Pass `--dataset-package` to check the
-storage quota across a restart, and add `--wake-audio` to record a detector clip.
+storage quota across a restart. With `--wake-build --dataset-upload-quota`, the
+test fills the 2 MiB dataset quota, confirms one clip at a loopback storage
+server, rejects the next and records into the freed space. For the voice
+scenario, add `--wake-audio` to record a detector clip.
 Pass `--provider-package` to configure
 the OpenAI-compatible guest and use it for the text and voice requests.

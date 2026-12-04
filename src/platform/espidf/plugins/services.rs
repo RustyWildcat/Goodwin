@@ -185,6 +185,13 @@ impl HostServices for Host {
                 Ok(goodwin_json::to_vec(&settings.values)?)
             }
             Request::HttpStart { request } => {
+                ensure!(
+                    !matches!(
+                        request.body,
+                        goodwin_plugin::services::HttpBody::PutJson { .. }
+                    ) || self.http.as_ref().is_some_and(|http| http.allow_put),
+                    "Plugin does not declare PUT access"
+                );
                 let (base, key, require_key) = self.destination()?;
                 http::start(request, input, &base, &key, require_key, self.http_call())
             }

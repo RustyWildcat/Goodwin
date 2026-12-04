@@ -1463,14 +1463,18 @@ dependencies = [
 
 [[package]]
 name = "goodwin-wake-dataset"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "goodwin-error",
  "goodwin-plugin",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]

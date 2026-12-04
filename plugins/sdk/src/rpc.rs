@@ -33,6 +33,8 @@ pub(crate) struct Reply {
     pub error: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wake_subscription: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wake_at: Option<u64>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]

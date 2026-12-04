@@ -35,10 +35,6 @@ pub(crate) struct Response<T> {
     ))]
     #[serde(default, deserialize_with = "present")]
     pub state: Option<Value>,
-    #[cfg(any(
-        target_os = "espidf",
-        all(target_os = "linux", feature = "wasm-plugins")
-    ))]
     #[serde(default, deserialize_with = "present")]
     pub wake_at: Option<Option<u64>>,
 }

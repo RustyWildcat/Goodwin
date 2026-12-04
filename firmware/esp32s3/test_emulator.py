@@ -171,6 +171,28 @@ class Provider(BaseHTTPRequestHandler):
             self.server.failure = error
             self.close_connection = True
 
+    def do_PUT(self):
+        try:
+            name = self.path.removeprefix("/v1/").removesuffix(".json")
+            assert self.path == f"/v1/{name}.json" and len(bytes.fromhex(name)) == 32
+            assert self.headers["Content-Type"] == "application/json"
+            record = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            clip = record["clip"]
+            assert record["formatVersion"] == 1 and clip["label"] == "pending"
+            with wave.open(io.BytesIO(base64.b64decode(record["wav"], validate=True))) as audio:
+                assert audio.getnframes() == len(clip["info"]["scores"]) * clip["info"]["frameSamples"]
+                assert audio.getframerate() == clip["info"]["sampleRate"]
+            # Confirm just the first clip. All subsequent clips must stay local.
+            status = 503 if self.server.uploaded and name not in self.server.uploaded else 201
+            if status == 201:
+                self.server.uploaded[name] = clip["id"]
+            self.send_response(status)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        except Exception as error:
+            self.server.failure = error
+            self.close_connection = True
+
     def do_POST(self):
         try:
             status, content_type, body = self.reply()
@@ -561,6 +583,41 @@ class Panel:
             assert wav.getnframes() == frame_samples * len(clip["info"]["scores"])
             assert any(wav.readframes(wav.getnframes())), "Captured wake audio was silent"
         print("Verified Wake-word dataset metadata and recorded PCM")
+
+    def verify_dataset_upload_quota(self, server):
+        route = "/api/plugins/wake-dataset"
+        self.request("/api/plugin-settings/wake-dataset", "PATCH",
+                     {"storage_url": BASE_URL, "delete_uploaded": True, "auto_upload": False})
+        self.request(f"{route}/capture-settings", "PUT", {"storageMiB": 2, "minimumScore": 0}, 204)
+        self.request("/api/settings/microphone", "PUT", {"muted": False}, 204)
+        self.request(f"{route}/capture", "PUT", {"enabled": True})
+        self.start_wake()
+
+        def wait_status(predicate, timeout):
+            deadline = monotonic() + timeout
+            previous_count = None
+            while monotonic() < deadline:
+                status = self.request(f"{route}/clips")["status"]
+                if status["pending"] != previous_count:
+                    previous_count = status["pending"]
+                    print(f"Dataset has {previous_count} clips using {status['usedBytes']} bytes", flush=True)
+                assert not status["storageFailed"], status
+                if predicate(status):
+                    return status
+                sleep(0.5)
+            raise AssertionError(f"Dataset condition timed out: {status}")
+
+        full = wait_status(lambda s: s["storageFull"] and not s["collecting"], 300)
+        assert full["usedBytes"] > 1_900_000 and full["upload"]["pending"] >= 2, full
+        self.request(f"{route}/upload", "POST", status=202)
+        partial = wait_status(lambda s: s["upload"]["lastOk"] is False, 60)
+        assert len(server.uploaded) == 1 and not partial["storageFull"], partial
+        assert partial["pending"] == full["pending"] - 1
+        assert partial["upload"]["pending"] == partial["pending"]
+        self.request(f"{route}/capture", "PUT", {"enabled": True})
+        refilled = wait_status(lambda s: s["pending"] > partial["pending"], 90)
+        assert refilled["usedBytes"] > partial["usedBytes"]
+        print("Verified a full ESP32-S3 dataset quota, confirmed upload, partial failure and recording into reclaimed space", flush=True)
 
     def install_wake_model(self, catalog_sync):
         path = "/api/wake-models"
@@ -1188,6 +1245,10 @@ def run_emulator(args, flash, board, output, server):
                             active_model = selection["id"]
                         if args.dataset_package:
                             panel.install_dataset(args.dataset_package, capture=bool(args.wake_audio))
+                        if args.dataset_upload_quota:
+                            panel.verify_dataset_upload_quota(server)
+                            process.terminate()
+                            return
                         if args.voice_lifecycle:
                             panel.verify_plugin_update(args.provider_package)
                             panel.exercise_voice_lifecycle(port, server)
@@ -1313,6 +1374,7 @@ def main():
     parser.add_argument("--no-plugins", action="store_true", help="Expect a firmware built without WASM")
     parser.add_argument("--timers-package", type=Path, help="Exercise the real Timers WASM package")
     parser.add_argument("--timer-voice-tool", action="store_true", help="Let the fixture invoke Timers during the voice turn")
+    parser.add_argument("--dataset-upload-quota", action="store_true", help="Fill the ESP plugin quota and verify upload frees room for another recording")
     parser.add_argument("--dataset-package", type=Path, help="Check the dataset quota and collect a clip when given wake audio")
     parser.add_argument("--provider-package", type=Path, help="Use the real OpenAI-compatible WASM package")
     activation = parser.add_mutually_exclusive_group()
@@ -1336,6 +1398,8 @@ def main():
         parser.error("--interrupt-update requires --update-image")
     if (args.timers_package or args.dataset_package or args.provider_package) and args.no_plugins:
         parser.error("Plugin packages require plugin support")
+    if args.dataset_upload_quota and not (args.dataset_package and (args.wake_build or args.wake_audio)):
+        parser.error("--dataset-upload-quota requires a dataset package and a wake build")
     if args.wake_test and not args.wake_audio:
         parser.error("--wake-test requires --wake-audio")
     if args.timer_voice_tool and not args.timers_package:
@@ -1358,6 +1422,7 @@ def main():
     output.unlink(missing_ok=True)
     with HTTPServer(("127.0.0.1", PORT), Provider) as server:
         server.requests = []
+        server.uploaded = {}
         server.failure = None
         server.wake = bool(args.wake_audio)
         server.dialogue = args.dialogue
@@ -1388,6 +1453,8 @@ def main():
             thread.join()
             if server.failure:
                 raise server.failure
+        if args.dataset_upload_quota:
+            return
         expected = [
             "/v1/chat/completions", "/v1/audio/transcriptions",
             "/v1/chat/completions", "/v1/audio/speech"

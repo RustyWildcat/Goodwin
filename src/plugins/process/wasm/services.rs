@@ -256,23 +256,18 @@ impl Host {
     fn http_start(&mut self, request: HttpRequest, input: &[u8]) -> Result<Vec<u8>> {
         self.response = None;
         let speech = request.path == ["audio", "speech"] && matches!(request.body, HttpBody::Json);
+        ensure!(
+            !matches!(request.body, HttpBody::PutJson { .. })
+                || self.http.as_ref().is_some_and(|http| http.allow_put),
+            "Plugin does not declare PUT access"
+        );
         let (base, key, require_key) = self.http_destination()?;
         ensure!(
             crate::plugins::settings::valid_base_url(&base),
             "Invalid provider API base URL"
         );
         let mut url = Url::parse(&base)?;
-        ensure!(
-            (1..=8).contains(&request.path.len())
-                && request.path.iter().all(|part| {
-                    !part.is_empty()
-                        && part.len() <= 64
-                        && part
-                            .bytes()
-                            .all(|byte| byte.is_ascii_alphanumeric() || b"-_".contains(&byte))
-                }),
-            "Invalid provider endpoint"
-        );
+        ensure!(request.valid_endpoint(&base), "Invalid provider endpoint");
         url.path_segments_mut()
             .map_err(|_| report!("Invalid provider API base URL"))?
             .pop_if_empty()
@@ -281,7 +276,9 @@ impl Host {
         let mut outbound = self
             .client
             .request(
-                if request.get {
+                if matches!(request.body, HttpBody::PutJson { .. }) {
+                    Method::PUT
+                } else if request.get {
                     Method::GET
                 } else {
                     Method::POST
@@ -314,7 +311,7 @@ impl Host {
                 ensure!(input.is_empty(), "Unexpected HTTP request body");
                 outbound
             }
-            HttpBody::Json => outbound
+            HttpBody::Json | HttpBody::PutJson { .. } => outbound
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(input.to_vec()),
             HttpBody::Wave { fields } => {

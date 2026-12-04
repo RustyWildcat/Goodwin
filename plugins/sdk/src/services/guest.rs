@@ -133,6 +133,7 @@ pub fn dispatch<P: Plugin>(plugin: &mut Option<P>, length: usize, open: fn() -> 
     let request = rpc::Frame::read(input.get(..length).unwrap_or_default());
     let Ok(request) = request else { return -1 };
     let id = request.id;
+    let now = request.now_ms.unwrap_or_default();
     let call = Call::read(&request);
     drop(input);
     let previous = plugin.as_ref().map_or(0, Plugin::wake_subscription);
@@ -154,6 +155,10 @@ pub fn dispatch<P: Plugin>(plugin: &mut Option<P>, length: usize, open: fn() -> 
         result,
         error,
         wake_subscription: (subscription != previous).then_some(subscription),
+        wake_at: plugin
+            .as_mut()
+            .and_then(Plugin::take_tick_delay_ms)
+            .map(|delay| now.saturating_add(delay)),
     };
     // Replies can contain full buffered audio or an arbitrary plugin
     // response. The streaming serializer handles long strings in one pass.
@@ -168,6 +173,7 @@ pub fn dispatch<P: Plugin>(plugin: &mut Option<P>, length: usize, open: fn() -> 
 enum Call {
     Initialize(rpc::Initialize),
     Http(HttpRequest),
+    Tick,
     Tool(ToolCall),
     Wake(wake::Observation),
     #[cfg(feature = "wasm-realtime")]
@@ -185,6 +191,7 @@ impl Call {
         Ok(match frame.method.as_str() {
             "initialize" => Self::Initialize(frame.params()?),
             "http" => Self::Http(frame.params()?),
+            "tick" => Self::Tick,
             "tool" => Self::Tool(frame.params()?),
             #[cfg(feature = "wasm-realtime")]
             crate::realtime::METHOD => Self::Realtime(frame.params()?),
@@ -243,6 +250,10 @@ fn execute<P: Plugin>(
         #[cfg(feature = "wasm-realtime")]
         Call::Realtime(request) => Payload::Realtime(plugin.realtime(request)?),
         Call::Http(request) => Payload::Http(plugin.http(request)?),
+        Call::Tick => {
+            plugin.tick()?;
+            Payload::Empty(())
+        }
         Call::Tool(request) => Payload::Json(plugin.tool(request)?),
         Call::Wake(request) => {
             plugin.wake_event(request)?;

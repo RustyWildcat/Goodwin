@@ -10,4 +10,14 @@ Set the storage limit from 1 to 128 MiB in the plugin settings. The default is 4
 
 **Download labelled dataset** saves a TAR archive with `positive/` and `negative/` folders and a `manifest.json` containing each file's label, capture time, model ID and SHA-256, wake phrase, gain, threshold, and ordered frame scores. Each WAV is mono, 16 kHz, signed 16-bit PCM. New recordings contain the same gain-adjusted samples as the wake detector and have `info.gainApplied` set to `true`. Earlier recordings contain raw PCM and export with `info.gainApplied` set to `false`. The scores correspond to consecutive 80 ms frames evaluated with the recorded gain and the detector's streaming context. Only manually labelled files are exported. The archive leaves the recordings on the Station.
 
+## External storage
+
+Open **Upload settings** in the dataset page. Enter the URL of an existing writable WebDAV directory or another directory that accepts HTTP PUT. ESP32-S3 requires HTTPS. You can set a bearer token in the plugin settings. Update the Goodwin host along with the plugin to enable PUT and scheduled uploads.
+
+**Upload recordings** sends the current backlog, including unlabelled recordings. **Automatically upload recordings** also sends new captures while the panel is closed and resumes the queue after a restart. Both modes leave the clips on the speaker by default. **Delete local clips after confirmed upload** frees their space one at a time. If collection previously stopped at its quota, select **Start collection** after space becomes available.
+
+Each remote file is a JSON object with `formatVersion`, the full `clip` metadata and label, and the base64-encoded PCM WAV in `wav`. The plugin derives the filename from the clip ID, immutable capture metadata and WAV. A retry or a label change updates the same object. Goodwin accepts a completed PUT (HTTP 200, 201 or 204) as confirmation for both audio and metadata. [HTTP PUT semantics](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.3.4)
+
+The dataset page shows the queue length and the last result. Failed transfers retry after 30 seconds. After a restart, select **Upload recordings** again to resume a manual batch.
+
 Group recordings by wake phrase for training and keep overlapping recordings together when splitting training and validation data. Training workflows that require phrase alignment need timestamps for positive examples.

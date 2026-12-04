@@ -1,9 +1,20 @@
 {
   "id": "wake-dataset",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "title": { "en": "Wake-word dataset", "ru": "Датасет слова активации" },
   "apiVersion": 1,
   "wasmStorage": true,
+  "wasmHttp": { "allowPut": true, "baseUrlSetting": "storage_url", "keySetting": "storage_token" },
+  "settings": [
+    {
+      "id": "storage_url", "type": "url",
+      "label": { "en": "Upload directory URL", "ru": "URL каталога для выгрузки" },
+      "description": { "en": "Use an existing WebDAV or HTTP PUT directory. ESP32-S3 requires HTTPS.", "ru": "Укажите существующий каталог WebDAV или HTTP PUT. Для ESP32-S3 нужен HTTPS." }
+    },
+    { "id": "storage_token", "type": "secret", "label": { "en": "Bearer token (optional)", "ru": "Bearer-токен (необязательно)" } },
+    { "id": "auto_upload", "type": "boolean", "label": { "en": "Automatically upload recordings, including unlabelled clips", "ru": "Автоматически выгружать записи, включая неразмеченные" } },
+    { "id": "delete_uploaded", "type": "boolean", "label": { "en": "Delete local clips after confirmed upload", "ru": "Удалять клипы с колонки после подтверждённой выгрузки" } }
+  ],
   "web": {
     "uiKitVersion": 1,
     "solidRuntimeVersion": 1,
