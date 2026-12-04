@@ -62,18 +62,27 @@ pub fn clock_sample() -> ClockSample {
     let now = Instant::now();
     let start = ORIGIN.get_or_init(|| now);
     let wall = anchored_time(&EPOCH, now, || {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .map(|time| time.as_millis() as u64)
-            // ESP can start with an unset RTC while SNTP connects.
-            .filter(|&time| !cfg!(target_os = "espidf") || time >= MIN_TRUSTED_WALL_MS)
+        system_time_ms().filter(|&time| !cfg!(target_os = "espidf") || time >= MIN_TRUSTED_WALL_MS)
     });
     ClockSample {
         elapsed_ms: now.saturating_duration_since(*start).as_millis() as u64,
         wall_ms: (wall != 0).then_some(wall),
         session: None,
     }
+}
+
+/// Current wall time, following clock corrections and absent before RTC synchronization.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn wall_time_ms() -> Option<u64> {
+    system_time_ms().filter(|&time| time >= MIN_TRUSTED_WALL_MS)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn system_time_ms() -> Option<u64> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|time| time.as_millis() as u64)
 }
 
 #[cfg(not(target_arch = "wasm32"))]

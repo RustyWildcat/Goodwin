@@ -29,16 +29,19 @@ export function PluginCard(props: { plugin: Plugin; activity: (active: boolean) 
       navigate: path => { if (plugin.pages.some(p => p.path === path)) void navigate(pluginPagePath(plugin.id, path)); },
       protectDraft: dirty => drafts.register({ dirty, keptAt: path => path === "/" }),
       setNowActive: props.activity,
-    }, () => setStatus("failed"), "now", { ready: () => setStatus("ready"), attempt: retry });
+    }, () => {
+      setStatus("failed");
+      props.activity(false);
+    }, "now", { ready: () => setStatus("ready"), attempt: retry });
     return () => { unmount(); props.activity(false); };
   });
   return <section class={styles.plugin} data-size={props.plugin.web?.now} aria-label={title()}>
     <h2><Show when={page()} fallback={<span>{title()}</span>}>{p =>
       <><a href={pluginPagePath(props.plugin.id, p().path)}>{title()}</a><span class={styles.plainTitle}>{title()}</span></>
     }</Show></h2>
-    <gw-surface class={styles.cardBody}>
-      <Show when={status() === "loading"}><div role="status"><StatusIndicator tone="pending">{panel.t().now.loadingCard}</StatusIndicator></div></Show>
-      <div ref={setContainer} hidden={status() === "failed"} />
+    <gw-surface class={styles.cardBody} data-plugin={props.plugin.id}>
+      <Show when={status() === "loading"}><div class={styles.cardLoading} role="status"><StatusIndicator tone="pending">{panel.t().now.loadingCard}</StatusIndicator></div></Show>
+      <div ref={setContainer} hidden={status() !== "ready"} />
       <Show when={status() === "failed"}><InlineError>
         <p>{panel.t().now.cardFailed}</p><Button type="button" onClick={() => setAttempt(value => value + 1)}>{panel.t().plugins.retry}</Button>
       </InlineError></Show>

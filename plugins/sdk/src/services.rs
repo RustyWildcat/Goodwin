@@ -1,3 +1,4 @@
+use crate::audio::Layer;
 use serde::{Deserialize, Serialize};
 
 #[cfg(target_arch = "wasm32")]
@@ -7,6 +8,12 @@ pub mod guest;
 #[serde(tag = "operation", rename_all = "snake_case", try_from = "RequestWire")]
 pub enum Request {
     Settings,
+    Audio {
+        audio: AudioRequest,
+    },
+    SmartDnsLookup {
+        hostname: String,
+    },
     SocketOpen {
         query: Vec<(String, String)>,
     },
@@ -57,6 +64,8 @@ pub enum Request {
 #[serde(rename_all = "snake_case")]
 enum Operation {
     Settings,
+    Audio,
+    SmartDnsLookup,
     SocketOpen,
     SocketSend,
     SocketRead,
@@ -77,6 +86,8 @@ enum Operation {
 #[derive(Deserialize)]
 struct RequestWire {
     operation: Operation,
+    audio: Option<AudioRequest>,
+    hostname: Option<String>,
     query: Option<Vec<(String, String)>>,
     handle: Option<u64>,
     timeout_ms: Option<u64>,
@@ -96,6 +107,9 @@ impl TryFrom<RequestWire> for Request {
 
     fn try_from(wire: RequestWire) -> Result<Self, Self::Error> {
         Ok(match wire.operation {
+            Operation::Audio => Self::Audio {
+                audio: wire.audio.ok_or("Missing audio request")?,
+            },
             Operation::SocketOpen => Self::SocketOpen {
                 query: wire.query.unwrap_or_default(),
             },
@@ -110,6 +124,9 @@ impl TryFrom<RequestWire> for Request {
                 handle: wire.handle.ok_or("Missing socket handle")?,
             },
             Operation::Settings => Self::Settings,
+            Operation::SmartDnsLookup => Self::SmartDnsLookup {
+                hostname: wire.hostname.ok_or("Missing DNS hostname")?,
+            },
             Operation::HttpStart => Self::HttpStart {
                 request: wire.request.ok_or("Missing HTTP request")?,
             },
@@ -158,6 +175,11 @@ pub struct HttpRequest {
 pub enum HttpBody {
     Empty,
     Json,
+    /// JSON for a client with an explicit user agent and optional host credentials.
+    ClientJson {
+        user_agent: String,
+        authenticated: bool,
+    },
     Wave {
         fields: Vec<(String, String)>,
     },
@@ -166,6 +188,48 @@ pub enum HttpBody {
     PutJson {
         base_url: String,
     },
+}
+
+#[derive(Deserialize, Serialize)]
+pub enum AudioRequest {
+    Open {
+        layer: Layer,
+        sample_rate: u32,
+        channels: u16,
+    },
+    Write {
+        layer: Layer,
+    },
+    Finish {
+        layer: Layer,
+    },
+    PlayWebm {
+        layer: Layer,
+        url: String,
+        user_agent: String,
+    },
+    Pause {
+        layer: Layer,
+        paused: bool,
+    },
+    Stop {
+        layer: Layer,
+    },
+    Status {
+        layer: Layer,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioStatus {
+    Idle,
+    Busy,
+    Starting,
+    Playing,
+    Paused,
+    Finished,
+    Failed,
 }
 
 impl HttpRequest {

@@ -1,0 +1,53 @@
+[
+  {
+    "name": "create",
+    "description": "Set a local wall-clock alarm when explicitly requested. Use HH:MM and call with the requested day or weekday repeat. For a time without a date use the next occurrence. Use the saved time zone. If it is missing, ask the user to say their time zone or set their first alarm in the panel. Keep countdown requests in the Timers plugin.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "time": { "type": "string", "description": "24-hour local time HH:MM" },
+        "when": { "type": "string", "description": "For a one-off alarm, use today, tomorrow, next or a local date YYYY-MM-DD. Omit for a repeating alarm." },
+        "weekdays": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 7 }, "description": "ISO weekdays from Monday (1) to Sunday (7). Everyday is [1,2,3,4,5,6,7]. Omit for a one-off alarm." },
+        "name": { "type": "string", "description": "Optional name from the user" },
+        "timeZone": { "type": "string", "description": "IANA time zone named by the user, for example Europe/Minsk. Omit to use the saved zone." }
+      },
+      "required": ["time"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list",
+    "description": "List scheduled, disabled, ringing and snoozed alarms, their stable IDs, and the current local date in the saved time zone. Alarm and snooze timestamps are in Unix milliseconds. A non-null ringUntil means ringing. Use this list to identify the requested alarm by time or name. Ask which alarm if the request is ambiguous.",
+    "parameters": { "type": "object", "properties": {}, "additionalProperties": false }
+  },
+  {
+    "name": "enable",
+    "description": "Turn a saved alarm on or off. Use its ID from the alarm list after identifying it unambiguously. To silence a ringing alarm while keeping its future schedule, use stop.",
+    "parameters": {
+      "type": "object",
+      "properties": { "id": { "type": "integer" }, "enabled": { "type": "boolean" } },
+      "required": ["id", "enabled"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "remove",
+    "description": "Delete a saved alarm when the user explicitly asks to remove it. Use its ID from the alarm list after identifying it unambiguously.",
+    "parameters": {
+      "type": "object",
+      "properties": { "id": { "type": "integer" } },
+      "required": ["id"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "stop",
+    "description": "Silence a ringing alarm without disabling upcoming occurrences. Use the ID from the alarm list when the user specifies an alarm. Omit the ID when the user simply asks to stop the sound.",
+    "parameters": { "type": "object", "properties": { "id": { "type": "integer" } }, "additionalProperties": false }
+  },
+  {
+    "name": "snooze",
+    "description": "Snooze a ringing alarm for 10 minutes. Use the ID from the alarm list when the user specifies an alarm. Omit the ID to snooze all alarms currently ringing when the user gives no target.",
+    "parameters": { "type": "object", "properties": { "id": { "type": "integer" } }, "additionalProperties": false }
+  }
+]

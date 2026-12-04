@@ -68,16 +68,20 @@ export function loadPlugin(plugin: Plugin, container: HTMLElement, context: Plug
     broken = true;
     if (!stopped) failed();
   };
-  const styles = (web.styles ?? []).map(path => {
+  const styles: HTMLLinkElement[] = [];
+  const stylesReady = (web.styles ?? []).map(path => new Promise<void>((resolve, reject) => {
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = base + path;
+    link.addEventListener("load", () => resolve(), { once: true });
+    link.addEventListener("error", () => reject(new Error("Could not load plugin stylesheet")), { once: true });
+    styles.push(link);
     document.head.append(link);
-    return link;
-  });
+  }));
   const entry = new URL(base + web.entry, location.origin);
   if (options?.attempt) entry.searchParams.set("retry", String(options.attempt));
-  void import(/* @vite-ignore */ entry.href).then((module: PluginModule) => {
+  const module: Promise<PluginModule> = import(/* @vite-ignore */ entry.href);
+  void Promise.all([module, ...stylesReady]).then(([module]) => {
     if (stopped) return;
     mounted = mountPluginModule(module, container, context, reportFailure, view);
     if (!stopped && !broken) options?.ready();

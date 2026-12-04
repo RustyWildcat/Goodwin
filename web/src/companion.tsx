@@ -25,7 +25,7 @@ const host: ProfileHost = {
       }));
     }
   },
-  discover: async () => (await invoke<{ speakers: Nearby[] }>("plugin:device|discover")).speakers,
+  discover: async speakerId => (await invoke<{ speakers: Nearby[] }>("plugin:device|discover", { speakerId })).speakers,
 };
 
 function Companion() {

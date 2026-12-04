@@ -24,11 +24,34 @@
 .pick strong { padding-inline-end: 40px; font-weight: 600; }
 .pick > svg { flex: none; width: 24px; height: 24px; }
 .pick strong, .pick gw-text { display: block; }
-.menu { position: absolute; top: 3px; right: 3px; }
-.menu > summary { display: grid; place-items: center; min-width: 48px; list-style: none; cursor: pointer; }
+.menu { --menu-inset: 3px; --menu-trigger-size: 48px; }
+.menu > summary {
+  position: absolute;
+  inset-block-start: var(--menu-inset);
+  inset-inline-end: var(--menu-inset);
+  display: grid;
+  place-items: center;
+  inline-size: var(--menu-trigger-size);
+  block-size: var(--menu-trigger-size);
+  list-style: none;
+  cursor: pointer;
+}
 .pick > svg, .menu > summary { color: var(--accent); }
 .menu summary::-webkit-details-marker { display:none; }
-.menu > div { position: absolute; z-index: 1; right: 0; display: grid; padding: 6px; gap: 4px; background: var(--paper); border: 1px solid var(--edge); border-radius: var(--gw-radius); }
+.menu > div {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: calc(var(--menu-inset) + var(--menu-trigger-size));
+  inset-inline-end: var(--menu-inset);
+  inline-size: max-content;
+  max-inline-size: calc(100% - 2 * var(--menu-inset));
+  display: grid;
+  padding: 6px;
+  gap: 4px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: var(--gw-radius);
+}
 .editor { width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 20px; margin: auto; border: 1px solid var(--edge); border-radius: var(--gw-radius); color: var(--text); background: var(--paper); }
 .editor::backdrop { background: var(--gw-dialog-scrim); }
 .editor form { gap: 12px; }

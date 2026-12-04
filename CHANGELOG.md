@@ -5,10 +5,36 @@
 ### English
 
 - Added an experimental package for the first-generation Yandex Station Mini (YNDX-0004). Installer detects its USB boot and ADB modes and installs Goodwin over USB.
+- The Alarms plugin schedules one-off and weekly alarms on a speaker from the panel, Companion or voice. You can stop a ringing alarm or snooze it for 10 minutes.
+- On Linux, music, provider audio and notification sounds can play together. Higher-priority layers lower the volume of the layers beneath them while they play.
+- The YouTube WASM plugin uses InnerTube to play tracks by name or video link on the speaker. It can use an optional YouTube session cookie.
+- On Linux, each compatible plugin can select Direct, VLESS VPN or Smart DNS in the Plugins list. Smart DNS supports a DNS server IP address or a DNS-over-HTTPS URL.
+- The panel uses RustyWildcat’s GitHub repositories for Goodwin release links and wake-word model downloads.
+- Open access gives the speaker panel and Companion the same features as a signed-in session, including logs, updates and home-server pairing on supported speakers.
+- Goodwin Companion for Android uses the Goodwin mark on its app icon and launch screen.
+- The profile actions menu keeps Edit and Delete readable on narrow screens in Companion and the web panel.
+- Companion opens discovered speakers in the external browser using their current local IP address and port.
+- Companion opens a saved speaker as soon as it finds its current address.
+- Tapping controls in the mobile web panel and Companion no longer shows the browser's blue highlight.
+- On Now, Spotify has round playback controls and Weather refreshes from a corner icon. The dashboard reserves space while widgets load, and Weather keeps the forecast visible during a refresh.
+- Goodwin Companion shows speaker resource usage, voice request timings and errors. From Diagnostics you can play a test tone on supported speakers, read the Goodwin journal, and share a JSON file of diagnostic metrics.
 
 ### Русский
 
 - Для Яндекс Станции Мини первого поколения (YNDX-0004) добавлен экспериментальный пакет. Установщик находит колонку по USB, различает загрузчик и ADB и устанавливает Goodwin через ADB.
+- Плагин «Будильники» ставит разовые и повторяющиеся по дням недели будильники на колонке через панель, Companion или голосом. Сигнал можно остановить или отложить на 10 минут.
+- В Linux музыка, звук провайдеров и уведомления могут звучать одновременно. Пока играет слой с более высоким приоритетом, нижние слои становятся тише.
+- WASM-плагин YouTube ищет треки через InnerTube и включает их на колонке по названию или ссылке. В настройках можно указать cookie своей сессии YouTube.
+- В Linux для каждого совместимого плагина можно выбрать прямое подключение, VLESS VPN или Smart DNS в списке плагинов. Smart DNS принимает IP-адрес DNS-сервера или ссылку DoH.
+- Панель использует репозитории RustyWildcat на GitHub для ссылок на релизы Goodwin и скачивания моделей активации.
+- В режиме открытого доступа в панели колонки и Companion доступны все функции, включая журналы, обновления и привязку к домашнему серверу на поддерживаемых колонках.
+- В Android-версии Goodwin Companion фирменный знак Гудвина появился на иконке приложения и экране запуска.
+- В Companion и веб-панели подписи кнопок редактирования и удаления профиля больше не переносятся по буквам на узких экранах.
+- Companion открывает найденные в сети колонки во внешнем браузере по их текущему локальному IP-адресу и порту.
+- Companion открывает сохранённую колонку сразу после того, как находит её текущий адрес.
+- При касании элементов в мобильной веб-панели и Companion синяя подсветка браузера больше не появляется.
+- На экране «Сейчас» у Spotify круглые кнопки управления, а у погоды — значок обновления в углу. При открытии экрана карточки заранее занимают место, а при обновлении прогноз остаётся видимым.
+- В разделе «Диагностика» Goodwin Companion видны ресурсы колонки, длительность этапов голосового запроса и ошибки. Здесь можно проиграть тестовый тон на поддерживаемой колонке, прочитать журнал Goodwin и поделиться JSON-файлом с метриками.
 
 ## [0.9.0] - 2026-12-04
 
@@ -500,7 +526,7 @@
 - Set a custom system prompt in the web panel to guide how Goodwin responds in chat and by voice.
 - The Timers plugin now uses SolidJS for its panel interface. The Probe plugin is no longer shipped.
 
-See the [desktop installer guide](https://github.com/i7d3v3l0p3r/Goodwin/blob/v0.1.0/README.md#desktop-installer).
+See the [desktop installer guide](https://github.com/RustyWildcat/Goodwin/blob/v0.1.0/README.md#desktop-installer).
 
 ### Русский
 
@@ -508,7 +534,7 @@ See the [desktop installer guide](https://github.com/i7d3v3l0p3r/Goodwin/blob/v0
 - В настройках веб-панели можно задать системный промпт для ответов Goodwin в чате и голосом.
 - Интерфейс плагина «Таймеры» переведён на SolidJS. Плагин Probe исключён из поставки.
 
-См. [инструкцию по работе с установщиком](https://github.com/i7d3v3l0p3r/Goodwin/blob/v0.1.0/README.md#desktop-installer) на английском.
+См. [инструкцию по работе с установщиком](https://github.com/RustyWildcat/Goodwin/blob/v0.1.0/README.md#desktop-installer) на английском.
 
 ## [0.0.1] - 2026-11-23
 
@@ -521,7 +547,7 @@ First release of Goodwin, an alternative voice assistant for Yandex Station Mini
 - Install plugins from the panel. Timers can be created, listed, and cancelled from the panel or by voice with an OpenRouter model that supports tool calling. The Probe plugin checks plugin installation and UI integration.
 - Download `goodwin-mini3-aarch64.tar.gz` for the Station. It includes the Goodwin executable, a launcher, and the Standard and Micro wake-word models. The two plugin archives are separate downloads. Use `SHA256SUMS` to verify the files.
 
-See the [installation guide](https://github.com/i7d3v3l0p3r/Goodwin/blob/v0.0.1/README.md#run-on-the-station).
+See the [installation guide](https://github.com/RustyWildcat/Goodwin/blob/v0.0.1/README.md#run-on-the-station).
 
 ### Русский
 
@@ -532,4 +558,4 @@ See the [installation guide](https://github.com/i7d3v3l0p3r/Goodwin/blob/v0.0.1/
 - Плагины устанавливаются через панель. Таймеры можно создавать, просматривать и отменять через панель или голосом, если модель OpenRouter поддерживает вызов инструментов. Плагин Probe позволяет проверить установку и работу интерфейса плагинов.
 - Для Станции скачайте `goodwin-mini3-aarch64.tar.gz`. Внутри исполняемый файл Goodwin, скрипт запуска и модели активации Standard и Micro. Архивы двух плагинов доступны отдельно. Контрольные суммы файлов указаны в `SHA256SUMS`.
 
-См. [инструкцию по установке](https://github.com/i7d3v3l0p3r/Goodwin/blob/v0.0.1/README.md#run-on-the-station) на английском.
+См. [инструкцию по установке](https://github.com/RustyWildcat/Goodwin/blob/v0.0.1/README.md#run-on-the-station) на английском.

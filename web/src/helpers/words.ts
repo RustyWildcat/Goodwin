@@ -118,7 +118,7 @@ export const words = {
     openAccess: "Open access", enablePassword: "Set a password", disablePassword: "Turn off password access",
     changePassword: "Change password", passwordRotationHint: "Other sessions will need to sign in with the new password.",
     continueWithoutPassword: "Continue without a password",
-    openAccessDescription: "Anyone who can reach this panel can use it. Updates, add-on installation and logs require a password.",
+    openAccessDescription: "Anyone who can reach this panel can use all of its features without signing in.",
     firstRun: {
       title: "Set up Goodwin", resume: "Set up assistant", checkWork: "Check operation",
       checkTitle: "Check Goodwin", openWizard: "Open setup wizard",
@@ -274,7 +274,8 @@ export const words = {
     plugins: {
       title: "Plugins", listLoading: "Loading plugins…", empty: "No plugins installed.", uploading: "Installing package", upload: "Upload package",
       search: "Search plugins", noMatches: "No matching plugins.",
-      vpnRouting: "VPN for external requests", vpnOn: "Route external requests through VPN", vpnOff: "Use a direct connection",
+      networkRoute: "Network route", routes: { direct: "Direct", vpn: "VLESS VPN", smart_dns: "Smart DNS" },
+      routeUnavailable: (name: string) => `${name} (unavailable)`, routeSelectionUnavailable: "This route is unavailable. Check that the routing plugin is running and configured.",
       open: "Open", configure: "Configure", inMenu: "In menu",
       actions: "Plugin actions", enable: "Enable plugin", disable: "Disable plugin",
       packagesUnavailable: "Packages unavailable", packagesUnsupported: "This speaker build does not support package installation.",
@@ -470,7 +471,7 @@ export const words = {
     openAccess: "Открытый доступ", enablePassword: "Задать пароль", disablePassword: "Отключить вход с паролем",
     changePassword: "Изменить пароль", passwordRotationHint: "На других устройствах потребуется войти с новым паролем.",
     continueWithoutPassword: "Продолжить без пароля",
-    openAccessDescription: "Панель будет доступна всем, кто может её открыть. Для обновлений, установки дополнений и просмотра журналов нужен пароль.",
+    openAccessDescription: "Все функции панели доступны без входа любому, кто может её открыть.",
     firstRun: {
       title: "Настройка Goodwin", resume: "Настроить ассистента", checkWork: "Проверить работу",
       checkTitle: "Проверка Goodwin", openWizard: "Открыть мастер настройки",
@@ -626,7 +627,8 @@ export const words = {
     plugins: {
       title: "Плагины", listLoading: "Загружаем список плагинов…", empty: "Установленных плагинов пока нет.", uploading: "Устанавливаем пакет", upload: "Загрузить пакет",
       search: "Поиск плагинов", noMatches: "По этому запросу плагины не найдены.",
-      vpnRouting: "VPN для внешних запросов", vpnOn: "Отправлять внешние запросы через VPN", vpnOff: "Подключаться напрямую",
+      networkRoute: "Маршрут", routes: { direct: "Напрямую", vpn: "VLESS VPN", smart_dns: "Smart DNS" },
+      routeUnavailable: (name: string) => `${name} (недоступен)`, routeSelectionUnavailable: "Маршрут недоступен. Проверьте, что плагин маршрутизации включён и настроен.",
       open: "Открыть", configure: "Настроить", inMenu: "В меню",
       actions: "Действия с плагином", enable: "Включить плагин", disable: "Выключить плагин",
       packagesUnavailable: "Пакеты недоступны", packagesUnsupported: "Эта сборка колонки не поддерживает установку пакетов.",

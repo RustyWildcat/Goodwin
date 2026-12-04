@@ -12,9 +12,9 @@ interface State {
 }
 
 const copy = {
-  ru: { idle: "Музыка не играет", paused: "На паузе", playback: "Воспроизведение", open: "Открыть плеер", loading: "Подключение…",
+  ru: { idle: "Музыка не играет", paused: "На паузе", playback: "Играет", open: "Открыть плеер", loading: "Подключение…",
     offline: "Плеер недоступен", device: "эту колонку", pair: (name: string) => `Выберите ${name} в устройствах Spotify` },
-  en: { idle: "Nothing playing", paused: "Paused", playback: "Playback", open: "Open player", loading: "Connecting…",
+  en: { idle: "Nothing playing", paused: "Paused", playback: "Playing", open: "Open player", loading: "Connecting…",
     offline: "Player unavailable", device: "this speaker", pair: (name: string) => `Select ${name} in Spotify Devices` },
 };
 
@@ -32,7 +32,7 @@ export function NowCard({ language, request, setNowActive }: PluginContext) {
     try { await feed.act("/player/" + command); }
     finally { setPending(undefined); }
   }
-  return <div class="spotify-now">
+  return <div class="spotify-now" data-loading={!feed.data() && !feed.error() ? "" : undefined}>
     <gw-record-cover class="spotify-now-cover" aria-hidden="true">
       <CoverArt artwork={player()?.artwork ?? (player()?.status === "buffering" ? undefined : null)} request={request} />
     </gw-record-cover>

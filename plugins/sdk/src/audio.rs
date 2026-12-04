@@ -1,5 +1,17 @@
 use std::io::{self, Write};
 
+/// A speaker playback layer, ordered by playback priority.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[repr(u8)]
+pub enum Layer {
+    Music = 1,
+    Provider = 5,
+    Notification = 10,
+}
+
+use serde::{Deserialize, Serialize};
+
 /// Apply gain and saturate at the signed 16-bit PCM limits.
 #[inline]
 pub fn scale_sample(sample: i16, gain: f32) -> i16 {

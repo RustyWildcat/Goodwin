@@ -897,7 +897,11 @@ impl Instance {
             id,
             method,
             params,
-            now: Some(now_ms()),
+            now: if self.timer.enabled() {
+                goodwin_plugin::timer::wall_time_ms()
+            } else {
+                Some(now_ms())
+            },
             timer_clock: (self.timer.enabled() || method == "initialize").then(timer_clock),
         })?;
         let mut reply = None;

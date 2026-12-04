@@ -4,7 +4,7 @@ use goodwin_error::{Context, Result, ensure};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 
-use super::Request;
+use super::{AudioRequest, AudioStatus, Request};
 use crate::{HttpRequest, Plugin, ToolCall, provider, rpc, wake};
 
 thread_local! {
@@ -58,6 +58,24 @@ pub fn read_settings<T: DeserializeOwned>() -> Result<T> {
         &[],
         32 * 1024,
     )?)?)
+}
+
+/// Control a layer owned by this plugin. `Write` takes raw interleaved PCM16 LE.
+pub fn audio(request: AudioRequest, input: &[u8]) -> Result<AudioStatus> {
+    let response = call_vec(Request::Audio { audio: request }, input, 32)?;
+    Ok(crate::json_codec::from_slice(&response)?)
+}
+
+/// Look up a hostname using the server configured in the Smart DNS package.
+pub fn smart_dns_lookup(hostname: &str) -> Result<Vec<String>> {
+    let response = call_vec(
+        Request::SmartDnsLookup {
+            hostname: hostname.into(),
+        },
+        &[],
+        2048,
+    )?;
+    Ok(serde_json::from_slice(&response)?)
 }
 
 /// Maximum total size of guest data files, in bytes. Requires `wasmStorage`.

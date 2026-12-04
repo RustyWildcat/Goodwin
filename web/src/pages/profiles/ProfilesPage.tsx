@@ -13,7 +13,7 @@ import styles from "./ProfilesPage.module.css";
 export interface Nearby { id: string; name: string; addresses: string[]; panelUrl: string }
 export interface ProfileHost {
   open: (url: string, external: boolean, profile?: ConnectionProfile) => Promise<void>;
-  discover: () => Promise<Nearby[]>;
+  discover: (speakerId?: string) => Promise<Nearby[]>;
 }
 const panelDiscovery = () => api<Nearby[]>("discovery/speakers");
 
@@ -26,9 +26,10 @@ export function ProfilesPage(props: { host?: ProfileHost }) {
   const [edit, setEdit] = createSignal<ConnectionProfile>();
   const [remove, setRemove] = createSignal<ConnectionProfile>();
   const [unopened, setUnopened] = createSignal<ConnectionProfile>();
-  const [lookup, setLookup] = createSignal<{ profile: ConnectionProfile; state: "searching" | "missing" | "error" }>();
+  const [lookup, setLookup] = createSignal<{ profile: ConnectionProfile; external: boolean; state: "searching" | "missing" | "error" }>();
   const active = () => selection().profiles.find(p => p.id === selection().activeId);
   const lookupState = () => lookup()?.profile === active() ? lookup()?.state : undefined;
+  const searching = (external: boolean) => lookupState() === "searching" && lookup()?.external === external;
   let lookupGeneration = 0;
   onCleanup(() => { lookupGeneration++; });
   const modeName = (mode: ProfileMode) => mode === "speaker" ? t().speaker : t().server;
@@ -62,17 +63,12 @@ export function ProfilesPage(props: { host?: ProfileHost }) {
   function add() {
     setEdit({ id: randomId(), name: "", address: "", mode: "speaker" });
   }
-  async function openHosted(url: string, external: boolean, profile?: ConnectionProfile) {
-    try { setError(""); await props.host!.open(url, external, profile); }
+  async function openHosted(url: string, external: boolean, profile: ConnectionProfile) {
+    try { setError(""); await props.host!.open(url, external, external ? undefined : profile); }
     catch { setError(t().deviceOpenFailed); }
   }
-  function openWeb(event: MouseEvent, profile: ConnectionProfile) {
-    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-    event.preventDefault();
+  function openBrowserTab(profile: ConnectionProfile, url: string) {
     setUnopened(undefined);
-    const url = panelAddress(profile);
-    if (!url) return;
-    if (props.host) { void openHosted(url, true); return; }
     let tab: Window | null = null;
     try {
       tab = window.open("about:blank", "_blank");
@@ -88,8 +84,14 @@ export function ProfilesPage(props: { host?: ProfileHost }) {
       setUnopened(profile);
     }
   }
-  async function openSpeaker(event: MouseEvent, profile: ConnectionProfile) {
+  async function openProfile(event: MouseEvent, profile: ConnectionProfile, external = false) {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (external && !props.host) {
+      event.preventDefault();
+      const url = panelAddress(profile);
+      if (url) openBrowserTab(profile, url);
+      return;
+    }
     const saved = profileAddress(profile.address, "speaker");
     const id = profile.mode === "speaker" && saved?.protocol === "http:" && saved.pathname === "/" && !panel.builtinProvider()
       ? /^goodwin-([a-f0-9]{32})\.local$/.exec(saved.hostname)?.[1] : undefined;
@@ -97,7 +99,7 @@ export function ProfilesPage(props: { host?: ProfileHost }) {
       if (props.host) {
         event.preventDefault();
         const url = panelAddress(profile);
-        if (url) await openHosted(url, false, profile);
+        if (url) await openHosted(url, external, profile);
       }
       return;
     }
@@ -105,20 +107,22 @@ export function ProfilesPage(props: { host?: ProfileHost }) {
     if (lookupState() === "searching") return;
     const generation = ++lookupGeneration;
     const current = () => generation === lookupGeneration && active() === profile;
-    setLookup({ profile, state: "searching" });
+    const target = { profile, external };
+    setLookup({ ...target, state: "searching" });
     try {
-      const speakers = await (props.host?.discover ?? panelDiscovery)();
+      const speakers = props.host ? await props.host.discover(id) : await panelDiscovery();
       if (!current()) return;
       const match = speakers.find(speaker => speaker.id === id);
       const endpoint = match && profileAddress(match.panelUrl, "speaker");
       if (!match || !endpoint || endpoint.protocol !== "http:" || endpoint.hostname !== saved.hostname || endpoint.pathname !== "/") {
-        setLookup({ profile, state: "missing" }); return;
+        setLookup({ ...target, state: "missing" }); return;
       }
       const ip = match.addresses.find(address => !address.includes(":")) ?? match.addresses.find(address => !address.toLowerCase().startsWith("fe80:"));
+      if (external && !ip) { setLookup({ ...target, state: "missing" }); return; }
       if (ip) endpoint.hostname = ip.includes(":") ? `[${ip}]` : ip;
-      if (props.host) { setLookup(undefined); await openHosted(endpoint.href, false, profile); }
+      if (props.host) { setLookup(undefined); await openHosted(endpoint.href, external, profile); }
       else { endpoint.pathname = "/station"; window.location.assign(endpoint.href); }
-    } catch { if (current()) setLookup({ profile, state: "error" }); }
+    } catch { if (current()) setLookup({ ...target, state: "error" }); }
   }
   createEffect(() => t().title, title => { document.title = title + " · Goodwin"; });
   return <main class={styles.page}>
@@ -141,11 +145,13 @@ export function ProfilesPage(props: { host?: ProfileHost }) {
           <gw-text kind="code">{profile().address}</gw-text>
           <div class={styles.actions}>
             <a class="gw-button" data-variant="primary" href={panelAddress(profile(), !props.host)} rel="noreferrer" target="_self"
-              aria-busy={lookupState() === "searching" ? "true" : undefined} onClick={event => void openSpeaker(event, profile())}>
-              {lookupState() === "searching" ? t().findingSpeaker : profile().mode === "speaker" ? t().manageSpeaker : t().manageServer}
+              aria-busy={searching(false) ? "true" : undefined} onClick={event => void openProfile(event, profile())}>
+              {searching(false) ? t().findingSpeaker : profile().mode === "speaker" ? t().manageSpeaker : t().manageServer}
             </a>
             <a class="gw-button" href={panelAddress(profile())} rel="noreferrer" target="_blank"
-              onClick={event => openWeb(event, profile())}>{props.host ? t().openInBrowser : t().openWeb}</a>
+              aria-busy={searching(true) ? "true" : undefined} onClick={event => void openProfile(event, profile(), true)}>
+              {searching(true) ? t().findingSpeaker : props.host ? t().openInBrowser : t().openWeb}
+            </a>
           </div>
         </>}</Show>
       </gw-surface>

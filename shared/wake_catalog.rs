@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 #[cfg(not(target_os = "espidf"))]
 use crate::checksum::Sha256Writer;
 
-pub(crate) const RELEASES: &str = "https://github.com/i7d3v3l0p3r/Goodwin-wakeword/releases";
+pub(crate) const RELEASES: &str = "https://github.com/RustyWildcat/Goodwin-wakeword/releases";
 pub(crate) const CATALOG_LIMIT: u64 = 64 * 1024;
 const MODEL_LIMIT: u64 = 32 * 1024 * 1024;
 #[cfg(not(target_os = "espidf"))]

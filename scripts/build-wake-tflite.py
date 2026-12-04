@@ -18,7 +18,7 @@ SOURCES = {
     "livekit-wakeword": ("livekit/livekit-wakeword", "a7f6d9040793ee195ec85aaa8884db197a2cde0c"),
     "esp-nn": ("espressif/esp-nn", "ace42ac7721119cd543fc40ffe719e601fa8f20f"),
 }
-ESP_MODEL_RELEASE = "https://github.com/i7d3v3l0p3r/Goodwin-wakeword/releases/download/v0.1.0"
+ESP_MODEL_RELEASE = "https://github.com/RustyWildcat/Goodwin-wakeword/releases/download/v0.1.0"
 ESP_MODEL_ASSETS = {
     "goodwin-micro-int8.tflite": "985a2f86cc3a7de4ec2489a1709ce70ceac210a3e30c6af858c5b8a5a385c24c",
     "LICENSE": "dc13336d128c111a6f4cfc36e21b00b210a0fdbc6d219061270596aa9fb87bd1",

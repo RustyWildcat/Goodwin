@@ -37,7 +37,7 @@ impl Host {
             .map(|s| s.trim())
             .filter(|key| !key.is_empty())
             .context("Configure the provider API key")?;
-        let request = self.client.get(url);
+        let request = self.client()?.get(url);
         let request = if let Some(header) = &config.key_header {
             let mut value = HeaderValue::from_str(key)?;
             value.set_sensitive(true);

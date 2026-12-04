@@ -11,7 +11,7 @@ interface Logs {
   goodwin: string | null;
 }
 
-export function DiagnosticLogs(props: { t: Words; passwordProtected: boolean; showKernel?: boolean }) {
+export function DiagnosticLogs(props: { t: Words; showKernel?: boolean }) {
   const [logs, setLogs] = createSignal<Logs>();
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal("");
@@ -32,23 +32,21 @@ export function DiagnosticLogs(props: { t: Words; passwordProtected: boolean; sh
 
   return <section aria-labelledby="logs-title">
     <h2 id="logs-title">{t().diagnosticLogs}</h2>
-    <Show when={props.passwordProtected} fallback={<EmptyState>{t().errors.diagnostics_password_required}</EmptyState>}>
-      <p class={styles.note}>{t().logsHint}</p>
-      <Button type="button" aria-busy={loading() ? "true" : "false"} disabled={loading()} onClick={() => void refresh()}>
-        {loading() ? t().loadingLogs : logs() ? t().refreshLogs : t().loadLogs}
-      </Button>
-      <Show when={error()}><InlineError>{errorLabel(t(), error())}</InlineError></Show>
-      <Show when={logs()}>{current =>
-        <Show when={current().supported} fallback={<EmptyState>{t().logsUnavailable}</EmptyState>}>
-          <div class={styles.logs}>
-            <Log title={t().goodwinLog} value={current().goodwin} t={t()} />
-            <Show when={props.showKernel !== false}>
-              <Log title={t().kernelLog} value={current().kernel} t={t()} />
-            </Show>
-          </div>
-        </Show>
-      }</Show>
-    </Show>
+    <p class={styles.note}>{t().logsHint}</p>
+    <Button type="button" aria-busy={loading() ? "true" : "false"} disabled={loading()} onClick={() => void refresh()}>
+      {loading() ? t().loadingLogs : logs() ? t().refreshLogs : t().loadLogs}
+    </Button>
+    <Show when={error()}><InlineError>{errorLabel(t(), error())}</InlineError></Show>
+    <Show when={logs()}>{current =>
+      <Show when={current().supported} fallback={<EmptyState>{t().logsUnavailable}</EmptyState>}>
+        <div class={styles.logs}>
+          <Log title={t().goodwinLog} value={current().goodwin} t={t()} />
+          <Show when={props.showKernel !== false}>
+            <Log title={t().kernelLog} value={current().kernel} t={t()} />
+          </Show>
+        </div>
+      </Show>
+    }</Show>
   </section>;
 }
 

@@ -19,7 +19,7 @@ interface Release {
 
 let loadedVersion: string | undefined;
 
-export function CoreUpdate(props: { t: Words; passwordProtected: boolean }) {
+export function CoreUpdate(props: { t: Words }) {
   const [status, setStatus] = createSignal<UpdateStatus>();
   const [release, setRelease] = createSignal<Release>();
   const [action, setAction] = createSignal<"check" | "install">();
@@ -95,44 +95,42 @@ export function CoreUpdate(props: { t: Words; passwordProtected: boolean }) {
       <gw-surface class={styles.version}><gw-text kind="caption">{t().coreUpdateInstalled}</gw-text>
         <strong><gw-text kind="code">{current().version}</gw-text></strong></gw-surface>
       <Show when={current().supported} fallback={<p class={styles.note}>{t().errors.core_update_unsupported}</p>}>
-        <Show when={props.passwordProtected} fallback={<p class={styles.note}>{t().errors.core_update_password_required}</p>}>
-          <div class={styles.actions}>
-            <Button type="button" variant={release()?.available ? "secondary" : "primary"} disabled={!ready()} onClick={() => void check()}>
-              {action() === "check" ? t().coreUpdateChecking : t().coreUpdateCheck}
+        <div class={styles.actions}>
+          <Button type="button" variant={release()?.available ? "secondary" : "primary"} disabled={!ready()} onClick={() => void check()}>
+            {action() === "check" ? t().coreUpdateChecking : t().coreUpdateCheck}
+          </Button>
+          <Show when={release()?.available ? release() : undefined}>{next =>
+            <Button type="button" variant="primary" disabled={!ready()} onClick={() => setConfirmation(next().version)}>
+              {t().coreUpdateInstall(next().version)}
             </Button>
-            <Show when={release()?.available ? release() : undefined}>{next =>
-              <Button type="button" variant="primary" disabled={!ready()} onClick={() => setConfirmation(next().version)}>
-                {t().coreUpdateInstall(next().version)}
-              </Button>
-            }</Show>
-          </div>
-          <Show when={release()?.available && !updating()}>
-            <p class={styles.note}>{t().coreUpdateRestart}</p>
-            <a href={`https://github.com/i7d3v3l0p3r/Goodwin/releases/tag/v${encodeURIComponent(release()!.version)}`}>
-              {t().coreUpdateNotes}
-            </a>
-          </Show>
-          <Show when={release()?.available === false}>
-            <p role="status" class={styles.note}>{t().coreUpdateCurrent}</p>
-          </Show>
-          <Show when={updating()}>
-            <StatusIndicator tone="pending">
-              {job()?.phase === "installing" ? t().coreUpdateInstalling : t().coreUpdateDownloading}
-            </StatusIndicator>
-          </Show>
-          <Show when={completed()}>
-            <div class={styles.actions}>
-              <StatusIndicator tone="success">{t().coreUpdateCompleted}</StatusIndicator>
-              <Show when={loadedVersion !== current().version}>
-                <Button type="button" variant="quiet" onClick={() => window.location.reload()}>
-                  {t().coreUpdateReload}
-                </Button>
-              </Show>
-            </div>
-          </Show>
-          <Show when={failedPhase()}>{phase => <InlineError>{t().coreUpdateFailures[phase()]}</InlineError>}</Show>
-          <Show when={actionError()}>{code => <InlineError>{errorLabel(t(), code())}</InlineError>}</Show>
+          }</Show>
+        </div>
+        <Show when={release()?.available && !updating()}>
+          <p class={styles.note}>{t().coreUpdateRestart}</p>
+          <a href={`https://github.com/RustyWildcat/Goodwin/releases/tag/v${encodeURIComponent(release()!.version)}`}>
+            {t().coreUpdateNotes}
+          </a>
         </Show>
+        <Show when={release()?.available === false}>
+          <p role="status" class={styles.note}>{t().coreUpdateCurrent}</p>
+        </Show>
+        <Show when={updating()}>
+          <StatusIndicator tone="pending">
+            {job()?.phase === "installing" ? t().coreUpdateInstalling : t().coreUpdateDownloading}
+          </StatusIndicator>
+        </Show>
+        <Show when={completed()}>
+          <div class={styles.actions}>
+            <StatusIndicator tone="success">{t().coreUpdateCompleted}</StatusIndicator>
+            <Show when={loadedVersion !== current().version}>
+              <Button type="button" variant="quiet" onClick={() => window.location.reload()}>
+                {t().coreUpdateReload}
+              </Button>
+            </Show>
+          </div>
+        </Show>
+        <Show when={failedPhase()}>{phase => <InlineError>{t().coreUpdateFailures[phase()]}</InlineError>}</Show>
+        <Show when={actionError()}>{code => <InlineError>{errorLabel(t(), code())}</InlineError>}</Show>
       </Show>
     </>}</Show>
     <Show when={connectionError()}>{code =>

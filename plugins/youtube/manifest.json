@@ -1,0 +1,23 @@
+{
+  "id": "youtube",
+  "version": "0.2.0",
+  "title": { "en": "YouTube", "ru": "YouTube" },
+  "apiVersion": 1,
+  "wasmAudio": true,
+  "wasmMediaHost": "googlevideo.com",
+  "wasmHttp": {
+    "baseUrl": "https://www.youtube.com/youtubei/v1",
+    "keySetting": "session_cookie",
+    "youtubeCookieSetting": "session_cookie"
+  },
+  "settings": [
+    {
+      "id": "session_cookie", "type": "secret", "maxLength": 2048,
+      "label": { "en": "YouTube session cookie", "ru": "Cookie сессии YouTube" },
+      "description": {
+        "en": "Optional. Use the Cookie header from your own YouTube session.",
+        "ru": "Необязательно. Укажите значение заголовка Cookie из своей сессии YouTube."
+      }
+    }
+  ]
+}

@@ -1,9 +1,11 @@
 package dev.goodwin.companion
 
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebView
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -20,7 +22,9 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    enableEdgeToEdge()
+    setTheme(R.style.Theme_goodwin_companion)
+    val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK)
+    enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
     super.onCreate(savedInstanceState)
 
     val content = findViewById<View>(android.R.id.content)

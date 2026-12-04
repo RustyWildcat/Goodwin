@@ -1,6 +1,6 @@
 use futures_util::{SinkExt, StreamExt};
 use goodwin_error::{Result, ensure, report};
-use reqwest::{Client, RequestBuilder, redirect::Policy};
+use reqwest::{Client, ClientBuilder, RequestBuilder, redirect::Policy};
 use std::{sync::LazyLock, time::Duration};
 use tokio_tungstenite::{
     WebSocketStream,
@@ -11,24 +11,25 @@ use tokio_tungstenite::{
     },
 };
 
-pub(crate) fn http_client(proxy: Option<&str>, websocket: bool) -> Result<Client> {
-    fn builder(websocket: bool) -> reqwest::ClientBuilder {
-        let client = Client::builder()
-            .tls_backend_preconfigured(crate::http_tls::client_config())
-            .connect_timeout(Duration::from_secs(8))
-            .redirect(Policy::none());
-        if websocket {
-            client.http1_only()
-        } else {
-            client
-        }
+pub(crate) fn client_builder(websocket: bool) -> ClientBuilder {
+    let client = Client::builder()
+        .tls_backend_preconfigured(crate::http_tls::client_config())
+        .connect_timeout(Duration::from_secs(8))
+        .redirect(Policy::none());
+    if websocket {
+        client.http1_only()
+    } else {
+        client
     }
+}
+
+pub(crate) fn http_client(proxy: Option<&str>, websocket: bool) -> Result<Client> {
     static DIRECT: LazyLock<Result<Client, reqwest::Error>> =
-        LazyLock::new(|| builder(false).build());
+        LazyLock::new(|| client_builder(false).build());
     static HTTP1: LazyLock<Result<Client, reqwest::Error>> =
-        LazyLock::new(|| builder(true).build());
+        LazyLock::new(|| client_builder(true).build());
     match proxy {
-        Some(proxy) => Ok(builder(websocket)
+        Some(proxy) => Ok(client_builder(websocket)
             .proxy(reqwest::Proxy::all(proxy)?)
             .build()?),
         None => (if websocket { &HTTP1 } else { &DIRECT })

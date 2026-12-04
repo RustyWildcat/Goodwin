@@ -44,6 +44,8 @@ Goodwin is a voice assistant for Yandex Station Mini 3 (`bergamot`).
 
 **Buffered playback** — Waiting for the TTS provider to return a complete audio response before playing it. Goodwin uses it when streaming is turned off or unavailable.
 
+**Audio layer** — One of the Linux speaker mixer's playback inputs. Music has priority 1, provider audio has priority 5, and notifications have priority 10. While layers play together, each higher layer lowers the volume of the layers beneath it.
+
 **Voice interaction** — A conversation started with the wake word or a supported push-to-talk button. In follow-up mode, Goodwin waits a configurable time after each spoken answer (eight seconds by default). Single-turn mode and panel tests end after one request.
 
 **Station indicators** — The clock display and light ring that show the state of a voice interaction. Goodwin shows blinking eyes while recording, rotates the ring while processing, and animates the lower display segments with the audio level while speaking. The clock returns after the interaction.

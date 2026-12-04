@@ -1,7 +1,7 @@
-use super::{Json, Panel, auth, problem};
+use super::{Json, Panel, problem};
 use axum::{
     extract::State,
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
     response::{IntoResponse, Response},
 };
 use serde::Deserialize;
@@ -18,16 +18,7 @@ pub(super) struct Pair {
     ca: String,
 }
 
-pub(super) async fn pair(
-    State(panel): State<Panel>,
-    headers: HeaderMap,
-    Json(pair): Json<Pair>,
-) -> Response {
-    if let Some(rejection) =
-        auth::password_rejection(&panel, &headers, "home_server_password").await
-    {
-        return rejection;
-    }
+pub(super) async fn pair(State(panel): State<Panel>, Json(pair): Json<Pair>) -> Response {
     let id = |s: &str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
     if !id(&pair.home) || !id(&pair.code) {
         return problem(StatusCode::BAD_REQUEST, "home_server_invite");

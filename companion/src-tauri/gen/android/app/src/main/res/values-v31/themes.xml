@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.goodwin_companion.Starting" parent="Theme.goodwin_companion.StartingBase">
+        <item name="android:windowBackground">@color/goodwin_splash_surface</item>
+        <item name="android:windowSplashScreenBackground">@color/goodwin_splash_surface</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/goodwin_splash_icon</item>
+    </style>
+</resources>

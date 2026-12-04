@@ -740,8 +740,12 @@ class Panel:
         assert self.request("/api/access") == {
             "protected": False, "authorized": True, "setup_required": False,
         }
-        assert self.request("/api/diagnostics/logs", status=403) == {"error": "diagnostics_password_required"}
-        assert self.request("/api/firmware", status=403) == {"error": "core_update_password_required"}
+        assert self.request("/api/diagnostics/logs")["supported"]
+        assert self.request("/api/firmware")["running_slot"] == "ota_0"
+        with closing(self.open_upload("/api/firmware", 4095)) as connection:
+            connection.send(b"\0")
+            reply = connection.getresponse()
+            assert (reply.status, json.load(reply)) == (400, {"error": "invalid_firmware"})
         initial = "initial-goodwin-fixture"
         self.submit_password("/api/access/password", {"password": initial, "confirmation": initial})
         assert self.request("/api/access")["authorized"]
@@ -1368,6 +1372,9 @@ def run_emulator(args, flash, board, output, server):
     if expected["wake_catalog"]:
         expected["activation"].append("wake_word")
         expected["wake_runtimes"].extend(["microwakeword-tflite", "livekit-v2-micro-tflite"])
+    assert capabilities is not None
+    version = capabilities.pop("version", None)
+    assert isinstance(version, str) and version, capabilities
     assert capabilities == expected, capabilities
     assert psram_ready, "The ESP32-S3 did not report 8 MiB of PSRAM"
     assert started and played, "Firmware did not finish a voice turn"

@@ -1,0 +1,15 @@
+{
+  "id": "smart-dns",
+  "version": "0.1.1",
+  "title": { "en": "Smart DNS", "ru": "Smart DNS" },
+  "apiVersion": 1,
+  "wasmSmartDns": true,
+  "settings": [
+    {
+      "id": "dns_server",
+      "type": "text",
+      "label": { "en": "DNS server", "ru": "DNS-сервер" },
+      "description": { "en": "IPv4 address, IPv6 address or DNS-over-HTTPS URL from your provider.", "ru": "IPv4-, IPv6-адрес или HTTPS-ссылка DoH от вашего провайдера." }
+    }
+  ]
+}

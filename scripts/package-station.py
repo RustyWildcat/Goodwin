@@ -46,6 +46,12 @@ def licenses(binary: bytes) -> bytes:
     license_text = (ROOT / "LICENSE").read_bytes()
     if b"goodwin.plugins.wamr.v1" in binary:
         license_text += b"\n\nWAMR\n\n" + (ROOT / "licenses/wamr-apache-2.0.txt").read_bytes()
+        license_text += (
+            b"\n\nSymphonia and symphonia-opus (MPL-2.0)\n\n"
+            b"Source for the distributed versions is available from the crates.io packages "
+            b"listed in the Goodwin Cargo.lock.\n\n"
+            + (ROOT / "plugins/vpn/engines/mpl-2.0.txt").read_bytes()
+        )
     if b"goodwin.plugins.wasmi.v1" in binary:
         license_text += b"\n\nWasmi\n\n" + (ROOT / "licenses/wasmi-mit.txt").read_bytes()
     marker = (ROOT / "shared/wake-tflite-capability.txt").read_bytes().strip()

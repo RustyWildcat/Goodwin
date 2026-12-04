@@ -31,6 +31,8 @@ macro_rules! wasm {
 }
 
 mod realtime;
+mod smart_dns;
+mod youtube;
 
 #[tokio::test]
 async fn panel_chat_can_remember_a_fact_and_voice_can_recall_it_after_restart() {
@@ -411,7 +413,7 @@ async fn provider_catalog_larger_than_esp_guest_memory_is_processed_incrementall
         wasm!("openai-compatible"),
     );
     save_connection_fixture(&data, &format!("{server}/v1"), "");
-    let host = services::Host::new(data, &manifest, None).unwrap();
+    let host = services::Host::new(data, &manifest, Default::default()).unwrap();
     let instance = Instance::open_with_host(
         root.path().join(&manifest.executable),
         Some(host),

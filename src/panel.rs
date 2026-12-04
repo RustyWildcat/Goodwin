@@ -124,7 +124,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/plugins/{id}/{*path}", any(plugin_http))
         .route("/plugin-assets/{id}/{revision}/{*path}", get(plugin_asset));
     #[cfg(target_os = "linux")]
-    let protected = protected.route("/api/plugin-vpn/{id}", put(plugin_routes::route_via_vpn));
+    let protected = protected
+        .route("/api/plugin-vpn/{id}", put(plugin_routes::route_via_vpn))
+        .route("/api/plugin-route/{id}", put(plugin_routes::route_plugin));
     #[cfg(all(target_os = "linux", goodwin_model = "mini3"))]
     let protected = protected.route("/api/network", get(wifi::status).put(wifi::connect));
     let protected =

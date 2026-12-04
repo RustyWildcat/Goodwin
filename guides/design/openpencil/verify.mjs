@@ -104,7 +104,7 @@ for (const page of pages.filter(p => p.name.includes(' / '))) {
   }
 }
 assert.ok(states.length, 'No functional states found');
-for (const name of ['Station / Вход в Goodwin', 'Station / Чат с колонкой', 'Plugins / Spotify', 'Home Server / Чат дома']) {
+for (const name of ['Station / Вход в Goodwin', 'Station / Чат с колонкой', 'Plugins / Будильники', 'Plugins / Spotify', 'Home Server / Чат дома']) {
   const page = pages.find(p => p.name === name);
   assert.ok(page, `Missing scenario ${name}`);
   const widths = new Set(children(page).filter(n => states.includes(n)).map(n => n.width));
@@ -190,10 +190,32 @@ for (const width of [280, 390, 720, 1440]) {
 for (const state of children(dashboard).filter(node => / · \d+ px$/.test(node.name))) {
   const expected = state.width < 600 ? state.name.includes('Активные карточки') : !state.name.startsWith('Нет карточек');
   if (!expected) continue;
-  const sources = descendants(state).filter(node => node.type === 'INSTANCE').map(node => graph.getMainComponent(node.id)?.name);
+  const instances = descendants(state).filter(node => node.type === 'INSTANCE');
+  const sources = instances.map(node => graph.getMainComponent(node.id)?.name);
   const action = state.width < 600 ? 'Пауза' : 'Продолжить';
   for (const master of ['Обложка / Пластинка', `Кнопка плеера / ${action}`, `Управление плеером / ${action}`]) {
     assert.ok(sources.includes(master), `Missing ${master} in ${state.name}`);
+  }
+  for (const command of ['Предыдущий трек', action, 'Следующий трек']) {
+    const control = instances.find(node => graph.getMainComponent(node.id)?.name === `Кнопка плеера / ${command}`);
+    assert.ok(control?.width === 48 && control.height === 48, `Missing 48px player control ${command} in ${state.name}`);
+  }
+}
+for (const width of [280, 390, 720, 1440]) {
+  const variants = children(dashboard).filter(node => states.includes(node) && node.width === width);
+  const ready = variants.find(node => /Активные карточки|На связи/.test(node.name));
+  const loading = variants.find(node => node.name.includes('Загрузка карточки'));
+  const refresh = (state, label) => descendants(state).find(node => node.type === 'INSTANCE'
+    && graph.getMainComponent(node.id)?.name === label);
+  const button = refresh(ready, 'Обновить прогноз');
+  const spinner = refresh(loading, 'Обновить прогноз / Загрузка');
+  assert.ok(button?.width === 48 && button.height === 48, `Missing forecast refresh at ${width}px`);
+  assert.ok(spinner, `Missing forecast refresh progress at ${width}px`);
+  assert.deepEqual([spinner.x, spinner.y, spinner.width, spinner.height], [button.x, button.y, button.width, button.height]);
+  assert.ok(content(ready).includes('Open-Meteo'), `Missing forecast attribution at ${width}px`);
+  if (width <= 390) {
+    const weatherCard = control => graph.getNode(graph.getNode(control.parentId).parentId);
+    assert.equal(weatherCard(button).height, weatherCard(spinner).height, `Forecast card changes size at ${width}px`);
   }
 }
 for (const state of children(dashboard).filter(node => /(?:720|1440) px$/.test(node.name))) {

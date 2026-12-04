@@ -123,9 +123,6 @@ impl Uploads {
         if !access.authorized {
             return Err((401, "login_required"));
         }
-        if matches!(route, Route::Firmware) && !access.protected {
-            return Err((403, "core_update_password_required"));
-        }
 
         // SAFETY: The parser has already validated Content-Length. It belongs
         // to the original request, which is still exclusively on HTTPD's task.

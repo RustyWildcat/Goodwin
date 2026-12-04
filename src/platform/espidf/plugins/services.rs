@@ -168,6 +168,10 @@ impl HostServices for Host {
     fn execute(&mut self, request: Request, input: &[u8]) -> Result<Vec<u8>> {
         self.http_call().check()?;
         match request {
+            Request::Audio { .. } => {
+                goodwin_error::bail!("Speaker layers require the Linux WASM host")
+            }
+            Request::SmartDnsLookup { .. } => bail!("Smart DNS requires the Linux WASM host"),
             Request::SocketOpen { .. }
             | Request::SocketSend { .. }
             | Request::SocketRead { .. }

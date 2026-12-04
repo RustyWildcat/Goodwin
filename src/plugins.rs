@@ -8,6 +8,8 @@ pub(crate) mod registration;
 #[cfg(not(target_os = "espidf"))]
 mod registry;
 pub(crate) mod settings;
+#[cfg(all(target_os = "linux", feature = "wasm-plugins"))]
+mod smart_dns;
 pub(crate) mod store;
 pub(crate) mod timer;
 #[cfg(not(target_os = "espidf"))]
@@ -60,6 +62,8 @@ pub use package::ARCHIVE_LIMIT;
 pub(crate) use process::Process;
 #[cfg(not(target_os = "espidf"))]
 pub(crate) use process::SpeechReplies;
+#[cfg(target_os = "linux")]
+pub(crate) use registry::NetworkRoute;
 #[cfg(not(target_os = "espidf"))]
 pub use registry::View;
 #[cfg(not(target_os = "espidf"))]

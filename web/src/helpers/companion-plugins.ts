@@ -4,6 +4,7 @@ import type { PluginFrameContext, PluginFrameEvent, PluginFrameReply } from "./c
 import baseStyles from "../components/CompanionPluginFrame.module.css";
 
 const bundled = new Map<string, () => Promise<PluginModule>>([
+  ["alarms", () => import("../../../plugins/alarms/ui/index")],
   ["timers", () => import("../../../plugins/timers/ui/index")],
   ["weather", () => import("../../../plugins/weather/ui/index")],
   ["spotify", () => import("../../../plugins/spotify/ui/index")],
@@ -12,6 +13,7 @@ const bundled = new Map<string, () => Promise<PluginModule>>([
   ["vpn", () => import("../../../plugins/vpn/ui/index")],
 ]);
 const styleFiles: ReadonlyMap<string, () => Promise<unknown>> = new Map([
+  ["alarms", () => import("../../../plugins/alarms/ui/style.css")],
   ["timers", () => import("../../../plugins/timers/ui/style.css")],
   ["weather", () => import("../../../plugins/weather/ui/style.css")],
   ["spotify", () => import("../../../plugins/spotify/ui/style.css")],

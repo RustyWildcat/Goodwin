@@ -58,7 +58,10 @@ build_guest() {
 for plugin in gpt-live elevenlabs-live qwen-omni-realtime gemini-live; do
   build_guest "$plugin" lib 256 65536
 done
+build_guest alarms lib 64 512 --wasm-state-file alarms.json
 build_guest timers bin 64 512 --wasm-state-file timers.json
 build_guest memory bin 64 2048
 build_guest openai-compatible bin 256 65536
+build_guest smart-dns bin 64 512
 build_guest wake-dataset bin 256 8192
+build_guest youtube bin 128 16384

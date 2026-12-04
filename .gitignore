@@ -12,6 +12,7 @@
 /datasets/
 *.ext4
 .codex
+/.codex-attachments/
 prototypes
 __pycache__/
 RUST_AUDIT.md

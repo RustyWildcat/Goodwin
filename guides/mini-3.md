@@ -4,7 +4,7 @@ Install the service and connect a model provider to hear your first reply. For a
 
 ## Desktop installer
 
-The Rust installer runs on Windows, Linux and macOS. It installs Goodwin on a prepared Yandex Station Mini 3 over network ADB with root access and support for the `/data/init.d` service directory. Download the installer for your operating system from [GitHub Releases](https://github.com/i7d3v3l0p3r/Goodwin/releases/latest). Install [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) and put ADB on your `PATH`, or select the ADB executable under **Дополнительные настройки**.
+The Rust installer runs on Windows, Linux and macOS. It installs Goodwin on a prepared Yandex Station Mini 3 over network ADB with root access and support for the `/data/init.d` service directory. Download the installer for your operating system from [GitHub Releases](https://github.com/RustyWildcat/Goodwin/releases/latest). Install [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) and put ADB on your `PATH`, or select the ADB executable under **Дополнительные настройки**.
 
 1. Select a Station from the list. The installer starts an mDNS search for Mini 3 on launch. Click **Обновить** to search again or **Указать адрес вручную** to enter an IP address or hostname. Add an ADB port if it differs from 5555.
 2. Click **Проверить подключение** to check ADB access and Station compatibility. Confirm the target and package source, then choose a wake word and model tier. The default keeps the current model on updates and downloads «Гудвин» Standard on a fresh installation.
@@ -39,7 +39,7 @@ goodwin-installer install station.local
 goodwin-installer install 192.168.1.42:5555 --package ./goodwin-mini3-aarch64.tar.gz --model egor-micro
 ```
 
-The default ADB port is 5555 and the default package is the latest stable release. Use `--package <path>` to select a local archive or build directory, `--adb <path>` to select an ADB executable, and `--model <id>` to select a model ID from the latest release's [metadata.json](https://github.com/i7d3v3l0p3r/Goodwin-wakeword/releases/latest/download/metadata.json). The default `keep` retains the model on updates and downloads `goodwin-standard` for a fresh installation. Put IPv6 addresses in brackets, as in `[fd00::42]:5555`.
+The default ADB port is 5555 and the default package is the latest stable release. Use `--package <path>` to select a local archive or build directory, `--adb <path>` to select an ADB executable, and `--model <id>` to select a model ID from the latest release's [metadata.json](https://github.com/RustyWildcat/Goodwin-wakeword/releases/latest/download/metadata.json). The default `keep` retains the model on updates and downloads `goodwin-standard` for a fresh installation. Put IPv6 addresses in brackets, as in `[fd00::42]:5555`.
 
 The command writes progress and errors to stderr. On success it exits with status 0 and prints the panel URL to stdout. An installation failure returns status 1 and invalid arguments return status 2. On a fresh installation, the panel asks how you want to sign in.
 
@@ -63,7 +63,7 @@ chmod +x ./goodwin
 ./goodwin serve ./goodwin-data 0.0.0.0:8787
 ```
 
-Open the Station's address on port 8787 and choose whether to use a password. To install `openai-compatible-wasm32.tar.gz` from **Set up Goodwin**, sign in with a password. Configure OpenRouter or another compatible API and check text and voice replies. Keep the panel on a trusted network. It uses plain HTTP, and the first visitor who completes setup chooses the access mode. To initialize a data directory with open access, run `goodwin setup ./goodwin-data open`.
+Open the Station's address on port 8787 and choose whether to use a password. Install `openai-compatible-wasm32.tar.gz` from **Set up Goodwin**. Configure OpenRouter or another compatible API and check text and voice replies. Keep the panel on a trusted network. It uses plain HTTP, and the first visitor who completes setup chooses the access mode. To initialize a data directory with open access, run `goodwin setup ./goodwin-data open`.
 
 On the Station, extract the package with `gzip -dc goodwin-mini3-aarch64.tar.gz | tar -xf -`. In the extracted directory, run `./start.sh` after initializing the data directory. Use `GOODWIN_PANEL_ADDRESS=0.0.0.0:8787` to open the panel to your trusted network and `GOODWIN_DATA_DIR` to reuse an existing data directory.
 
@@ -105,7 +105,7 @@ System resources in Settings can download a diagnostic JSON snapshot. It contain
 
 Sign in to the panel and use **Plugins → Upload package** to install a trusted `.tar.gz` archive or update an existing plugin. When the process reports readiness, its page, navigation and API become available. A failed update restores the previous version and its data. Removing a plugin also removes its saved data.
 
-Enable or disable the password in **Settings → Panel**. Sessions issued after sign-in last 30 days. Updates and logs require a password. Plugin packages and recordings are available in open mode.
+Enable or disable the password in **Settings → Panel**. Sessions issued after sign-in last 30 days. In open mode, anyone who can reach the panel can use all of its features without signing in.
 
 Saved PBKDF2 passwords continue to work. After upgrading a Mini 3 with an Argon2 panel password, stop Goodwin, run `goodwin set-password <data-dir>`, then start it again. Managed installations use `/data/opt/etc/goodwin` as the data directory.
 

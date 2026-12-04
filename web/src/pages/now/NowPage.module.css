@@ -7,7 +7,13 @@
 .plugin > h2 a { color: inherit; text-decoration: none; }
 .plugin > h2 a:hover { text-decoration: underline; }
 .plugin > h2 > .plainTitle { display: none; }
-.cardBody { min-width: 0; padding: 12px 16px; }
+.cardBody { min-width: 0; padding: 12px 16px; container-type: inline-size; --now-card-action-height: 0px; }
+.cardLoading { display: grid; align-content: start; min-block-size: calc(var(--now-card-loading-height, 1.5rem) + var(--now-card-action-height)); }
+.cardLoading :global(gw-status) { line-height: 1.125rem; }
+.cardBody:is([data-plugin=spotify], [data-plugin=weather]) { --now-card-loading-height: 4rem; }
+@container (width < 300px) {
+  .cardBody[data-plugin=spotify] > .cardLoading { --now-card-loading-height: calc(4rem + 56px); }
+}
 .cardBody :global([data-gw-card-action]) { justify-self: start; }
 @media (max-width: 599px) { .plugin :global([data-gw-card-action]) { display: none; } }
 @container (min-width: 1000px) { .plugin { grid-column: span 4; } .plugin[data-size=wide] { grid-column: span 8; } }
@@ -18,11 +24,17 @@
 @media (min-width: 600px) {
   .activity { align-items: stretch; }
   .activity .plugin { padding: 16px 24px; border: 1px solid var(--edge); border-radius: var(--gw-radius); background: var(--paper); }
-  .plugin .cardBody { padding: 0; border: 0; background: transparent; }
+  .plugin .cardBody { padding: 0; border: 0; background: transparent; --now-min-action: var(--gw-control-height); }
+  .cardBody[data-plugin=spotify] { --now-card-action-height: calc(var(--now-min-action) + 8px); }
+  .cardBody[data-plugin=timers] { --now-card-action-height: calc(var(--now-min-action) + 6px); }
+  .cardBody[data-plugin=weather] { --now-card-loading-height: 5.125rem; --now-card-action-height: var(--now-min-action); }
   .plugin:has(.cardBody > :not([hidden]) :global(a[href][data-gw-card-action])) > h2:not(:focus-within) > a { display: none; }
   .plugin:has(.cardBody > :not([hidden]) :global(a[href][data-gw-card-action])) > h2:not(:focus-within) > .plainTitle { display: inline-flex; }
   .workspace .conversation { block-size: 28rem; grid-template-rows: auto minmax(0, 1fr) auto; }
   .chatDestinations { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 12px; }
+}
+@media (min-width: 600px) and (pointer: coarse) {
+  .plugin .cardBody { --now-min-action: 48px; }
 }
 .conversation {
   display: grid;

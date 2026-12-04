@@ -2,6 +2,10 @@ import Darwin
 import Foundation
 import Tauri
 
+private struct DiscoveryArgs: Decodable {
+    let speakerId: String?
+}
+
 final class DevicePlugin: Plugin {
     private var search: SpeakerSearch?
 
@@ -10,9 +14,13 @@ final class DevicePlugin: Plugin {
     }
 
     @objc func discover(_ invoke: Invoke) {
+        guard let args = try? invoke.parseArgs(DiscoveryArgs.self) else {
+            invoke.reject("Invalid discovery arguments")
+            return
+        }
         DispatchQueue.main.async {
             guard self.search == nil else { invoke.reject("Discovery already running"); return }
-            let search = SpeakerSearch { speakers, error in
+            let search = SpeakerSearch(speakerId: args.speakerId) { speakers, error in
                 self.search = nil
                 if let error = error { invoke.reject(error) }
                 else { invoke.resolve(["speakers": speakers]) }
@@ -25,11 +33,15 @@ final class DevicePlugin: Plugin {
 
 private final class SpeakerSearch: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
     private let browser = NetServiceBrowser()
+    private let speakerId: String?
     private var services: [String: NetService] = [:]
     private var speakers: [String: [String: Any]] = [:]
     private var complete: (([[String: Any]], String?) -> Void)?
 
-    init(complete: @escaping ([[String: Any]], String?) -> Void) { self.complete = complete }
+    init(speakerId: String?, complete: @escaping ([[String: Any]], String?) -> Void) {
+        self.speakerId = speakerId
+        self.complete = complete
+    }
 
     func start() {
         browser.delegate = self
@@ -57,6 +69,7 @@ private final class SpeakerSearch: NSObject, NetServiceBrowserDelegate, NetServi
               let bytes = NetService.dictionary(fromTXTRecord: txt)["id"],
               let id = String(data: bytes, encoding: .ascii), id.count == 32,
               id.allSatisfy({ "0123456789abcdef".contains($0) }),
+              speakerId == nil || id == speakerId,
               (1...65535).contains(service.port) else { return }
         let addresses = (service.addresses ?? []).compactMap { data -> String? in
             data.withUnsafeBytes { bytes in
@@ -70,6 +83,9 @@ private final class SpeakerSearch: NSObject, NetServiceBrowserDelegate, NetServi
         }
         speakers[service.name] = ["id": id, "name": service.name, "addresses": addresses,
                                   "panelUrl": "http://goodwin-\(id).local:\(service.port)/"]
+        if speakerId != nil && addresses.contains(where: { !$0.lowercased().hasPrefix("fe80:") }) {
+            finish(nil)
+        }
     }
 
     private func finish(_ error: String?) {

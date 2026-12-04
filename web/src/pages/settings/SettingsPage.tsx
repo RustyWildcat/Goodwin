@@ -197,8 +197,7 @@ export function SettingsPage() {
                 </ButtonLink>
               </gw-surface>
               <gw-surface class={styles.journal}>
-                <DiagnosticLogs t={panel.t()} passwordProtected={panel.access()?.protected === true}
-                  showKernel={!panel.builtinProvider()} />
+                <DiagnosticLogs t={panel.t()} showKernel={!panel.builtinProvider()} />
               </gw-surface>
             </div>
           </Show>}
@@ -214,12 +213,8 @@ export function SettingsPage() {
             </label>
           </div>}
           {section.id === "update" && <Show when={active()?.id === "update"}>
-            <Show when={panel.builtinProvider()} fallback={
-              <CoreUpdate t={panel.t()} passwordProtected={panel.access()?.protected === true} />
-            }>
-              <Show when={panel.access()?.protected} fallback={<p>{panel.t().errors.core_update_password_required}</p>}>
-                <FirmwareUpdate />
-              </Show>
+            <Show when={panel.builtinProvider()} fallback={<CoreUpdate t={panel.t()} />}>
+              <FirmwareUpdate />
             </Show>
           </Show>}
         </section>
