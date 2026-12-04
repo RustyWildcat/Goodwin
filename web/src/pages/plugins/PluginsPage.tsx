@@ -24,6 +24,7 @@ function catalogIcon(plugin: Plugin) {
 export function PluginsPage() {
   const panel = usePanel();
   const [removing, setRemoving] = createSignal<{ id: string; title: string }>();
+  const [uploading, setUploading] = createSignal("");
   const [deleting, setDeleting] = createSignal(false);
   const [expanded, setExpanded] = createSignal("");
   const [routing, setRouting] = createSignal("");
@@ -72,6 +73,10 @@ export function PluginsPage() {
   return <>
     <PageHeader title={words().title} />
     <section class={["gw-page", styles.catalog]} aria-label={words().title}>
+      <Show when={panel.pluginPackages()} fallback={<gw-surface class="gw-card" tone="subtle">
+        <StatusIndicator prominent tone="neutral">{words().packagesUnavailable}</StatusIndicator>
+        <p>{words().packagesUnsupported}</p>
+      </gw-surface>}>
       <div class={styles.upload}>
         <div>
           <Button ref={node => { uploadButton = node; }} type="button" variant="primary" disabled={pending()}
@@ -79,9 +84,13 @@ export function PluginsPage() {
           <input ref={archive} type="file" hidden accept=".tar.gz,.tgz,application/gzip" onChange={event => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
-            if (file) void panel.uploadPlugin(file);
+            if (file && !uploading()) {
+              setUploading(file.name);
+              void panel.uploadPlugin(file).finally(() => setUploading(""));
+            }
           }} />
         </div>
+        <Show when={uploading()}>{name => <div role="status"><StatusIndicator tone="pending">{words().uploading} · {name()}</StatusIndicator></div>}</Show>
         <p class={styles.note}>{words().archive}</p>
       </div>
       <Show when={panel.stageIssue("chat")?.kind === "install"}>
@@ -143,12 +152,12 @@ export function PluginsPage() {
                 </div>
                 <div class={styles.actions}>
                   <Show when={plugin().vpn !== undefined && (plugin().vpn || installed()?.some(entry => entry.id === "vpn"))}>
-                    <button type="button" class={styles.vpn} role="switch" aria-checked={plugin().vpn ? "true" : "false"}
+                    <gw-switch density="compact"><button type="button" class={["gw-switch", styles.vpn]} role="switch" aria-checked={plugin().vpn ? "true" : "false"}
                       aria-label={`${words().vpnRouting} · ${title()}`} title={plugin().vpn ? words().vpnOff : words().vpnOn}
                       aria-busy={routing() === plugin().id ? "true" : "false"} disabled={Boolean(routing()) || pending()}
                       onClick={() => void route(plugin(), !plugin().vpn)}>
-                      VPN<span aria-hidden="true" class={styles.track} />
-                    </button>
+                      VPN<span aria-hidden="true" class="gw-switch-track"><gw-thumb kind="switch" /></span>
+                    </button></gw-switch>
                   </Show>
                   <button ref={trigger} type="button" aria-expanded={open() ? "true" : "false"} aria-controls={actionsId}
                     title={words().actions} aria-label={`${words().actions} · ${title()}`}
@@ -194,6 +203,7 @@ export function PluginsPage() {
             }}
           </For>
         </ul>
+      </Show>
       </Show>
     </section>
     <ConfirmDialog open={Boolean(removing())} title={words().removeTitle}

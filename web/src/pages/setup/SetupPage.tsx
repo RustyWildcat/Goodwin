@@ -49,7 +49,7 @@ export function SetupPage() {
   }
 
   return <>
-    <PageHeader title={providerReady() ? copy().checkTitle : copy().title} showRequestStatus={!isVoiceTest(panel.snapshot()?.active)} />
+    <PageHeader context={{ href: stationPath, label: panel.deviceLabel(), profile: true }} title={providerReady() ? copy().checkTitle : copy().title} showRequestStatus={!isVoiceTest(panel.snapshot()?.active)} />
     <div class={["gw-page", styles.page]}>
       <div class={styles.progress}>
         <ol class={styles.steps}>
@@ -138,7 +138,7 @@ export function SetupPage() {
                   onClick={() => { setSelected("text"); void panel.testChat(copy().textMessage); }}>{copy().sendTest}</Button>
               }>
                 <Button type="button" variant="primary" onClick={() => goTo("voice")}>{copy().voiceNext}</Button>
-                <a href="/#conversation">{copy().inspectChat}</a>
+                <a href="/chat">{copy().inspectChat}</a>
               </Show>
               <Show when={textError()}><a href={assistantStagePath("chat")}>{copy().checkService}</a></Show>
             </div>

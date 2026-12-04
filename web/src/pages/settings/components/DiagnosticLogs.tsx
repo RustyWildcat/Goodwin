@@ -41,10 +41,10 @@ export function DiagnosticLogs(props: { t: Words; passwordProtected: boolean; sh
       <Show when={logs()}>{current =>
         <Show when={current().supported} fallback={<EmptyState>{t().logsUnavailable}</EmptyState>}>
           <div class={styles.logs}>
+            <Log title={t().goodwinLog} value={current().goodwin} t={t()} />
             <Show when={props.showKernel !== false}>
               <Log title={t().kernelLog} value={current().kernel} t={t()} />
             </Show>
-            <Log title={t().goodwinLog} value={current().goodwin} t={t()} />
           </div>
         </Show>
       }</Show>

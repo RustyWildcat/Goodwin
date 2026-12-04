@@ -1,13 +1,16 @@
+import { createActionConfirmation } from "../../../web/src/components/ui-kit/confirmAction";
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { EmptyState, InlineError, StatusIndicator } from "../../../web/src/components/ui-kit/Feedback";
+import type { JSX } from "@solidjs/web";
 import type { PluginContext } from "../../../web/src/helpers/plugins";
 export { NowCard } from "./NowCard";
 
 const copy = {
   en: {
     minutes: "Minutes", seconds: "Seconds", name: "Name (optional)", start: "Start timer",
-    active: "Active", completed: "Completed", unnamed: "Timer", cancel: "Cancel",
-    loading: "Loading timers…", empty: "No active timers.", failed: "Could not reach the timer plugin.",
+    active: "Active", completed: "Completed", unnamed: "Timer", cancel: "Cancel", sending: "Starting timer…", created: "Timer started.",
+    unconfirmed: "The server did not confirm the timer. Retry with the same duration, name and destination.",
+    loading: "Loading timers…", empty: "No active timers.", failed: "Could not reach the timer plugin.", retry: "Retry",
     stale: "Showing the last available timer data.", waitingForClock: "Waiting for the device clock", cancelNamed: (name: string) => `Cancel timer “${name}”?`,
     errors: {
       invalid_timer_duration: "Enter a duration between one second and seven days.",
@@ -18,8 +21,9 @@ const copy = {
   },
   ru: {
     minutes: "Минуты", seconds: "Секунды", name: "Имя (необязательно)", start: "Поставить таймер",
-    active: "Активные", completed: "Завершённые", unnamed: "Таймер", cancel: "Отменить",
-    loading: "Загружаем таймеры…", empty: "Активных таймеров нет.", failed: "Не удалось обратиться к плагину таймеров.",
+    active: "Активные", completed: "Завершённые", unnamed: "Таймер", cancel: "Отменить", sending: "Запускаем таймер…", created: "Таймер запущен.",
+    unconfirmed: "Сервер не подтвердил таймер. Повторите с теми же длительностью, именем и местом сигнала.",
+    loading: "Загружаем таймеры…", empty: "Активных таймеров нет.", failed: "Не удалось обратиться к плагину таймеров.", retry: "Повторить",
     stale: "Показаны последние доступные данные.", waitingForClock: "Ждём синхронизации часов устройства", cancelNamed: (name: string) => `Отменить таймер «${name}»?`,
     errors: {
       invalid_timer_duration: "Укажите длительность от одной секунды до семи дней.",
@@ -52,16 +56,20 @@ function countdown(total: number) {
 }
 
 export default function TimersPage(props: Pick<PluginContext, "language" | "request"> & {
-  disableCreate?: boolean; deliveryLabel?: (status: string) => string;
+  children?: JSX.Element; disableCreate?: boolean; canRetryCreation?: boolean; deliveryLabel?: (status: string) => string;
 }) {
   const { language, request } = props;
   const text = copy[language];
+  const confirmAction = createActionConfirmation();
   const formatter = new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "short" });
   const [timers, setTimers] = createSignal<Timer[]>();
   const [now, setNow] = createSignal(0);
   const [connectionFailed, setConnectionFailed] = createSignal(false);
   const [operationError, setOperationError] = createSignal("");
   const [busy, setBusy] = createSignal(false);
+  const [created, setCreated] = createSignal(false);
+  const [creating, setCreating] = createSignal(false);
+  const [polling, setPolling] = createSignal(false);
   const active = createMemo(() => timers()?.filter(timer => !timer.completed) ?? []);
   const completed = createMemo(() => timers()?.filter(timer => timer.completed).sort((a, b) => b.expiresAt - a.expiresAt) ?? []);
   let nameInput!: HTMLInputElement;
@@ -86,7 +94,14 @@ export default function TimersPage(props: Pick<PluginContext, "language" | "requ
   }
 
   async function pollTimers() {
-    if (!changing) await refresh();
+    if (stopped || polling()) return;
+    window.clearTimeout(poll);
+    setPolling(true);
+    try {
+      if (!changing) await refresh();
+    } finally {
+      setPolling(false);
+    }
     if (!stopped) poll = window.setTimeout(pollTimers, 1500);
   }
 
@@ -106,6 +121,8 @@ export default function TimersPage(props: Pick<PluginContext, "language" | "requ
         const code = reason instanceof Error && "code" in reason ? reason.code : undefined;
         if (typeof code === "string" && Object.hasOwn(text.errors, code)) {
           setOperationError(text.errors[code as keyof typeof text.errors]);
+        } else if (creating() && props.canRetryCreation) {
+          setOperationError(text.unconfirmed);
         } else {
           setConnectionFailed(true);
         }
@@ -119,11 +136,34 @@ export default function TimersPage(props: Pick<PluginContext, "language" | "requ
 
   async function submit(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    if (changing || props.disableCreate || connectionFailed()) return;
+    setCreated(false);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     const seconds = Number(data.get("minutes")) * 60 + Number(data.get("seconds"));
+    if (!Number.isInteger(seconds) || seconds < 1 || seconds > 604800) {
+      setOperationError(text.errors.invalid_timer_duration);
+      event.currentTarget.querySelector<HTMLInputElement>("[name=minutes]")?.focus();
+      return;
+    }
     const name = String(data.get("name") ?? "");
-    if (await change(() => request("/timers", "POST", { seconds, name: name.trim() })) && nameInput.value === name) {
-      nameInput.value = "";
+    setCreating(true);
+    try {
+      if (await change(() => request("/timers", "POST", { seconds, name: name.trim() }))) {
+        if (nameInput.value === name) nameInput.value = "";
+        setCreated(true);
+      }
+    } finally {
+      if (!stopped) {
+        setCreating(false);
+        if (props.canRetryCreation && operationError() === text.unconfirmed) {
+          requestAnimationFrame(() => {
+            if (form.isConnected && (form.contains(document.activeElement) || document.activeElement === document.body)) {
+              form.querySelector("button[type=submit]")?.scrollIntoView({ block: "nearest" });
+            }
+          });
+        }
+      }
     }
   }
 
@@ -139,30 +179,46 @@ export default function TimersPage(props: Pick<PluginContext, "language" | "requ
 
   return (
     <div class="timers-page gw-stack">
-      <gw-card>
-        <form onSubmit={event => void submit(event)}>
-          <label class="gw-field timer-duration">
-            <span class="gw-field-label">{text.minutes}</span>
-            <input class="gw-control" name="minutes" type="number" min={0} max={10080} step={1} value="5" />
-          </label>
-          <label class="gw-field timer-duration">
-            <span class="gw-field-label">{text.seconds}</span>
-            <input class="gw-control" name="seconds" type="number" min={0} max={59} step={1} value="0" />
-          </label>
-          <label class="gw-field timer-name">
-            <span class="gw-field-label">{text.name}</span>
-            <input class="gw-control" ref={nameInput} name="name" type="text" maxlength={64} />
-          </label>
+      <gw-surface class="timer-form-card">
+        <form onSubmit={event => void submit(event)} onInput={() => {
+          setCreated(false);
+          if (operationError() === text.unconfirmed) setOperationError("");
+        }}>
+          <fieldset class="timer-inputs" disabled={props.canRetryCreation && creating()}>
+            {props.children}
+            <label class="gw-field timer-duration">
+              <span class="gw-field-label">{text.minutes}</span>
+              <input class="gw-control" name="minutes" type="number" min={0} max={10080} step={1} value="5" />
+            </label>
+            <label class="gw-field timer-duration">
+              <span class="gw-field-label">{text.seconds}</span>
+              <input class="gw-control" name="seconds" type="number" min={0} max={59} step={1} value="0" />
+            </label>
+            <label class="gw-field timer-name">
+              <span class="gw-field-label">{text.name}</span>
+              <input class="gw-control" ref={nameInput} name="name" type="text" maxlength={64} />
+            </label>
+          </fieldset>
+          <Show when={props.canRetryCreation && operationError() === text.unconfirmed}>
+            <div class="timer-feedback"><InlineError>{operationError()}</InlineError></div>
+          </Show>
+          <Show when={props.canRetryCreation && created()}>
+            <div class="timer-feedback" role="status"><StatusIndicator tone="success">{text.created}</StatusIndicator></div>
+          </Show>
           <button class="gw-button" data-variant="primary" type="submit" disabled={props.disableCreate || busy() || connectionFailed()}>
-            {text.start}
+            {creating() ? text.sending : operationError() === text.unconfirmed ? text.retry : text.start}
           </button>
         </form>
-      </gw-card>
-      <Show when={operationError()}><InlineError>{operationError()}</InlineError></Show>
+      </gw-surface>
+      <Show when={operationError() && operationError() !== text.unconfirmed}><InlineError>{operationError()}</InlineError></Show>
       <section>
         <h2>{text.active}</h2>
         <Show when={connectionFailed()}>
-          <div class="timer-list-error"><InlineError>{text.failed} {timers() ? text.stale : ""}</InlineError></div>
+          <div class="timer-list-error">
+            <InlineError>{text.failed} {timers() ? text.stale : ""}</InlineError>
+            <button type="button" class="gw-button" aria-busy={polling() ? "true" : undefined}
+              disabled={polling() || busy()} onClick={() => void pollTimers()}>{text.retry}</button>
+          </div>
         </Show>
         <div class="timer-list-status" role="status">
           <Show when={!connectionFailed()}>
@@ -182,9 +238,12 @@ export default function TimersPage(props: Pick<PluginContext, "language" | "requ
                     <time datetime={`PT${remaining()}S`}>{countdown(remaining())}</time>
                   </Show>
                   <button class="gw-button" type="button" disabled={busy() || connectionFailed()}
-                    aria-label={text.cancelNamed(timer().name || text.unnamed)} onClick={() => {
-                      if (window.confirm(text.cancelNamed(timer().name || text.unnamed))) {
-                        void change(() => request(`/timers/${timer().id}`, "DELETE"));
+                    aria-label={text.cancelNamed(timer().name || text.unnamed)} onClick={async () => {
+                      const item = timer();
+                      const question = language === "ru" ? "Отменить таймер?" : "Cancel timer?";
+                      const detail = `${item.name || text.unnamed} · ${item.waitingForClock ? text.waitingForClock : countdown(remaining())}`;
+                      if (await confirmAction(question, language === "ru" ? "Отменить таймер" : "Cancel timer", language === "ru" ? "Оставить" : "Keep timer", detail)) {
+                        void change(() => request(`/timers/${item.id}`, "DELETE"));
                       }
                     }}>
                     {text.cancel}

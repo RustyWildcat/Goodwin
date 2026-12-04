@@ -742,8 +742,17 @@ class Panel:
         }
         assert self.request("/api/diagnostics/logs", status=403) == {"error": "diagnostics_password_required"}
         assert self.request("/api/firmware", status=403) == {"error": "core_update_password_required"}
-        self.submit_password("/api/access/password", setup)
+        initial = "initial-goodwin-fixture"
+        self.submit_password("/api/access/password", {"password": initial, "confirmation": initial})
         assert self.request("/api/access")["authorized"]
+        previous = Panel(self.port)
+        for cookie in self.cookies:
+            previous.cookies.set_cookie(cookie)
+        assert Panel(self.port).request("/api/access/password", "PUT", setup, 401) == {"error": "login_required"}
+        ticket = self.request("/api/access/password", "PUT", setup, 202)
+        self.wait_operation("/api/auth/result", ticket, 204, PASSWORD_TIMEOUT)
+        assert self.request("/api/access")["authorized"]
+        assert not previous.request("/api/access")["authorized"]
         assert Panel(self.port).request("/api/access/open", "POST", {}, 401) == {"error": "login_required"}
 
     def submit_password(self, route, body):

@@ -1,0 +1,5 @@
+.identity { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; min-width: 0; border: 0; }
+.identity h2 { font-size: 1.25rem; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+.identity p { margin: 4px 0 0; color: var(--muted); font-size: .875rem; }
+.identity gw-amplitude { flex: none; height: 32px; }
+@media (min-width: 900px) { .identity { padding: 24px; } .identity gw-amplitude { height: 42px; } }

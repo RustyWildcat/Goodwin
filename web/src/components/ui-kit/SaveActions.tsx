@@ -1,8 +1,10 @@
+import { Show } from "solid-js";
 import { Button } from "./Button";
 
 export function SaveActions(props: {
-  labels: { save: string; saving: string; saved: string; unsaved: string };
+  labels: { save: string; cancel: string; saving: string; saved: string; unsaved: string };
   label?: string;
+  onCancel: () => void;
   disabled?: boolean;
   dirty: boolean;
   saving: boolean;
@@ -16,8 +18,10 @@ export function SaveActions(props: {
     return "";
   };
 
-  return <div class="gw-save-actions">
-    <Button variant="primary" type="submit" disabled={props.disabled || props.saving}>{props.label ?? props.labels.save}</Button>
+  return <gw-save-actions class="gw-save-actions">
+    <Button variant="primary" type="submit" aria-busy={props.saving ? "true" : undefined}
+      disabled={props.disabled || props.saving}>{props.label ?? props.labels.save}</Button>
+    <Show when={props.dirty}><Button type="button" disabled={props.saving} onClick={props.onCancel}>{props.labels.cancel}</Button></Show>
     <span class="gw-save-status" role="status" data-saved={success() ? "true" : undefined}>{status()}</span>
-  </div>;
+  </gw-save-actions>;
 }

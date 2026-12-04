@@ -1,12 +1,29 @@
 .weather-view { display: grid; gap: var(--gw-space-2); overflow-wrap: anywhere; }
-.weather-page { max-width: var(--gw-page-content-width, 56rem); margin: auto; }
-.weather-current, .weather-details { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-space-3); }
-.weather-temperature { font-size: 2.5rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.weather-view .weather-feedback { display: grid; gap: 6px; justify-items: start; border: 0; border-radius: var(--gw-radius); padding: 14px 16px; }
+.weather-page { max-width: 760px; padding: 24px; }
+.weather-current { display: grid; gap: 8px; border: 0; }
+.weather-city { font-size: 1.25rem; }
+.weather-city-label { display: none; }
+.weather-temperature { font-size: 2rem; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.weather-details { display: grid; gap: 4px; padding-block: 4px 8px; }
+.weather-summary { display: grid; gap: 2px; }
+.weather-summary .weather-temperature { font-size: inherit; }
+@media (min-width: 600px) {
+  .weather-summary .weather-temperature { font-size: 2rem; }
+}
 .weather-view small { color: var(--gw-color-muted); }
 .weather-view h2 { margin: var(--gw-space-3) 0 0; font-size: 1.1rem; }
 .weather-days { list-style: none; margin: 0; padding: 0; }
-.weather-days li { display: grid; grid-template-columns: 1fr 1.4fr 1fr 1.6fr; gap: var(--gw-space-2); align-items: baseline; padding: var(--gw-space-2) 0; border-bottom: 1px solid var(--gw-color-border); }
+.weather-day { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--gw-space-2); align-items: baseline; padding: 8px 0; border: 0; border-radius: 0; border-bottom: 1px solid var(--gw-color-border); }
+.weather-day time { color: var(--gw-color-muted); }
 .weather-days strong { font-variant-numeric: tabular-nums; }
-@media (max-width: 600px) {
-  .weather-days li { grid-template-columns: 1fr 1fr; }
+@media (max-width: 599px) {
+  .weather-page { border: 0; background: transparent; padding: 0; }
+  .weather-current, .weather-day { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 12px 16px; border: 1px solid var(--gw-color-border); border-radius: var(--gw-radius); }
+  .weather-days { display: grid; gap: 8px; }
+  .weather-city-label { display: block; }
+  .weather-city, .weather-current .weather-temperature { font-size: 1rem; }
+  .weather-day time { font-size: .8125rem; }
+  .weather-page .gw-row > button:enabled { background: var(--gw-color-accent); border-color: transparent; color: var(--gw-color-paper); }
+  .weather-page .gw-row > .gw-button { width: 100%; }
 }

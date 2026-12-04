@@ -25,6 +25,11 @@ import Power from "@lucide/solid/icons/power";
 import Search from "@lucide/solid/icons/search";
 import Settings from "@lucide/solid/icons/settings";
 import Sparkles from "@lucide/solid/icons/sparkles";
+import Speaker from "@lucide/solid/icons/speaker";
+import Server from "@lucide/solid/icons/server";
+import Link from "@lucide/solid/icons/link";
+import CircleAlert from "@lucide/solid/icons/circle-exclamation-point";
+import LoaderCircle from "@lucide/solid/icons/loader-circle";
 import Timer from "@lucide/solid/icons/timer";
 import Trash from "@lucide/solid/icons/trash";
 import Wifi from "@lucide/solid/icons/wifi";
@@ -45,6 +50,11 @@ const icons = {
   mic: Mic,
   micOff: MicOff,
   sparkles: Sparkles,
+  speaker: Speaker,
+  server: Server,
+  link: Link,
+  alert: CircleAlert,
+  progress: LoaderCircle,
   activity: Activity,
   monitor: Monitor,
   audioLines: AudioLines,
@@ -64,6 +74,12 @@ const icons = {
   trash: Trash,
   close: X,
 };
+
+export type IconName = keyof typeof icons;
+
+export function isIconName(name: string): name is IconName {
+  return Object.hasOwn(icons, name);
+}
 
 const pluginNavigationIcons = new Map<string, keyof typeof icons>([
   ["activity", "activity"],

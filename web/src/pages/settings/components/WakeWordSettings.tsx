@@ -16,6 +16,7 @@ export function WakeWordSettings(props: {
   listening: boolean;
   sensitivity: number;
   visible: boolean;
+  catalogOnly?: boolean;
   currentModel: WakeModel | null;
   modelLoaded: boolean;
   hasCatalog: boolean;
@@ -109,18 +110,19 @@ export function WakeWordSettings(props: {
   }
 
   return <section aria-labelledby="wake-word-title">
-    <h2 id="wake-word-title">{props.t.wakeWord}</h2>
+    <h2 id="wake-word-title">{props.catalogOnly ? props.t.modelCatalog : props.t.wakeWord}</h2>
+    <Show when={!props.catalogOnly}>
     <Switch label={props.t.listening(props.currentModel?.wake_word ?? props.t.defaultWakeWord)}
       hint={props.t.voiceRecovery.listeningHint}
       checked={props.listening} disabled={props.pending} onChange={props.toggleListening} />
     <Show when={props.currentModel?.runtime !== "microwakeword-tflite"}>
       <label class={styles.sensitivity} for="sensitivity">
         <span>{props.t.sensitivity} <output aria-hidden="true">{Math.round(sensitivity() * 100)}%</output></span>
-        <input id="sensitivity" type="range" min={0} max={1} step={0.01} value={sensitivity()} disabled={props.pending}
+        <gw-slider><input id="sensitivity" type="range" min={0} max={1} step={0.01} value={sensitivity()} disabled={props.pending}
           aria-describedby={failedSensitivity() !== undefined ? "sensitivity-error" : undefined}
           aria-valuetext={`${Math.round(sensitivity() * 100)}%`}
           onInput={event => { setPreview(event.currentTarget.valueAsNumber); setFailedSensitivity(undefined); }}
-          onChange={event => void saveSensitivity(event.currentTarget.valueAsNumber)} />
+          onChange={event => void saveSensitivity(event.currentTarget.valueAsNumber)} /></gw-slider>
       </label>
       <Show when={failedSensitivity() !== undefined}>
         <div class={styles.modelActions}>
@@ -132,8 +134,9 @@ export function WakeWordSettings(props: {
         </div>
       </Show>
     </Show>
-    <Show when={props.hasCatalog} fallback={<p class={styles.modelStatus}>{props.t.currentWakeModel} · {props.currentModel
-      ? modelLabel(props.currentModel) : props.t.noWakeModel}</p>}>
+    </Show>
+    <Show when={props.catalogOnly && props.hasCatalog} fallback={<p class={styles.modelStatus}>{props.t.currentWakeModel} · {props.currentModel
+      ? modelLabel(props.currentModel) : props.modelLoaded ? props.t.localWakeModel : props.t.noWakeModel}</p>}>
     <form class={styles.modelForm} onSubmit={event => void install(event)}>
       <label for="wake-model">{props.t.wakeModel}</label>
       <p class={styles.modelStatus}>{props.t.currentWakeModel} · {props.currentModel

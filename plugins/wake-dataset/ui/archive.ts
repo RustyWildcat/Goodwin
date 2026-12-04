@@ -34,7 +34,9 @@ export class DatasetArchive {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
     link.download = `goodwin-wake-dataset-${new Date().toISOString().slice(0, 10)}.tar`;
+    document.body.append(link);
     link.click();
+    link.remove();
     window.setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
   }
 }

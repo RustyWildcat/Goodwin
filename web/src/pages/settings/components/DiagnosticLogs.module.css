@@ -7,11 +7,11 @@
   overscroll-behavior: contain;
   margin: 0;
   padding: 14px 16px;
-  border: 1px solid #334840;
-  border-radius: 12px;
-  background: #1f302b;
-  color: #e1f2e8;
-  font: .8rem/1.55 ui-monospace, monospace;
+  border: 1px solid var(--gw-color-border);
+  border-radius: var(--gw-radius);
+  background: var(--gw-color-surface);
+  color: var(--gw-color-text);
+  font: .875rem/1.5 "IBM Plex Mono", ui-monospace, monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

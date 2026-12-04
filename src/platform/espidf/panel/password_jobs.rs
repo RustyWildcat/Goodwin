@@ -9,12 +9,12 @@ use super::{
 use crate::{panel_core::AccessState, password};
 
 pub(super) enum Operation {
-    Setup(String, AccessState),
+    Setup(String, AccessState, Option<String>),
     Login(String),
 }
 
 enum Work {
-    Setup(String, AccessState),
+    Setup(String, AccessState, Option<String>),
     Verify { password: String, hash: String },
 }
 
@@ -33,7 +33,9 @@ pub(super) fn submit(panel: &Arc<Panel>, operation: Operation) -> Outcome<String
             .password_jobs
             .submit("goodwin-password", 12 * 1024, (429, "login_retry"), || {
                 let work = match operation {
-                    Operation::Setup(password, previous) => Work::Setup(password, previous),
+                    Operation::Setup(password, previous, session) => {
+                        Work::Setup(password, previous, session)
+                    }
                     Operation::Login(password) => Work::Verify {
                         password,
                         hash: panel
@@ -58,10 +60,10 @@ pub(super) fn submit(panel: &Arc<Panel>, operation: Operation) -> Outcome<String
 
 fn process(panel: &Panel, work: Work) -> Outcome<String> {
     match work {
-        Work::Setup(password, previous) => {
+        Work::Setup(password, previous, session) => {
             let hash = password::hash(&password).map_err(|_| (500, "password_save_failed"))?;
             let mut credentials = panel.credentials.lock().expect("panel credentials");
-            if credentials.0.access(None) != previous {
+            if credentials.0.access(session.as_deref()) != previous {
                 return Err((409, "setup_complete"));
             }
             credentials

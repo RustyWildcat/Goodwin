@@ -55,6 +55,7 @@ pub(super) fn router(
         next_login: Default::default(),
     };
     let protected = Router::new()
+        .route("/api/discovery/speakers", get(crate::discovery::nearby))
         .route("/api/homes/{home}/chat", post(chat))
         .route(
             "/api/homes/{home}/timers",
@@ -75,6 +76,8 @@ pub(super) fn router(
         ));
     crate::panel_http::routes()
         .route("/", get(index))
+        .route("/profiles", get(crate::panel_http::index))
+        .route("/profiles/", get(crate::panel_http::index))
         .route(
             "/api/capabilities",
             get(|| async {

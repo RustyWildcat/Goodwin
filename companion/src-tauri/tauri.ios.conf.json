@@ -1,0 +1,8 @@
+{
+  "identifier": "dev.goodwin.goodwinCompanion",
+  "bundle": {
+    "iOS": {
+      "minimumSystemVersion": "15.0"
+    }
+  }
+}

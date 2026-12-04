@@ -32,7 +32,7 @@ export function Field(props: {
     get "aria-invalid"() { return props.error ? "true" : undefined; },
   };
 
-  return <div class={["gw-field", props.class]}>
+  return <gw-field class={["gw-field", props.class]}>
     <Show when={!props.hideLabel}>
       <div class="gw-field-heading">
         <label class="gw-field-label" for={id}>{props.label}</label>
@@ -42,5 +42,5 @@ export function Field(props: {
     {props.children(control)}
     <Show when={props.hint}><p class="gw-field-hint" id={hintId}>{props.hint}</p></Show>
     <Show when={props.error}><p class="gw-field-error" id={errorId} role="alert">{props.error}</p></Show>
-  </div>;
+  </gw-field>;
 }

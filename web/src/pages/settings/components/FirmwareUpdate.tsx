@@ -1,15 +1,17 @@
 import { createSignal, onSettled, Show } from "solid-js";
 import { Button } from "../../../components/ui-kit/Button";
 import { ConfirmDialog } from "../../../components/ui-kit/ConfirmDialog";
-import { Field } from "../../../components/ui-kit/Field";
 import { InlineError, StatusIndicator } from "../../../components/ui-kit/Feedback";
 import { ApiError, api, type Access } from "../../../helpers/api";
 import { usePanel } from "../../../helpers/panel";
+import { settingsSectionPath } from "../sections";
 import { errorLabel } from "../../../helpers/words";
 
 interface Firmware {
   version: string;
   max_image_bytes: number;
+  running_slot: string;
+  verified: boolean;
 }
 
 export function FirmwareUpdate() {
@@ -17,6 +19,7 @@ export function FirmwareUpdate() {
   const t = panel.t;
   const [info, setInfo] = createSignal<Firmware>();
   const [file, setFile] = createSignal<File>();
+  let picker!: HTMLInputElement;
   const [error, setError] = createSignal("");
   const [confirm, setConfirm] = createSignal(false);
   const [installing, setInstalling] = createSignal(false);
@@ -31,7 +34,12 @@ export function FirmwareUpdate() {
     const waitForRestart = async () => {
       if (!restarting()) return;
       const access = await api<Access>("access", "GET", undefined, 3_000).catch(() => undefined);
-      if (live && access && !access.authorized) window.location.reload();
+      if (!live || !access) return;
+      if (!access.authorized) { window.location.reload(); return; }
+      const current = await api<Firmware>("firmware", "GET", undefined, 3_000).catch(() => undefined);
+      if (live && current?.verified && current.running_slot !== info()?.running_slot) {
+        setInfo(current); setFile(undefined); setRestarting(false);
+      }
     };
     timer = window.setInterval(() => void waitForRestart(), 4_000);
     return () => { live = false; window.clearInterval(timer); };
@@ -54,23 +62,30 @@ export function FirmwareUpdate() {
   }
 
   return <div class="gw-stack">
-    <Show when={info()}>{current => <p>Goodwin {current().version}</p>}</Show>
-    <Field label={t().embedded.firmwareImage} hint={t().embedded.firmwareHint}>
-      {control => <input {...control} type="file" accept=".bin,application/octet-stream"
+    <Show when={info()}>{current => <gw-surface class="gw-card"><gw-text kind="caption">{t().coreUpdateInstalled}</gw-text>
+      <p><gw-text kind="code">{current().version}</gw-text></p>
+      <Show when={current().verified}><StatusIndicator tone="success">{t().embedded.verifiedFirmware}</StatusIndicator></Show>
+    </gw-surface>}</Show>
+    <gw-surface class="gw-card"><gw-status role="status" tone={file() ? "success" : "neutral"}>
+      {file()?.name ?? t().embedded.noFirmware}</gw-status>
+      <p>{t().embedded.firmwareHint}</p></gw-surface>
+    <Button type="button" variant={file() ? "secondary" : "primary"} disabled={(info()?.max_image_bytes ?? 0) < 4096 || installing() || restarting()}
+      onClick={() => picker.click()}>{t().embedded.chooseFirmware}</Button>
+    <input ref={picker} type="file" hidden aria-label={t().embedded.firmwareImage} accept=".bin,application/octet-stream"
         disabled={installing() || restarting()} onChange={event => {
           const selected = event.currentTarget.files?.[0];
           const fits = selected && selected.size >= 4096 && selected.size <= (info()?.max_image_bytes ?? 0);
           setFile(fits ? selected : undefined);
           setError(selected && !fits ? "invalid_firmware" : "");
-        }} />}
-    </Field>
-    <Button type="button" variant="primary" disabled={disabled()} onClick={() => setConfirm(true)}>
+        }} />
+    <Show when={file()}><Button type="button" variant="primary" disabled={disabled()} onClick={() => setConfirm(true)}>
       {t().coreUpdateConfirm}
-    </Button>
+    </Button></Show>
     <Show when={installing() || restarting()}><StatusIndicator tone="pending">
       {restarting() ? t().coreUpdateRestart : t().embedded.firmwareInstalling}
     </StatusIndicator></Show>
     <Show when={error()}><InlineError>{errorLabel(t(), error())}</InlineError></Show>
+    <Show when={error() === "core_update_password_required"}><a class="gw-button" href={settingsSectionPath("panel")}>{t().panelAccess}</a></Show>
     <ConfirmDialog open={confirm()} title={t().coreUpdateConfirm} description={t().coreUpdateRestart}
       cancel={t().cancel} confirm={t().coreUpdateConfirm} onCancel={() => setConfirm(false)}
       onConfirm={() => void install()} />

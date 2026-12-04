@@ -34,14 +34,15 @@ export function SystemPromptForm(props: {
     }
   }
 
-  return <Disclosure title={props.t.systemPrompt}>
+  return <Disclosure title={props.t.systemPrompt} open>
     <form class="gw-stack" onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <Field id="system-prompt" label={props.t.systemPrompt} hideLabel hint={props.t.systemPromptHint}>
         {control => <textarea {...control} rows={5} maxlength={4000}
           placeholder={props.t.systemPromptExample} value={prompt()} readonly={saving()}
           onInput={event => { setDraft(event.currentTarget.value); setSaved(false); }} />}
       </Field>
-      <SaveActions labels={props.t} label={props.t.savePrompt} dirty={dirty()} saving={saving()} saved={saved()}
+      <SaveActions onCancel={() => { setDraft(undefined); setSaved(false); }}
+        labels={props.t} label={props.t.savePrompt} dirty={dirty()} saving={saving()} saved={saved()}
         disabled={!canSave()} />
     </form>
   </Disclosure>;

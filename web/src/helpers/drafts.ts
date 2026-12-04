@@ -28,6 +28,7 @@ export function createDraftProtection() {
   });
 
   createEffect(() => hasDrafts(), dirty => {
+    document.documentElement.toggleAttribute("data-goodwin-dirty", dirty);
     if (!dirty) return;
     function warn(event: BeforeUnloadEvent) {
       if (!hasDrafts()) return;
@@ -35,7 +36,10 @@ export function createDraftProtection() {
       event.returnValue = true;
     }
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    return () => {
+      document.documentElement.removeAttribute("data-goodwin-dirty");
+      window.removeEventListener("beforeunload", warn);
+    };
   });
 
   return {

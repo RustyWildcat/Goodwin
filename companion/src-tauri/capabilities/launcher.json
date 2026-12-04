@@ -1,0 +1,8 @@
+{
+  "identifier": "launcher",
+  "description": "Local connection profiles",
+  "windows": [
+    "main"
+  ],
+  "permissions": ["allow-open-external", "allow-open-panel", "device:allow-discover", "device:allow-legacy-profiles"]
+}

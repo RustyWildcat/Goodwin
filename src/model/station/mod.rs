@@ -23,6 +23,7 @@ pub(crate) fn microphone() -> goodwin_error::Result<Capture> {
 pub(crate) fn capabilities() -> Capabilities<Runtime> {
     Capabilities {
         role: "speaker",
+        version: env!("CARGO_PKG_VERSION"),
         home_server_pairing: true,
         wifi_settings: cfg!(all(target_os = "linux", goodwin_model = "mini3")),
         platform: "linux",

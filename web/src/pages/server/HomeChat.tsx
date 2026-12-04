@@ -31,15 +31,18 @@ export function HomeChat(props: { home: string }) {
     }
   }
 
-  return <section><h2>{t().chat}</h2>
+  return <section aria-label={t().homeControl.homeChat}>
     <div aria-live="polite" class={styles.reply}>
-      <Show when={reply()}>{turn => <article><strong>{turn().question}</strong><p>{turn().text}</p></article>}</Show>
+      <Show when={reply()}>{turn => <>
+        <gw-message from="user"><span slot="author">{t().you}</span>{turn().question}</gw-message>
+        <gw-message from="assistant"><span slot="author">{t().homeControl.homeAssistant}</span>{turn().text}</gw-message>
+      </>}</Show>
     </div>
-    <form class={styles.form} onSubmit={send}>
-      <Field label={t().draft}>{attrs => <textarea {...attrs} value={draft()} rows={2} maxlength={2000}
-        readonly={busy()} onInput={e => setDraft(e.currentTarget.value)} />}</Field>
-      <Button type="submit" disabled={busy() || !draft().trim()}>{busy() ? t().sendingMessage : t().send}</Button>
-    </form>
     <Show when={error()}><InlineError>{errorLabel(t(), error())}</InlineError></Show>
+    <form class={styles.compose} onSubmit={send}>
+      <Field label={t().homeControl.message} hint={t().homeControl.lastExchange}>{attrs => <textarea {...attrs} value={draft()} rows={2} placeholder={t().homeControl.messageHint} maxlength={2000}
+        readonly={busy()} onInput={e => setDraft(e.currentTarget.value)} />}</Field>
+      <Button variant="primary" type="submit" disabled={busy() || !draft().trim()}>{busy() ? t().sendingMessage : t().send}</Button>
+    </form>
   </section>;
 }

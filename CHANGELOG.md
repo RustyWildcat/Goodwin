@@ -4,6 +4,37 @@
 
 ### English
 
+- Speaker chat has a compact message field with a send button inside it. On narrow screens, Now keeps the chat title and settings on one line.
+- Companion bundles the dashboard, chat, settings and built-in plugin pages. Updates to these screens ship with the app. Third-party plugin screens open inside Companion in isolated frames.
+- On Android, Companion keeps profiles and device pages clear of the display cutout, status bar and system navigation bar.
+
+- Home timers show a confirmation after the server accepts a request. If the response is lost, Retry keeps the same speaker, destination and timer. Phone layouts in OpenPencil include these fields and the shared home-server navigation.
+- Sound settings use a compact volume card. The panel and plugin UI kit share a slider with keyboard controls and a 48-pixel phone touch target.
+- The voice request page shows the microphone stage with its Stop action. Completed requests show the transcript and reply, and failed requests link to diagnostics.
+- Saved profiles use the same selection outline and compact list on phones. Companion uses the panel’s address font.
+- Browser profiles can find a saved speaker after its IP or port changes. A blocked tab leaves the selected profile and its controls available.
+- Returning to a home-server invitation in Companion shows a receipt after opening the selected speaker and offers a way back to pairing.
+- Diagnostics shows the installed Goodwin version and the duration of each recorded voice stage. A failed test keeps its error and recovery link after settings change.
+- Assistant settings show the engine and its stages before the language, provider and setup links. Plugin package actions stay together on small screens.
+- Timers offers Retry when the list cannot be refreshed. The phone form keeps minutes and seconds side by side and preserves the timer name while retrying.
+- Companion keeps short speaker connection labels on one line on narrow Android screens and keeps the panel at full height as a page loads.
+- Spotify groups track information and playback controls in the shared player layout. Plugin authors can reuse the record cover and playback icons. The dashboard and buffering examples in OpenPencil include their playback actions.
+- Now shows the time remaining, current track and local weather in responsive plugin cards. Open each plugin from the heading on phones or the named action on larger screens.
+- Weather presents city and daily forecasts as separate cards on phones. Current conditions include wind, apparent temperature and the observation time.
+- Panel and plugin buttons keep their action color while busy. Switches share the regular and compact OpenPencil sizes. Companion shows a reading status while opening saved profiles.
+- Desktop settings group voice, speaker and maintenance controls. The home server keeps home and room selectors available while opening speakers, invitations, timers and chat.
+- The panel explains expired sessions, shows a partial chat reply on polling speakers, and offers the same confirmation dialog for cancelling timers or deleting plugin data in the browser and Companion.
+
+- Send a room invitation directly to a saved speaker profile and confirm the server on the speaker.
+
+- Speaker owners can change the panel password in Settings. Other signed-in devices must sign in again.
+
+- The browser panel can save speaker and server profiles and find nearby Goodwin speakers from a Station or home server. Selected rooms, invitations, home chat and home timers have direct links.
+
+- Companion opens Station and home-server controls in Flutter. The speaker, voice, sound, and built-in plugin screens use the Station API directly. Home chat retains failed drafts. Station chat offers a return to the latest reply while reading history. Plugins can use the same message, field, feedback and graphic web components as the panel.
+
+- Desktop and mobile layouts now share a task page in OpenPencil. The panel and Companion use the same sign-in and first-run form layout, with the destination address above the password fields. Companion also supports password-free first-run setup on speakers.
+- The OpenPencil design file now shares component masters across Station, home-server and Companion layouts. Designers can change a control or page section once and see the update in its screen instances.
 - Maintainers can build the complete release from a branch and download all packages with a verified `SHA256SUMS` before tagging. Linux and Windows use the same Bash script to build WASM plugins.
 - In Goodwin Companion, an owner can pair a saved speaker with a room, confirm the home server’s address and certificate, and revoke the speaker’s access from that room.
 - Goodwin Companion can show and change a supported speaker’s Wi-Fi network. A discovery profile finds the same speaker again after its IP address changes.
@@ -48,6 +79,37 @@
 
 ### Русский
 
+- В чате с колонкой появилось компактное поле сообщения с кнопкой отправки внутри. На узких экранах заголовок чата и его настройки помещаются в одну строку.
+- Companion включает свою главную, чат, настройки и страницы встроенных плагинов. Эти экраны обновляются вместе с приложением. Страницы сторонних плагинов открываются внутри Companion в изолированных рамках.
+- На Android профили и страницы устройств в Companion учитывают вырез экрана, строку состояния и системную панель навигации.
+
+- После запуска домашнего таймера панель показывает подтверждение. При потере ответа кнопка «Повторить» сохраняет колонку, комнату и параметры таймера. Эти поля и общая навигация домашнего сервера добавлены в мобильные макеты OpenPencil.
+- В настройках звука стала компактнее карточка громкости. Ползунок веб-панели доступен плагинам, поддерживает клавиатуру и область касания высотой 48 px на телефонах.
+- На экране голосового запроса кнопка остановки находится рядом с текущим этапом. После запроса видны расшифровка и ответ, при ошибке можно открыть диагностику.
+- На телефонах выбранный профиль выделен зелёной рамкой в обоих клиентах. В Companion адреса набраны тем же шрифтом, что и в панели.
+- Браузерная панель находит сохранённую колонку после смены IP-адреса или порта. Если браузер заблокировал новую вкладку, выбранный профиль и переход к управлению остаются доступны.
+- При возврате к приглашению домашнего сервера Companion показывает, что приглашение передано выбранной колонке, и позволяет снова открыть привязку.
+- В диагностике видны установленная версия Goodwin и длительность каждого измеренного этапа голосового запроса. После изменения настроек у неудачного теста сохраняются ошибка и ссылка на настройки проблемного этапа.
+- В настройках ассистента выбор движка и этапов расположен перед ссылками на языки, провайдеров и мастер настройки. На узком экране действия с пакетом плагина собраны в одном меню.
+- Если список таймеров не обновился, можно сразу повторить загрузку. На телефоне минуты и секунды вводятся рядом, а при повторе введённое имя сохраняется.
+- В Companion на узких экранах Android короткий статус подключения колонки помещается в одну строку. Во время загрузки страницы панель сохраняет полную высоту.
+- Spotify показывает сведения о треке и управление в общей компоновке плеера. Плагины могут переиспользовать обложку и значки воспроизведения. В макетах главной и буферизации теперь видны доступные действия плеера.
+- На экране «Сейчас» карточки показывают оставшееся время таймера, текущий трек и погоду. На телефоне плагин открывается по заголовку карточки, на большом экране — по ссылке внутри.
+- На телефоне погода показывает город и дни прогноза отдельными карточками. В разделе «Текущие условия» доступны ветер, ощущаемая температура и время наблюдения.
+- Кнопки панели и плагинов сохраняют цвет действия во время отправки. Переключатели используют обычный и компактный размеры из OpenPencil. При открытии сохранённых профилей Companion показывает, что список загружается.
+- На десктопе настройки сгруппированы по голосу, колонке и обслуживанию. На домашнем сервере выбор дома и комнаты остаётся доступен в разделах колонок, приглашений, таймеров и чата.
+- Панель объясняет повторный вход при истечении сессии и показывает частичный ответ чата при опросе колонки. Отмена таймера и удаление данных плагинов используют одинаковые диалоги в браузере и Companion.
+
+- Приглашение из комнаты можно передать прямо в сохранённый профиль и подтвердить доверие на колонке.
+
+
+- В настройках колонки можно изменить пароль панели. На остальных устройствах потребуется войти заново.
+
+- В браузерной панели можно сохранять профили колонок и серверов и искать колонки Goodwin в сети Станции или домашнего сервера. У комнат, приглашений, домашнего чата и таймеров появились прямые ссылки.
+- Управление колонкой и домашним сервером в Companion открывается во Flutter. Экраны колонки, голоса, звука и штатных плагинов используют API колонки напрямую. Чат дома сохраняет черновик при ошибке. В чате колонки можно вернуться к новому ответу во время чтения истории. Плагинам доступны веб-компоненты сообщений, форм, статусов и иконок панели.
+
+- Десктопные и мобильные макеты в OpenPencil собраны на страницах соответствующих задач. Веб-панель и компаньон используют общую компоновку для входа и первого запуска. Адрес виден над полями пароля. В компаньоне при первом запуске колонки можно продолжить без пароля.
+- Макеты Станции, домашнего сервера и Companion в OpenPencil используют общую библиотеку компонентов. Изменения кнопки, поля или раздела страницы применяются ко всем его экземплярам в макетах.
 - Релиз можно собрать из ветки и скачать все пакеты с проверенным `SHA256SUMS` до создания тега. На Linux и Windows WASM-плагины собирает общий Bash-скрипт.
 - В Goodwin Companion владелец может привязать сохранённую колонку к комнате, подтвердить адрес и сертификат домашнего сервера и отозвать доступ колонки из этой комнаты.
 - В Goodwin Companion можно посмотреть и сменить сеть Wi-Fi на поддерживаемой колонке. Профиль с автообнаружением снова найдёт ту же колонку после смены IP.

@@ -43,3 +43,10 @@
   .stage > :global(.gw-disclosure-body) { padding-inline-start: var(--gw-disclosure-inset); }
   .stage[open]::before { display: none; }
 }
+
+.stageLink { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 8px 12px; background: var(--paper); color: var(--text); border: 1px solid var(--edge); border-radius: var(--gw-radius); text-decoration: none; }
+.stageLink span { min-width: 0; overflow-wrap: anywhere; }
+.stageLink strong, .stageLink small { display: block; }
+.stageLink small { color: var(--muted); }
+.stageLink svg { flex: none; color: var(--accent); }
+.stageLink:hover { background: var(--active-soft); }

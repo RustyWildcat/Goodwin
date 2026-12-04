@@ -1,0 +1,8 @@
+.controls { display: grid; gap: 8px; }
+.volume { display: grid; padding: 10px 15px 0; }
+.volume label { display: grid; gap: 4px; }
+.volume label gw-text { font-weight: 600; }
+.volume output { font-size: 1.25rem; line-height: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.volume strong { line-height: 28px; }
+.volume gw-slider { margin-block-start: -6px; }
+.volume input[type="range"] { min-height: 48px; }

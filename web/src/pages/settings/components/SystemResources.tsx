@@ -1,5 +1,5 @@
 import { createMemo, createSignal, onSettled, Show } from "solid-js";
-import { ButtonLink } from "../../../components/ui-kit/Button";
+import { Disclosure } from "../../../components/ui-kit/Disclosure";
 import { EmptyState, InlineError, StatusIndicator } from "../../../components/ui-kit/Feedback";
 import { ApiError, api, type DeviceCapabilities } from "../../../helpers/api";
 import { errorLabel, type Language, type Words } from "../../../helpers/words";
@@ -71,23 +71,22 @@ export function SystemResources(props: { t: Words; language: Language; device?: 
 
   return <section aria-labelledby="resources-title">
     <h2 id="resources-title">{t().systemResources}</h2>
-    <ButtonLink href="/api/diagnostics/metrics" download="goodwin-diagnostics.json" variant="secondary">
-      {t().downloadDiagnostics}
-    </ButtonLink>
     <Show when={error()}><InlineError>{errorLabel(t(), error())}</InlineError></Show>
     <Show when={data()} fallback={<Show when={!error()}><StatusIndicator tone="pending">{t().loadingResources}</StatusIndicator></Show>}>{sample =>
       <Show when={sample().supported} fallback={<EmptyState>{t().resourcesUnavailable}</EmptyState>}>
         <dl class={styles.metrics}>
+          <Metric label={t().systemMemory} value={usageText(sample().memory)} level={usagePercent(sample().memory)} />
+          <Show when={!sample().psram}>
+            <Metric label={t().systemCpu} value={percent(sample().cpu_percent)} level={sample().cpu_percent} />
+          </Show>
+        </dl>
+        <Disclosure title={t().resourceDetails}><dl class={styles.metrics}>
           <Show when={props.device}>{device =>
             <Metric label={t().speakerModel} value={label(t().stationModels, device().device)} />
           }</Show>
           <Show when={indicators()}>{names =>
             <Metric label={t().speakerIndicators} value={names()} />
           }</Show>
-          <Show when={!sample().psram}>
-            <Metric label={t().systemCpu} value={percent(sample().cpu_percent)} level={sample().cpu_percent} />
-          </Show>
-          <Metric label={t().systemMemory} value={usageText(sample().memory)} level={usagePercent(sample().memory)} />
           <Show when={sample().psram} fallback={
             <Metric label={t().dataStorage} value={usageText(sample().storage)} level={usagePercent(sample().storage)} />
           }>{psram => <Metric label="PSRAM" value={usageText(psram())} level={usagePercent(psram())} />}</Show>
@@ -96,8 +95,11 @@ export function SystemResources(props: { t: Words; language: Language; device?: 
             <Metric label={t().goodwinCpu} value={percent(sample().goodwin_cpu_percent)} />
             <Metric label={t().goodwinMemory} value={memoryText(sample().goodwin_rss_bytes)} />
           </Show>
-        </dl>
+        </dl></Disclosure>
       </Show>
+    }</Show>
+    <Show when={props.device?.version}>{version =>
+      <dl class={styles.version}><Metric label={t().coreUpdateInstalled} value={version()} /></dl>
     }</Show>
   </section>;
 }
@@ -105,7 +107,7 @@ export function SystemResources(props: { t: Words; language: Language; device?: 
 function Metric(props: { label: string; value: string; level?: number | null }) {
   return <div class={styles.metric}>
     <dt>{props.label}</dt>
-    <dd>{props.value}</dd>
+    <dd><gw-text kind="code">{props.value}</gw-text></dd>
     <Show when={props.level != null}>
       <dd aria-hidden="true"><meter min={0} max={100} value={props.level ?? 0} /></dd>
     </Show>

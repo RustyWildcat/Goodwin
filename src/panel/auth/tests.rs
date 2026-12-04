@@ -67,6 +67,38 @@ async fn state_status(client: &reqwest::Client, panel: &str, cookie: &str) -> St
 }
 
 #[tokio::test]
+async fn password_rotation_requires_a_session_and_renews_only_the_requesting_client() {
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    let (panel, task) = start_panel(dir.path()).await;
+    let client = reqwest::Client::new();
+    let old = login(&client, &panel).await;
+    let change = || {
+        client.put(format!("{panel}/api/access/password")).json(
+            &json!({"password": "replacement for test", "confirmation": "replacement for test"}),
+        )
+    };
+    assert_eq!(
+        change().send().await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let response = change().header(header::COOKIE, &old).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let renewed = response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
+    assert_eq!(state_status(&client, &panel, renewed).await, StatusCode::OK);
+    assert_eq!(
+        state_status(&client, &panel, &old).await,
+        StatusCode::UNAUTHORIZED
+    );
+    task.abort();
+}
+
+#[tokio::test]
 async fn first_visit_sets_one_password_and_signs_in() {
     let dir = tempfile::tempdir().unwrap();
     Config {

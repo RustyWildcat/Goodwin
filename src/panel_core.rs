@@ -319,6 +319,8 @@ include!("../shared/panel_origin.rs");
 pub(crate) const PAGE_PATHS: &[&str] = &[
     "/",
     "/chat",
+    "/voice",
+    "/profiles",
     #[cfg(not(target_os = "espidf"))]
     "/setup",
     #[cfg(not(target_os = "espidf"))]

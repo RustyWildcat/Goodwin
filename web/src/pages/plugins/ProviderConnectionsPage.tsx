@@ -1,3 +1,4 @@
+import { createActionConfirmation } from "../../components/ui-kit/confirmAction";
 import { useLocation } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { PageHeader } from "../../components/PageHeader";
@@ -20,6 +21,7 @@ const openrouterUrl = "https://openrouter.ai/api/v1";
 
 export function ProviderConnectionsPage(props: { plugin: Plugin }) {
   const panel = usePanel();
+  const confirmAction = createActionConfirmation();
   const location = useLocation();
   const words = () => panel.t().plugins;
   const [connections, setConnections] = createSignal<ProviderConnection[]>();
@@ -74,8 +76,8 @@ export function ProviderConnectionsPage(props: { plugin: Plugin }) {
     setSaved(false);
   }
 
-  function choose(connection?: ProviderConnection) {
-    if (dirty() && !window.confirm(panel.t().unsaved)) return;
+  async function choose(connection?: ProviderConnection) {
+    if (dirty() && !await confirmAction(panel.t().discardDraftDescription, panel.t().discardDraft, panel.t().cancel)) return;
     select(connection);
   }
 
@@ -102,7 +104,7 @@ export function ProviderConnectionsPage(props: { plugin: Plugin }) {
   }
 
   async function remove(connection: ProviderConnection) {
-    if (busy() || assigned(connection.providerId).length || !window.confirm(words().removeConnection(connection.name))) return;
+    if (busy() || assigned(connection.providerId).length || !await confirmAction(words().removeConnection(connection.name), words().remove, panel.t().cancel)) return;
     const request = ++generation;
     setBusy(true);
     setError("");
@@ -120,10 +122,9 @@ export function ProviderConnectionsPage(props: { plugin: Plugin }) {
   }
 
   return <>
-    <PageHeader title={props.plugin.title[panel.language()]} />
+    <PageHeader context={{ href: "/plugins", label: panel.t().plugins.title }} title={props.plugin.title[panel.language()]} />
     <section class={["gw-page", styles.body]} aria-label={words().connections}>
       <div class="gw-row">
-        <a class={styles.link} href="/plugins">{words().back}</a>
         <a class={styles.link} href={setupPath}>{panel.t().now.testVoice}</a>
       </div>
       <Show when={connections()} fallback={<Show when={error()} fallback={<p role="status">{words().settingsLoading}</p>}>
@@ -170,7 +171,8 @@ export function ProviderConnectionsPage(props: { plugin: Plugin }) {
                 onChange={event => edit({ clearKey: event.currentTarget.checked, key: "" })} />{words().removeSecret}</label>
             </Show>
           </fieldset>
-          <SaveActions labels={panel.t()} dirty={dirty()} saving={busy()} saved={saved()} disabled={!dirty()} />
+          <SaveActions onCancel={() => { select(current()); }}
+        labels={panel.t()} dirty={dirty()} saving={busy()} saved={saved()} disabled={!dirty()} />
           <Show when={current()}>
             {connection => <Show when={assigned(connection().providerId).length} fallback={
               <div><Button type="button" variant="quiet" disabled={busy()}

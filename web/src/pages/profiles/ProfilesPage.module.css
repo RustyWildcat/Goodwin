@@ -1,0 +1,55 @@
+.page { width: min(100%, 560px); margin-inline: auto; height: 100dvh; overflow-y: auto; padding: 12px 16px 16px; }
+.page > header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.brand { --mark-width: 36px; display: inline-flex; gap: 12px; align-items: center; min-height: 48px; font-weight: 600; color: var(--text); text-decoration: none; }
+.page h1 { margin-bottom: 16px; font-size: 1.5rem; line-height: 2rem; font-weight: 600; }
+.page h2, .editor h2 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; }
+.card, .editor form { display: grid; gap: 12px; }
+.card { gap: 16px; padding: 15px; }
+.actions { display: grid; gap: 8px; }
+.card > gw-text[kind="code"] { color: var(--muted); }
+.card .identity { margin-bottom: 4px; }
+.card .identity gw-text { display: block; }
+.loading { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; }
+.loading gw-text { display: block; }
+.card .identity, .pick { display: flex; align-items: flex-start; gap: 12px; }
+.card .identity svg { flex: none; width: 48px; height: 48px; padding: 12px; border-radius: 12px; color: var(--accent); background: var(--active); }
+.card .description { color: var(--muted); overflow-wrap: anywhere; }
+.card .identity > div, .pick span { min-width: 0; overflow-wrap: anywhere; }
+.list { display: grid; gap: 8px; margin-block: 16px; }
+.row { position: relative; display: flex; align-items: flex-start; }
+.row[tone="selected"] { border-color: var(--accent); }
+.pick, .menu > summary { min-height: 48px; border: 0; color: var(--text); background: transparent; padding: 8px 12px; }
+.pick { flex: 1; align-self: stretch; text-align: start; min-width: 0; padding: 12px; }
+.pick > span { flex: 1; display: grid; gap: 2px; }
+.pick strong { padding-inline-end: 40px; font-weight: 600; }
+.pick > svg { flex: none; width: 24px; height: 24px; }
+.pick strong, .pick gw-text { display: block; }
+.menu { position: absolute; top: 3px; right: 3px; }
+.menu > summary { display: grid; place-items: center; min-width: 48px; list-style: none; cursor: pointer; }
+.pick > svg, .menu > summary { color: var(--accent); }
+.menu summary::-webkit-details-marker { display:none; }
+.menu > div { position: absolute; z-index: 1; right: 0; display: grid; padding: 6px; gap: 4px; background: var(--paper); border: 1px solid var(--edge); border-radius: var(--gw-radius); }
+.editor { width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 20px; margin: auto; border: 1px solid var(--edge); border-radius: var(--gw-radius); color: var(--text); background: var(--paper); }
+.editor::backdrop { background: var(--gw-dialog-scrim); }
+.editor form { gap: 12px; }
+.editor h2 { font-size: 1.5rem; line-height: 2rem; }
+.editor :global(.gw-field) { gap: 8px; }
+.editor :global(.gw-field-label) { font-size: .875rem; line-height: 1.25rem; font-weight: 600; }
+.editor form > button[type="submit"] { margin-top: 4px; }
+.editor form > button[type="submit"] + button { margin-top: -4px; }
+.editor gw-sheet-handle { display: none; }
+@media (max-width: 600px) {
+  .editor { width: 100%; max-width: 100%; max-height: calc(100dvh - env(safe-area-inset-top) - 12px); margin: auto 0 0; padding: 8px 15px max(15px, env(safe-area-inset-bottom)); border-radius: 12px 12px 0 0; }
+  .editor::backdrop { background: rgb(23 40 32 / 28%); }
+  .editor gw-sheet-handle { display: block; }
+}
+@media (max-width: 319px) { .page { padding: 12px; } }
+
+.listHeading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.segment { min-width: 0; display: flex; margin: 4px 0; padding: 1px; border: 1px solid var(--gw-color-border); background: var(--gw-color-surface); border-radius: var(--gw-control-radius); }
+.segment legend { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.segment label { flex: 1; position: relative; }
+.segment input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.segment span { display: grid; min-height: 48px; align-content: center; text-align: center; font-size: .875rem; font-weight: 600; color: var(--accent); border: 1px solid transparent; border-radius: var(--gw-control-radius); cursor: pointer; }
+.segment input:checked + span { color: var(--text); background: var(--paper); border-color: var(--gw-color-control-border); }
+.segment input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -29,7 +29,7 @@ export function VoiceCheck(props: {
   const [starting, setStarting] = createSignal<TestMode>();
   const [error, setError] = createSignal("");
   const active = () => isVoiceTest(props.snapshot.active) ? props.snapshot.active : null;
-  const last = () => props.setup ? props.snapshot.last_voice_test : props.snapshot.last_voice ?? props.snapshot.last_voice_test;
+  const last = () => props.snapshot.last_voice_test;
   const inProgress = () => Boolean(active() || starting());
   const phase = () => {
     const stage = active()?.stage;
@@ -107,18 +107,7 @@ export function VoiceCheck(props: {
         </Show>
       </div>
     </Show>
-    <Show when={props.setup} fallback={<section class={styles.details} aria-labelledby="last-voice-title">
-      <h3 id="last-voice-title">{props.t.lastVoiceRequest}</h3>
-      <Show when={last()} fallback={<EmptyState>{props.t.noRequest}</EmptyState>}>{report =>
-        <RequestDetails t={props.t} language={props.language} report={report()}
-          stale={isVoiceTest(report()) && props.snapshot.voice_test_current === false} />
-      }</Show>
-      <Show when={(last()?.source === "wake" || last()?.source === "follow_up") && props.snapshot.last_voice_test}>{report =>
-        <Disclosure title={props.t.lastVoiceTest}>
-          <RequestDetails t={props.t} language={props.language} report={report()} stale={props.snapshot.voice_test_current === false} />
-        </Disclosure>
-      }</Show>
-    </section>}>
+    <Show when={props.setup}>
       <Show when={last() && !inProgress() ? last() : undefined}>{report =>
         <Disclosure title={props.t.lastVoiceTest} open={Boolean(report().error || props.snapshot.voice_test_current === false)}>
           <RequestDetails t={props.t} language={props.language} report={report()} showConfiguration
@@ -148,8 +137,8 @@ export function EmbeddedVoiceDiagnostics(props: {
     || !(props.snapshot.voice_provider_ready ?? props.snapshot.provider_ready) || props.snapshot.settings.microphone_muted;
   const wakeWord = () => props.snapshot.wake_model?.wake_word ?? props.t.defaultWakeWord;
   const start = (mode: TestMode) => { setError(""); void props.test(mode, setError); };
-  return <section class={styles.details} aria-labelledby="last-voice-title">
-    <h2 id="last-voice-title">{props.t.lastVoiceRequest}</h2>
+  return <section aria-labelledby="test-title">
+    <h2 id="test-title">{props.t.testStation}</h2>
     <p class={styles.note}>{props.t.embedded.pushToTalkHint}</p>
     <div class="gw-row">
       <Button type="button" onClick={() => start("manual")} disabled={disabled()}>
@@ -172,13 +161,31 @@ export function EmbeddedVoiceDiagnostics(props: {
       </Show>
       <Timings t={props.t} language={props.language} report={report()} />
     </div>}</Show>
-    <Show when={props.snapshot.last_voice} fallback={<EmptyState>{props.t.noRequest}</EmptyState>}>{report =>
-      <RequestDetails t={props.t} language={props.language} report={report()} showConfiguration />
+  </section>;
+}
+
+export function LastVoiceRequest(props: {
+  t: Words;
+  language: Language;
+  snapshot: Snapshot;
+  embedded: boolean;
+}) {
+  const last = () => props.snapshot.last_voice ?? (props.embedded ? undefined : props.snapshot.last_voice_test);
+  return <section aria-labelledby="last-voice-title" data-failed={last()?.error ? "true" : undefined}>
+    <h2 id="last-voice-title">{props.t.lastVoiceRequest}</h2>
+    <Show when={last()} fallback={<EmptyState>{props.t.noRequest}</EmptyState>}>{report =>
+      <RequestDetails t={props.t} language={props.language} report={report()} timingsFirst
+        stale={!props.embedded && isVoiceTest(report()) && props.snapshot.voice_test_current === false} />
+    }</Show>
+    <Show when={!props.embedded && (last()?.source === "wake" || last()?.source === "follow_up") && props.snapshot.last_voice_test}>{report =>
+      <Disclosure title={props.t.lastVoiceTest}>
+        <RequestDetails t={props.t} language={props.language} report={report()} stale={props.snapshot.voice_test_current === false} />
+      </Disclosure>
     }</Show>
   </section>;
 }
 
-export function RequestDetails(props: Omit<ReportProps, "report"> & { report: VoiceReport; stale?: boolean; showConfiguration?: boolean }) {
+export function RequestDetails(props: Omit<ReportProps, "report"> & { report: VoiceReport; stale?: boolean; showConfiguration?: boolean; timingsFirst?: boolean }) {
   const details = () => props.report;
   const dateFormat = createMemo(() => new Intl.DateTimeFormat(props.language, { dateStyle: "medium", timeStyle: "medium" }));
   const numberFormat = createMemo(() => new Intl.NumberFormat(props.language));
@@ -199,15 +206,17 @@ export function RequestDetails(props: Omit<ReportProps, "report"> & { report: Vo
       <Show when={details().started_at_ms}>{start =>
         <time datetime={new Date(start()).toISOString()}>{dateFormat().format(start())}</time>
       }</Show>
-      <span>{numberFormat().format(duration())}&nbsp;{props.t.ms}</span>
+      <Show when={props.report.timings.length > 0}><span>{numberFormat().format(duration())}&nbsp;{props.t.ms}</span></Show>
     </div>
-    <Show when={props.stale} fallback={
-      <Show when={props.report.error} fallback={<StatusIndicator tone="success">{props.t.completed}</StatusIndicator>}>{code => <>
-        <InlineError announce={false}>{failure(code())}</InlineError>
-        <FailureAction t={props.t} code={code()} stage={details().error_stage ?? props.report.stage} homeServer={details().home_server} />
-      </>}</Show>
-    }>
-      <StatusIndicator tone="pending">{props.t.firstRun.repeatTest}</StatusIndicator>
+    <Show when={props.report.error} fallback={
+      <Show when={!props.stale}><StatusIndicator tone="success">{props.t.completed}</StatusIndicator></Show>
+    }>{code => <>
+      <InlineError announce={false}>{failure(code())}</InlineError>
+      <FailureAction t={props.t} code={code()} stage={details().error_stage ?? props.report.stage} homeServer={details().home_server} />
+    </>}</Show>
+    <Show when={props.stale}><StatusIndicator tone="pending">{props.t.firstRun.repeatTest}</StatusIndicator></Show>
+    <Show when={props.timingsFirst && props.report.timings.length > 0}>
+      <Timings {...props} />
     </Show>
     <Show when={details().transcript}>{transcript =>
       <div class={styles.text}><h4>{props.t.transcript}</h4><p>{transcript()}</p></div>
@@ -215,7 +224,7 @@ export function RequestDetails(props: Omit<ReportProps, "report"> & { report: Vo
     <Show when={details().answer}>{answer =>
       <div class={styles.text}><h4>{props.t.voiceAnswer}</h4><p>{answer()}</p></div>
     }</Show>
-    <Show when={props.report.timings.length}>
+    <Show when={!props.timingsFirst && props.report.timings.length > 0}>
       <div><h4>{props.t.timings}</h4><Timings {...props} /></div>
     </Show>
     <Disclosure title={props.t.requestConfiguration} open={props.showConfiguration}>
@@ -285,10 +294,10 @@ function modelLabel(model: VoiceReport["transcription"], t: Words) {
 
 function Timings(props: ReportProps) {
   const numberFormat = createMemo(() => new Intl.NumberFormat(props.language));
-  return <dl class={styles.timings}>
-    <For each={props.report.timings}>{timing => <>
+  return <dl class={styles.timings} aria-label={props.t.timings}>
+    <For each={props.report.timings}>{timing => <div>
       <dt>{props.t.timingStages[timing.stage]}</dt>
-      <dd>{numberFormat().format(timing.ms)}&nbsp;{props.t.ms}</dd>
-    </>}</For>
+      <dd><gw-text kind="code">{numberFormat().format(timing.ms)}&nbsp;{props.t.ms}</gw-text></dd>
+    </div>}</For>
   </dl>;
 }

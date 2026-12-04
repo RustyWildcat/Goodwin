@@ -1,0 +1,31 @@
+.gw-confirm-dialog {
+  width: min(100% - 32px, 420px);
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--paper);
+  overscroll-behavior: contain;
+}
+
+.gw-confirm-dialog::backdrop { background: var(--gw-dialog-scrim); }
+.gw-confirm-dialog h2 { font-size: 1.15rem; }
+.gw-confirm-dialog > p { margin-top: 8px; overflow-wrap: anywhere; }
+.gw-confirm-dialog > p[id] { color: var(--muted); }
+
+.gw-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.gw-confirm-actions button { min-height: 44px; touch-action: manipulation; }
+
+@media (max-width: 599px) {
+  .gw-confirm-dialog { padding: 16px; }
+  .gw-confirm-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .gw-confirm-actions button { min-height: 48px; }
+}

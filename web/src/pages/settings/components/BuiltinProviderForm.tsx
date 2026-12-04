@@ -91,7 +91,8 @@ export function BuiltinProviderForm() {
         </Show>
         <Switch label={t().speechStreaming} hint={t().speechStreamingHint} checked={streaming()} disabled={saving()}
           onChange={speech_streaming => setDraft(previous => ({ ...previous, speech_streaming }))} />
-        <SaveActions labels={t()} disabled={disabled()} dirty={dirty()} saving={saving()} saved={confirmed()} />
+        <SaveActions onCancel={() => { setDraft({}); setKey(""); setClearKey(false); setError(""); setConfirmed(false); }}
+        labels={t()} disabled={disabled()} dirty={dirty()} saving={saving()} saved={confirmed()} />
       </form>
     </Show>
   </>;

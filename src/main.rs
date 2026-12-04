@@ -46,6 +46,9 @@ mod providers;
 #[cfg(not(target_os = "espidf"))]
 mod realtime;
 #[cfg(not(target_os = "espidf"))]
+#[path = "../shared/speaker_browser.rs"]
+mod speaker_browser;
+#[cfg(not(target_os = "espidf"))]
 mod station;
 #[cfg(all(test, not(target_os = "espidf")))]
 mod test_support;
