@@ -5,6 +5,7 @@
 ### English
 
 - Maintainers can build the complete release from a branch and download all packages with a verified `SHA256SUMS` before tagging. Linux and Windows use the same Bash script to build WASM plugins.
+- In Goodwin Companion, an owner can pair a saved speaker with a room, confirm the home server’s address and certificate, and revoke the speaker’s access from that room.
 - Goodwin Companion can show and change a supported speaker’s Wi-Fi network. A discovery profile finds the same speaker again after its IP address changes.
 - In Goodwin Companion, you can install a Goodwin release on a managed Station or upload an ESP32-S3 firmware image and check which version is running after restart.
 - Goodwin Companion shows speaker resource usage, voice request timings and errors. From Diagnostics you can play a test tone on supported speakers, read the Goodwin journal after signing in with a password, and share a JSON file of diagnostic metrics.
@@ -49,6 +50,7 @@
 ### Русский
 
 - Релиз можно собрать из ветки и скачать все пакеты с проверенным `SHA256SUMS` до создания тега. На Linux и Windows WASM-плагины собирает общий Bash-скрипт.
+- В Goodwin Companion владелец может привязать сохранённую колонку к комнате, подтвердить адрес и сертификат домашнего сервера и отозвать доступ колонки из этой комнаты.
 - В Goodwin Companion можно посмотреть и сменить сеть Wi-Fi на поддерживаемой колонке. Профиль с автообнаружением снова найдёт ту же колонку после смены IP.
 - В Goodwin Companion можно установить релиз Goodwin на управляемую Станцию или загрузить прошивку ESP32-S3 и проверить версию после перезапуска.
 - В разделе «Диагностика» Goodwin Companion видны ресурсы колонки, длительность этапов голосового запроса и ошибки. Здесь можно проиграть тестовый тон на поддерживаемой колонке, прочитать журнал Goodwin после входа с паролем и поделиться JSON-файлом с метриками.
