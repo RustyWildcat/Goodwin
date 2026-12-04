@@ -1,10 +1,15 @@
 [
   {
     "id": "mini2",
-    "board": "yandexmini_2",
-    "aliases": ["yandexmini2", "yandexmini2nc"],
+    "board": "yandexmini2",
     "target": "aarch64-unknown-linux-musl",
-    "label": "Станция Мини 2"
+    "label": "Станция Мини 2 с часами"
+  },
+  {
+    "id": "mini2nc",
+    "board": "yandexmini2nc",
+    "target": "aarch64-unknown-linux-musl",
+    "label": "Станция Мини 2 без часов"
   },
   {
     "id": "mini3",

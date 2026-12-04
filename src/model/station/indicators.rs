@@ -9,14 +9,18 @@ use crate::wav::PcmAudio;
 
 mod hardware;
 
-use hardware::Hardware;
+pub(in crate::model) use hardware::{ClockLayout, Hardware};
 
-static HARDWARE: LazyLock<Option<Hardware>> = LazyLock::new(Hardware::detect);
+static HARDWARE: LazyLock<Option<Hardware>> = LazyLock::new(|| {
+    if cfg!(target_os = "linux") {
+        (super::MODEL.hardware)(std::path::Path::new("/sys/class/leds"))
+    } else {
+        None
+    }
+});
 
-pub(crate) fn mini2_profile() -> (&'static str, &'static [&'static str]) {
-    HARDWARE
-        .as_ref()
-        .map_or(("mini2", &[]), Hardware::mini2_profile)
+pub(in crate::model) fn ring_indicators() -> &'static [&'static str] {
+    HARDWARE.as_ref().map_or(&[], Hardware::ring_indicators)
 }
 
 const FRAME_MS: u64 = 16;

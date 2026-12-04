@@ -8,14 +8,14 @@ use crate::checksum::Sha256Writer;
 use goodwin_error::{Context, Result, ensure};
 use serde::Deserialize;
 
+pub(crate) const MINI2_FAMILY: &str = "yandexmini_2";
+
 pub(crate) const RELEASE_REPO: &str = "RustyWildcat/Goodwin";
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct StationProfile {
     pub id: String,
     pub board: String,
-    #[serde(default)]
-    pub aliases: Vec<String>,
     pub target: String,
     pub label: String,
     #[serde(default, deserialize_with = "goodwin_json::string_map::deserialize")]
@@ -27,7 +27,11 @@ pub(crate) static PROFILES: LazyLock<Vec<StationProfile>> = LazyLock::new(|| {
 });
 
 impl StationProfile {
-    pub fn detect(config: &[u8], architecture: &str) -> Result<&'static Self> {
+    pub fn detect(
+        config: &[u8],
+        architecture: &str,
+        led_names: impl FnOnce() -> Result<Vec<String>>,
+    ) -> Result<&'static Self> {
         #[derive(Deserialize)]
         struct Firmware {
             common: Common,
@@ -40,8 +44,24 @@ impl StationProfile {
 
         let firmware: Firmware = goodwin_json::from_slice(config)
             .context("Не удалось определить плату по common.deviceType в quasar.cfg")?;
-        let board = firmware.common.board;
-        let profile = Self::from_board(&board)
+        let board = if firmware.common.board.eq_ignore_ascii_case(MINI2_FAMILY) {
+            let names = led_names().context("Не удалось прочитать список индикаторов Мини 2")?;
+            ensure!(
+                names.iter().any(|name| name == "mini2:red:ring1"),
+                "Не удалось подтвердить модель Мини 2 по индикаторам кольца"
+            );
+            if names
+                .iter()
+                .any(|name| name.starts_with("mini2:white:clock"))
+            {
+                "yandexmini2"
+            } else {
+                "yandexmini2nc"
+            }
+        } else {
+            &firmware.common.board
+        };
+        let profile = Self::from_board(board)
             .with_context(|| format!("Неизвестная плата Станции: {board}"))?;
         ensure!(
             profile.architecture() == architecture,
@@ -52,12 +72,9 @@ impl StationProfile {
     }
 
     pub fn from_board(board: &str) -> Option<&'static Self> {
-        PROFILES.iter().find(|p| {
-            p.board.eq_ignore_ascii_case(board)
-                || p.aliases
-                    .iter()
-                    .any(|alias| alias.eq_ignore_ascii_case(board))
-        })
+        PROFILES
+            .iter()
+            .find(|p| p.board.eq_ignore_ascii_case(board))
     }
 
     pub fn architecture(&self) -> &str {
@@ -129,26 +146,51 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mini2_variants_share_the_package_for_the_firmware_board() {
-        for board in ["yandexmini_2", "yandexmini2", "yandexmini2nc"] {
-            let config = format!(r#"{{"common":{{"deviceType":"{board}"}}}}"#);
-            let profile = StationProfile::detect(config.as_bytes(), "aarch64").unwrap();
-            assert_eq!(profile.archive(), "goodwin-mini2-aarch64.tar.gz");
-            assert!(StationProfile::detect(config.as_bytes(), "armv7l").is_err());
+    fn mini2_family_requires_hardware_evidence_and_selects_distinct_packages() {
+        let config = br#"{"common":{"deviceType":"yandexmini_2"}}"#;
+        for (clock, archive) in [
+            (true, "goodwin-mini2-aarch64.tar.gz"),
+            (false, "goodwin-mini2nc-aarch64.tar.gz"),
+        ] {
+            let leds = || {
+                let mut names = vec!["mini2:red:ring1".into()];
+                if clock {
+                    names.push("mini2:white:clockA1".into());
+                }
+                Ok(names)
+            };
+            assert_eq!(
+                StationProfile::detect(config, "aarch64", leds)
+                    .unwrap()
+                    .archive(),
+                archive
+            );
+            assert!(StationProfile::detect(config, "armv7l", leds).is_err());
         }
+        assert!(StationProfile::detect(config, "aarch64", || Ok(vec![])).is_err());
+        assert!(
+            StationProfile::detect(config, "aarch64", || Err(
+                io::Error::other("no sysfs").into()
+            ))
+            .is_err()
+        );
     }
 
     #[test]
     fn firmware_board_and_cpu_must_both_match() {
         let config = br#"{"common":{"deviceType":"bergamot"}}"#;
         assert_eq!(
-            StationProfile::detect(config, "aarch64").unwrap().id,
+            StationProfile::detect(config, "aarch64", || unreachable!())
+                .unwrap()
+                .id,
             "mini3"
         );
-        assert!(StationProfile::detect(config, "armv7l").is_err());
+        assert!(StationProfile::detect(config, "armv7l", || unreachable!()).is_err());
         for board in ["pickle", "", "bergamot-pro"] {
             let config = format!(r#"{{"common":{{"deviceType":"{board}"}}}}"#);
-            assert!(StationProfile::detect(config.as_bytes(), "aarch64").is_err());
+            assert!(
+                StationProfile::detect(config.as_bytes(), "aarch64", || unreachable!()).is_err()
+            );
         }
     }
 }

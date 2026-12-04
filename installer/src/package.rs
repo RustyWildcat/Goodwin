@@ -284,7 +284,6 @@ mod tests {
         StationProfile {
             id: "fixture".into(),
             board: "fixture-board".into(),
-            aliases: vec![],
             target: mini3().target.clone(),
             label: "Fixture Station".into(),
             legacy_binaries: Default::default(),
@@ -316,6 +315,27 @@ mod tests {
         data.push(0);
         fs::write(&binary, data).unwrap();
         assert!(profile.verify_binary(File::open(binary).unwrap()).is_err());
+    }
+
+    #[test]
+    fn mini2_packages_cannot_be_interchanged_even_with_the_same_cpu() {
+        let clock = StationProfile::from_board("yandexmini2").unwrap();
+        let clockless = StationProfile::from_board("yandexmini2nc").unwrap();
+        for (profile, other) in [(clock, clockless), (clockless, clock)] {
+            let mut elf = vec![0; 20];
+            elf[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+            elf[16] = 2;
+            elf[18] = 183;
+            elf.extend_from_slice(
+                format!(
+                    "Goodwin/station-build/v1/{}/{}\0",
+                    profile.id, profile.target
+                )
+                .as_bytes(),
+            );
+            assert!(profile.verify_binary(std::io::Cursor::new(&elf)).is_ok());
+            assert!(other.verify_binary(std::io::Cursor::new(&elf)).is_err());
+        }
     }
 
     #[test]

@@ -14,87 +14,65 @@ type RingFrame = [u8; RING_PIXELS * 3];
 const CLOCK_READBACK: Duration = Duration::from_millis(80);
 const CLOCK_SETTLE: Duration = Duration::from_millis(40);
 
-pub(super) struct Hardware {
+pub(in crate::model) struct Hardware {
     ring: RingDevice,
     segments: Vec<Segment>,
 }
 
 enum RingDevice {
     Framebuffer(PathBuf),
-    Sysfs {
-        channels: Box<[Segment; RING_PIXELS * 3]>,
-        has_clock: bool,
-    },
+    Sysfs(Box<[Segment; RING_PIXELS * 3]>),
+}
+
+pub(in crate::model) struct ClockLayout {
+    pub prefix: &'static str,
+    pub first_digit: usize,
+    pub symbols: [&'static str; 4],
 }
 
 impl Hardware {
-    pub(super) fn detect() -> Option<Self> {
-        let leds = Path::new("/sys/class/leds");
-        if !cfg!(target_os = "linux") {
-            return None;
+    pub(in crate::model) fn framebuffer(
+        framebuffer: PathBuf,
+        leds: &Path,
+        clock: ClockLayout,
+    ) -> Self {
+        Self {
+            ring: RingDevice::Framebuffer(framebuffer),
+            segments: clock_segments(leds, clock),
         }
-        if cfg!(goodwin_model = "mini2") {
-            return Self::mini2(leds);
-        }
-        let graphics = Path::new("/sys/class/graphics/fb0");
-        if !cfg!(goodwin_model = "mini3")
-            || !leds.join("bergamot:red:logo0").exists()
-            || !attribute_is(graphics, "name", "logo")
-            || !attribute_is(graphics, "virtual_size", "6,1")
-            || !attribute_is(graphics, "bits_per_pixel", "24")
-            || !attribute_is(graphics, "stride", "18")
-        {
-            return None;
-        }
-
-        Some(Self {
-            ring: RingDevice::Framebuffer(PathBuf::from("/dev/fb0")),
-            segments: clock_segments(leds, "bergamot", 0, ["DEGREE", "DH", "DL", "DM"]),
-        })
     }
 
-    fn mini2(leds: &Path) -> Option<Self> {
-        let first = if leds.join("mini2:red:ring0/brightness").exists() {
+    pub(in crate::model) fn sysfs_ring(
+        leds: &Path,
+        prefix: &str,
+        clock: Option<ClockLayout>,
+    ) -> Option<Self> {
+        let first = if leds.join(format!("{prefix}:red:ring0/brightness")).exists() {
             0
         } else {
             1
         };
         let channels = (first..first + RING_PIXELS)
             .flat_map(|pixel| {
-                ["blue", "green", "red"].map(|color| format!("mini2:{color}:ring{pixel}"))
+                ["blue", "green", "red"].map(|color| format!("{prefix}:{color}:ring{pixel}"))
             })
             .map(|name| Segment::detect(leds.join(name)))
             .collect::<Option<Vec<_>>>()?
             .try_into()
             .ok()?;
-        // Both models report the same firmware board. Only the clock model exports clock LEDs.
-        let has_clock = fs::read_dir(leds).ok()?.flatten().any(|entry| {
-            entry
-                .file_name()
-                .to_string_lossy()
-                .starts_with("mini2:white:clock")
-        });
-        let segments = if has_clock {
-            clock_segments(leds, "mini2", 1, ["DEGREE", "PLUS1", "PLUS2", "MINUS"])
-        } else {
-            Vec::new()
-        };
         Some(Self {
-            ring: RingDevice::Sysfs {
-                channels,
-                has_clock,
-            },
-            segments,
+            ring: RingDevice::Sysfs(channels),
+            segments: clock
+                .map(|layout| clock_segments(leds, layout))
+                .unwrap_or_default(),
         })
     }
 
-    pub(super) fn mini2_profile(&self) -> (&'static str, &'static [&'static str]) {
-        match self.ring {
-            RingDevice::Sysfs {
-                has_clock: false, ..
-            } => ("mini2nc", &["ring"]),
-            _ if self.segments.is_empty() => ("mini2", &["ring"]),
-            _ => ("mini2", &["ring", "clock"]),
+    pub(super) fn ring_indicators(&self) -> &'static [&'static str] {
+        if self.segments.is_empty() {
+            &["ring"]
+        } else {
+            &["ring", "clock"]
         }
     }
 
@@ -102,31 +80,25 @@ impl Hardware {
         Lights {
             ring: match &self.ring {
                 RingDevice::Framebuffer(path) => Ring::open(path).ok().map(RingOutput::Framebuffer),
-                RingDevice::Sysfs { channels, .. } => {
-                    SysfsRing::open(channels).map(RingOutput::Sysfs)
-                }
+                RingDevice::Sysfs(channels) => SysfsRing::open(channels).map(RingOutput::Sysfs),
             },
             clock: Clock::open(&self.segments),
         }
     }
 }
 
-fn clock_segments(
-    leds: &Path,
-    prefix: &str,
-    first_digit: usize,
-    symbols: [&str; 4],
-) -> Vec<Segment> {
+fn clock_segments(leds: &Path, layout: ClockLayout) -> Vec<Segment> {
+    let ClockLayout {
+        prefix,
+        first_digit,
+        symbols,
+    } = layout;
     (first_digit..first_digit + 4)
         .flat_map(|digit| (b'A'..=b'G').map(move |letter| format!("{}{digit}", char::from(letter))))
         .chain(symbols.map(str::to_owned))
         .map(|name| Segment::detect(leds.join(format!("{prefix}:white:clock{name}"))))
         .collect::<Option<Vec<_>>>()
         .unwrap_or_default()
-}
-
-fn attribute_is(directory: &Path, name: &str, expected: &str) -> bool {
-    fs::read_to_string(directory.join(name)).is_ok_and(|value| value.trim() == expected)
 }
 
 pub(super) struct Lights<'a> {

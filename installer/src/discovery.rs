@@ -78,7 +78,12 @@ fn station_from_records(
     name: Option<&str>,
     addresses: impl IntoIterator<Item = IpAddr>,
 ) -> Option<Station> {
-    let profile = crate::station_profile::StationProfile::from_board(platform?)?;
+    let platform = platform?;
+    let label = if platform.eq_ignore_ascii_case(crate::station_profile::MINI2_FAMILY) {
+        "Станция Мини 2"
+    } else {
+        &crate::station_profile::StationProfile::from_board(platform)?.label
+    };
     let address = addresses
         .into_iter()
         .filter(|address| {
@@ -97,7 +102,7 @@ fn station_from_records(
     Some(Station {
         address,
         name: if name.trim().is_empty() {
-            &profile.label
+            label
         } else {
             name.trim()
         }
@@ -108,6 +113,19 @@ fn station_from_records(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn discovery_keeps_the_mini2_family_name_until_the_board_is_identified() {
+        let address: IpAddr = "192.168.1.22".parse().unwrap();
+        for (platform, expected) in [
+            ("yandexmini_2", "Станция Мини 2"),
+            ("yandexmini2", "Станция Мини 2 с часами"),
+            ("yandexmini2nc", "Станция Мини 2 без часов"),
+        ] {
+            let station = station_from_records(Some(platform), None, [address]).unwrap();
+            assert_eq!(station.name, expected);
+        }
+    }
 
     #[test]
     fn finds_mini_3_and_prefers_a_usable_ipv4_address() {

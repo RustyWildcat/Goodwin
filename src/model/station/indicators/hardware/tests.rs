@@ -74,7 +74,7 @@ fn set_fixture_brightness(path: &Path, value: u8) {
 
 #[cfg(unix)]
 #[test]
-fn mini2_reports_only_the_clock_segments_present_on_this_board() {
+fn clockless_model_ignores_clock_segments_even_when_they_are_present() {
     let dir = tempfile::tempdir().unwrap();
     let add_led = |name| {
         let path = dir.path().join(name);
@@ -88,9 +88,6 @@ fn mini2_reports_only_the_clock_segments_present_on_this_board() {
             add_led(format!("mini2:{color}:ring{i}"));
         }
     }
-    let hardware = Hardware::mini2(dir.path()).unwrap();
-    assert_eq!(hardware.mini2_profile(), ("mini2nc", ["ring"].as_slice()));
-    assert!(hardware.begin().clock.is_none());
     for digit in 1..=4 {
         for letter in 'A'..='G' {
             add_led(format!("mini2:white:clock{letter}{digit}"));
@@ -99,12 +96,12 @@ fn mini2_reports_only_the_clock_segments_present_on_this_board() {
     for symbol in ["DEGREE", "PLUS1", "PLUS2", "MINUS"] {
         add_led(format!("mini2:white:clock{symbol}"));
     }
-    let hardware = Hardware::mini2(dir.path()).unwrap();
-    assert_eq!(
-        hardware.mini2_profile(),
-        ("mini2", ["ring", "clock"].as_slice())
-    );
-    assert!(hardware.begin().clock.is_some());
+    let with_clock = (crate::model::mini2::MODEL.hardware)(dir.path()).unwrap();
+    assert_eq!(with_clock.ring_indicators(), &["ring", "clock"]);
+    assert!(with_clock.begin().clock.is_some());
+    let clockless = (crate::model::mini2nc::MODEL.hardware)(dir.path()).unwrap();
+    assert_eq!(clockless.ring_indicators(), &["ring"]);
+    assert!(clockless.begin().clock.is_none());
 }
 
 #[test]

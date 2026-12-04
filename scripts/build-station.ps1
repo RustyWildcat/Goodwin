@@ -1,6 +1,6 @@
 param(
     [ValidateRange(1, 64)][int]$Jobs = 4,
-    [ValidateSet('mini2', 'mini3')][string]$StationProfile = 'mini3',
+    [ValidateSet('mini2', 'mini2nc', 'mini3')][string]$StationProfile = 'mini3',
     [switch]$ProfileAllocations,
     [switch]$CleanWebDependencies,
     [string]$VpnEngineBaseUrl

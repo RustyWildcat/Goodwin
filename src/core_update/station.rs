@@ -57,7 +57,13 @@ fn installed_profile() -> Result<&'static StationProfile> {
     File::open("/system/vendor/quasar/quasar.cfg")?
         .take(262145)
         .read_to_end(&mut config)?;
-    let profile = StationProfile::detect(&config, env::consts::ARCH)?;
+    let profile = StationProfile::detect(&config, env::consts::ARCH, || {
+        let mut names = Vec::new();
+        for entry in fs::read_dir("/sys/class/leds")? {
+            names.push(entry?.file_name().to_string_lossy().into_owned());
+        }
+        Ok(names)
+    })?;
     ensure!(
         profile.id == env!("GOODWIN_MODEL") && profile.target == env!("GOODWIN_BUILD_TARGET"),
         "The installed Goodwin build does not match the Station board"

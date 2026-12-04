@@ -1,6 +1,12 @@
 #[cfg(goodwin_model = "esp32s3-generic")]
 mod esp32s3_generic;
 #[cfg(not(target_os = "espidf"))]
+mod mini2;
+#[cfg(not(target_os = "espidf"))]
+mod mini2nc;
+#[cfg(not(target_os = "espidf"))]
+mod mini3;
+#[cfg(not(target_os = "espidf"))]
 mod native;
 #[cfg(not(target_os = "espidf"))]
 mod station;
@@ -10,9 +16,18 @@ pub(crate) mod voice_light;
 #[cfg(goodwin_model = "esp32s3-generic")]
 pub(crate) use esp32s3_generic::*;
 #[cfg(not(target_os = "espidf"))]
-pub(crate) use native::*;
+pub(crate) use station::{Indicators, PLAYBACK_DEVICE, capabilities, microphone};
+
 #[cfg(not(target_os = "espidf"))]
-pub(crate) use station::Indicators;
+const LINUX_MODEL: station::LinuxModel = if cfg!(goodwin_model = "mini2") {
+    mini2::MODEL
+} else if cfg!(goodwin_model = "mini2nc") {
+    mini2nc::MODEL
+} else if cfg!(goodwin_model = "mini3") {
+    mini3::MODEL
+} else {
+    native::MODEL
+};
 
 #[derive(serde::Serialize)]
 pub(crate) struct Capabilities<R: 'static> {

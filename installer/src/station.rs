@@ -50,6 +50,14 @@ else
 fi
 "#;
 
+const LED_NAMES: &str = r#"
+for led in /sys/class/leds/*; do
+    if [ -d "$led" ]; then
+        echo "${led##*/}"
+    fi
+done
+"#;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Model {
     #[default]
@@ -255,8 +263,11 @@ fn connect(adb: &Adb<'_>, log: &impl Fn(String)) -> Result<(&'static StationProf
         )
         .context("Не удалось прочитать quasar.cfg на Станции")
         .map_err(|e| InstallError::new(InstallIssue::Unsupported, e))?;
-    let profile = StationProfile::detect(config.as_bytes(), architecture)
-        .map_err(|e| InstallError::new(InstallIssue::Unsupported, e))?;
+    let profile = StationProfile::detect(config.as_bytes(), architecture, || {
+        let names = adb.on_station(15, ["shell", LED_NAMES])?;
+        Ok(names.lines().map(|name| name.trim().to_owned()).collect())
+    })
+    .map_err(|e| InstallError::new(InstallIssue::Unsupported, e))?;
     log(format!(
         "{} ({}, {architecture})",
         profile.label, profile.board

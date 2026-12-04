@@ -4,7 +4,7 @@
 
 ### English
 
-- Prepared Yandex Station Mini 2 speakers with and without a clock share an experimental AArch64 package. Panel diagnostics identify the model and its indicators. Goodwin uses the six-pixel light ring during voice requests and restores the clock on models that have one.
+- Prepared Yandex Station Mini 2 speakers with and without a clock have separate experimental AArch64 packages. The installer identifies the model from its LED devices when the firmware reports a shared board ID. Panel diagnostics identify the model and its indicators. Goodwin uses the six-pixel light ring during voice requests and restores the clock on models that have one.
 - The [Station compatibility matrix](guides/station-compatibility.md) lists the available package, kernel architectures, audio routes and results on emulated and physical devices.
 - Goodwin Server can run transcription, chat and speech synthesis for paired Stations using each home's OpenAI-compatible connections and models. Replies support streaming PCM, and stopping speech leaves concurrent text requests running.
 - Paired Stations can send voice requests to a configured home server PCM worker. Each speaker plays its own reply and can interrupt it locally while conversations in other rooms continue.
@@ -36,7 +36,7 @@
 
 ### Русский
 
-- Для подготовленных Яндекс Станций Мини 2 с часами и без них добавлен общий экспериментальный пакет AArch64. В диагностике видны модель и её индикаторы. Во время голосового запроса работает световое кольцо, а на версии с часами после ответа восстанавливается время.
+- Для подготовленных Яндекс Станций Мини 2 с часами и без часов добавлены отдельные экспериментальные пакеты AArch64. При общем идентификаторе прошивки установщик различает модели по устройствам индикации. В диагностике видны модель и её индикаторы. Во время голосового запроса работает световое кольцо, а на версии с часами после ответа восстанавливается время.
 - В [матрице совместимости Станций](guides/station-compatibility.md) указаны доступный пакет, архитектуры ядра, аудиоустройства и результаты запусков в эмуляторе и на физических устройствах.
 - Goodwin Server может распознавать речь, генерировать и озвучивать ответы для привязанных колонок. У каждого дома свои подключения и модели для трёх этапов. Поддерживается потоковый звук, а прерывание голосового ответа сохраняет параллельный текстовый запрос.
 - Привязанные Станции могут отправлять голосовые запросы обработчику PCM на домашнем сервере. Каждая колонка воспроизводит свой ответ. Его можно перебить голосом, пока в другой комнате продолжается разговор.
