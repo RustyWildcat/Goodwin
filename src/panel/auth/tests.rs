@@ -234,6 +234,15 @@ async fn open_access_can_be_selected_at_setup_and_changed_by_a_signed_in_user() 
             .post(format!("{panel}/api/access/password"))
             .json(&json!({"password": PASSWORD, "confirmation": PASSWORD}))
     };
+    let pair = || {
+        client
+            .post(format!("{panel}/api/home-server"))
+            .json(&json!({"url": "", "home": "", "code": "", "ca": ""}))
+    };
+    assert_eq!(
+        pair().send().await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
     assert_eq!(
         open()
             .header(header::ORIGIN, "http://other.example")
@@ -248,6 +257,12 @@ async fn open_access_can_be_selected_at_setup_and_changed_by_a_signed_in_user() 
         StatusCode::NO_CONTENT
     );
     assert_eq!(state_status(&client, &panel, "").await, StatusCode::OK);
+    let response = pair().send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        response.json::<serde_json::Value>().await.unwrap()["error"],
+        "home_server_invite"
+    );
     assert_eq!(
         client
             .get(format!("{panel}/api/diagnostics/logs"))
@@ -255,11 +270,15 @@ async fn open_access_can_be_selected_at_setup_and_changed_by_a_signed_in_user() 
             .await
             .unwrap()
             .status(),
-        StatusCode::FORBIDDEN
+        StatusCode::OK
     );
 
     let enabled = configure().send().await.unwrap();
     assert_eq!(enabled.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        pair().send().await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
     let old_cookie = enabled.headers()[header::SET_COOKIE]
         .to_str()
         .unwrap()
@@ -288,7 +307,7 @@ async fn open_access_can_be_selected_at_setup_and_changed_by_a_signed_in_user() 
             .await
             .unwrap()
             .status(),
-        StatusCode::FORBIDDEN
+        StatusCode::OK
     );
     assert_eq!(
         configure().send().await.unwrap().status(),
@@ -510,7 +529,7 @@ async fn diagnostic_logs_require_a_signed_in_session_and_disable_caching() {
 
 #[cfg(target_os = "linux")]
 #[tokio::test]
-async fn vpn_routing_uses_the_panels_access_mode() {
+async fn plugin_network_routing_uses_the_panels_access_mode() {
     let dir = tempfile::tempdir().unwrap();
     let client = reqwest::Client::new();
     for (access, expected) in [
@@ -534,18 +553,23 @@ async fn vpn_routing_uses_the_panels_access_mode() {
             DEFAULT_MICROPHONE_GAIN,
         );
         let (panel, task) = serve(router(app)).await;
-        let response = client
-            .put(format!("{panel}/api/plugin-vpn/missing"))
-            .json(&true)
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(response.status(), expected);
-        if expected == StatusCode::NOT_FOUND {
-            assert_eq!(
-                response.json::<serde_json::Value>().await.unwrap()["error"],
-                "plugin_not_found"
-            );
+        for (api, route) in [
+            ("plugin-vpn", json!(true)),
+            ("plugin-route", json!("smart_dns")),
+        ] {
+            let response = client
+                .put(format!("{panel}/api/{api}/missing"))
+                .json(&route)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected);
+            if expected == StatusCode::NOT_FOUND {
+                assert_eq!(
+                    response.json::<serde_json::Value>().await.unwrap()["error"],
+                    "plugin_not_found"
+                );
+            }
         }
         task.abort();
     }

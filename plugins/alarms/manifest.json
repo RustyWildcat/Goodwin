@@ -1,0 +1,12 @@
+{
+  "id": "alarms",
+  "version": "0.1.0",
+  "title": { "en": "Alarms", "ru": "Будильники" },
+  "apiVersion": 1,
+  "web": {
+    "uiKitVersion": 1,
+    "solidRuntimeVersion": 1,
+    "entry": "ui/index.mjs",
+    "styles": ["ui/style.css"]
+  }
+}

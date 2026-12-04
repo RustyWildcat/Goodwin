@@ -1,5 +1,5 @@
 import { createContext, createEffect, createSignal, onSettled, useContext } from "solid-js";
-import { ApiError, api, apiOperation, type Access, type NodeCapabilities, type Message, type Settings, type Snapshot } from "./api";
+import { ApiError, api, apiOperation, type Access, type NodeCapabilities, type Message, type Plugin, type PluginNetworkRoute, type Settings, type Snapshot } from "./api";
 import { initialLanguage, words, type Language } from "./words";
 import { createProviderReadiness, voiceCapabilities, wakeReady } from "./readiness";
 import { readPinnedPlugins } from "./plugins";
@@ -335,6 +335,12 @@ export function createPanel(options: { profilesOnly?: boolean } = {}) {
     uploadPlugin: (file: File) => action(() => api("plugin-packages", "POST", file, builtinProvider() ? 90_000 : undefined)),
     removePlugin: (id: string) => action(() => api(`plugin-packages/${id}`, "DELETE")),
     setPluginEnabled: (id: string, enabled: boolean) => action(() => api(`plugin-enabled/${encodeURIComponent(id)}`, "PUT", enabled, 60_000)),
+    setPluginRoute: (plugin: Plugin, route: PluginNetworkRoute, onError: (code: string) => void) => {
+      const id = encodeURIComponent(plugin.id);
+      return action(() => plugin.network_route === undefined
+        ? api(`plugin-vpn/${id}`, "PUT", route === "vpn", 60_000)
+        : api(`plugin-route/${id}`, "PUT", route, 60_000), { onError });
+    },
   };
 }
 

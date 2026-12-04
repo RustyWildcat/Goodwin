@@ -4,8 +4,9 @@ import { Icon, PluginNavigationIcon } from "../../components/icons";
 import { PageHeader } from "../../components/PageHeader";
 import { Button } from "../../components/ui-kit/Button";
 import { ConfirmDialog } from "../../components/ui-kit/ConfirmDialog";
+import { Field } from "../../components/ui-kit/Field";
 import { EmptyState, InlineError, StatusIndicator } from "../../components/ui-kit/Feedback";
-import { api, ApiError, type Plugin } from "../../helpers/api";
+import type { Plugin, PluginNetworkRoute } from "../../helpers/api";
 import { usePanel } from "../../helpers/panel";
 import { pluginLandingPage, pluginPagePath, pluginSettingsPath } from "../../helpers/plugins";
 import { setupPath } from "../../helpers/readiness";
@@ -46,14 +47,12 @@ export function PluginsPage() {
   let uploadButton: HTMLButtonElement | undefined;
   let removeTrigger: HTMLElement | undefined;
 
-  async function route(plugin: Plugin, selected: boolean) {
-    if (routing() || pending() || plugin.vpn === selected) return;
+  async function route(plugin: Plugin, selected: PluginNetworkRoute) {
+    if (routing() || pending()) return;
     setRouting(plugin.id);
     setRouteError(undefined);
     try {
-      await api(`plugin-vpn/${encodeURIComponent(plugin.id)}`, "PUT", selected);
-    } catch (error) {
-      setRouteError({ id: plugin.id, code: error instanceof ApiError ? error.code : "internal" });
+      await panel.setPluginRoute(plugin, selected, code => setRouteError({ id: plugin.id, code }));
     } finally {
       setRouting("");
     }
@@ -127,6 +126,12 @@ export function PluginsPage() {
               const settings = () => plugin().has_settings || (plugin().web && plugin().pages.some(page => page.path === "settings"))
                 ? pluginSettingsPath(plugin().id) : undefined;
               const pinned = () => panel.pinnedPlugins().includes(plugin().id);
+              const networkRoute = () => plugin().network_route ?? (plugin().vpn ? "vpn" : "direct");
+              const availableRoutes = (): PluginNetworkRoute[] => plugin().network_routes
+                ?? (plugin().vpn !== undefined && installed()?.some(entry => entry.id === "vpn" && entry.status === "ready")
+                  ? ["direct", "vpn"] : ["direct"]);
+              const routeAvailable = () => availableRoutes().includes(networkRoute());
+              const showRoute = () => availableRoutes().length > 1 || networkRoute() !== "direct";
               const extraPages = () => plugin().web && plugin().revision
                 ? plugin().pages.filter(page => page.navigation && ![landing(), settings()].includes(pluginPagePath(plugin().id, page.path))) : [];
               return <li class={styles.item} data-status={plugin().status} onKeyDown={event => {
@@ -151,20 +156,27 @@ export function PluginsPage() {
                   </div>
                 </div>
                 <div class={styles.actions}>
-                  <Show when={plugin().vpn !== undefined && (plugin().vpn || installed()?.some(entry => entry.id === "vpn"))}>
-                    <gw-switch density="compact"><button type="button" class={["gw-switch", styles.vpn]} role="switch" aria-checked={plugin().vpn ? "true" : "false"}
-                      aria-label={`${words().vpnRouting} · ${title()}`} title={plugin().vpn ? words().vpnOff : words().vpnOn}
-                      aria-busy={routing() === plugin().id ? "true" : "false"} disabled={Boolean(routing()) || pending()}
-                      onClick={() => void route(plugin(), !plugin().vpn)}>
-                      VPN<span aria-hidden="true" class="gw-switch-track"><gw-thumb kind="switch" /></span>
-                    </button></gw-switch>
-                  </Show>
                   <button ref={trigger} type="button" aria-expanded={open() ? "true" : "false"} aria-controls={actionsId}
                     title={words().actions} aria-label={`${words().actions} · ${title()}`}
                     onClick={() => setExpanded(open() ? "" : plugin().id)}>
                     <Icon name="more" />
                   </button>
                 </div>
+                <Show when={showRoute()}>
+                  <Field class={styles.routeField} label={words().networkRoute}
+                    hint={routeAvailable() ? undefined : words().routeUnavailable(words().routes[networkRoute()])}>{control => <select {...control}
+                    aria-label={`${words().networkRoute} · ${title()}`} disabled={pending() || changing()}
+                    aria-busy={routing() === plugin().id ? "true" : "false"} value={networkRoute()} onChange={event => {
+                      const selected = event.currentTarget.value as PluginNetworkRoute;
+                      event.currentTarget.value = networkRoute();
+                      if (selected !== networkRoute()) void route(plugin(), selected);
+                    }}>
+                    <For each={availableRoutes()}>{option => <option value={option} selected={option === networkRoute()}>{words().routes[option]}</option>}</For>
+                    <Show when={!routeAvailable()}>
+                      <option value={networkRoute()} selected disabled>{words().routes[networkRoute()]}</option>
+                    </Show>
+                  </select>}</Field>
+                </Show>
                 <div id={actionsId} class={styles.options} hidden={!open()} role="group" aria-label={`${words().actions} · ${title()}`}>
                   <button type="button" disabled={pending() || Boolean(routing()) || changing()} onClick={() => {
                     closeActions();
@@ -197,7 +209,7 @@ export function PluginsPage() {
                   {code => <InlineError announce={false}>{errorLabel(panel.t(), code())}</InlineError>}
                 </Show>
                 <Show when={routeError()?.id === plugin().id && routeError()?.code}>
-                  {code => <InlineError>{errorLabel(panel.t(), code())}</InlineError>}
+                  {code => <InlineError>{code() === "invalid_settings" ? words().routeSelectionUnavailable : errorLabel(panel.t(), code())}</InlineError>}
                 </Show>
               </li>;
             }}

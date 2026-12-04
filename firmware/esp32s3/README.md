@@ -83,7 +83,7 @@ python scripts/build-esp32s3.py
 ```
 
 The script builds the pinned TFLite Micro runtime and verifies the SHA-256 of
-the [microWakeWord model](https://github.com/i7d3v3l0p3r/Goodwin-wakeword/releases/tag/v0.3.0)
+the [microWakeWord model](https://github.com/RustyWildcat/Goodwin-wakeword/releases/tag/v0.3.0)
 and the legacy LiveKit model. It includes both models in the firmware
 and writes the flash images and `SHA256SUMS` to `target/esp32s3/production/`.
 Use `--button-only` to compile out the model and wake runtime. Cargo fetches and
@@ -164,7 +164,7 @@ password, provider and microphone settings.
 After upgrading a board with an Argon2 panel password, use this USB
 provisioning procedure and then set a new panel password. Saved PBKDF2
 passwords continue to work. You can enable or disable the password in
-**Settings → Panel**. Updates and logs require a password. Plugin packages and recordings are available in open mode.
+**Settings → Panel**. In open mode, anyone who can reach the panel can use all of its features without signing in.
 Sign-in sessions last up to 30 days while the board remains running.
 
 ```sh

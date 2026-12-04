@@ -9,7 +9,7 @@ import { errorLabel } from "../../helpers/words";
 import { VoiceCheck, isVoiceTest } from "../settings/components/VoiceCheck";
 import styles from "./SetupPage.module.css";
 
-const releases = "https://github.com/i7d3v3l0p3r/Goodwin/releases/latest/download";
+const releases = "https://github.com/RustyWildcat/Goodwin/releases/latest/download";
 const steps = ["service", "text", "voice"] as const;
 
 export function SetupPage() {

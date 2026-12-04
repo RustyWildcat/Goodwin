@@ -1,6 +1,14 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
+<resources>
     <style name="Theme.goodwin_companion" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+        <item name="android:windowBackground">@color/goodwin_splash_surface</item>
+    </style>
+
+    <style name="Theme.goodwin_companion.StartingBase" parent="Theme.goodwin_companion">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <style name="Theme.goodwin_companion.Starting" parent="Theme.goodwin_companion.StartingBase">
+        <item name="android:windowBackground">@drawable/goodwin_splash_background</item>
     </style>
 </resources>

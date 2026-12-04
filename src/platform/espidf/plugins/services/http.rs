@@ -131,6 +131,9 @@ pub(super) fn start(
         HttpMethod::Post
     };
     match request.body {
+        HttpBody::ClientJson { .. } => {
+            goodwin_error::bail!("Client HTTP requires the Linux WASM host")
+        }
         HttpBody::Empty => ensure!(input.is_empty(), "Unexpected HTTP request body"),
         HttpBody::Json | HttpBody::PutJson { .. } => {
             headers.push(("Content-Type", "application/json"))

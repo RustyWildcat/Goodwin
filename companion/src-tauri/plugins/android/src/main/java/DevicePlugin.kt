@@ -43,13 +43,14 @@ class DevicePlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun discover(invoke: Invoke) {
+        val speakerId = invoke.getArgs().opt("speakerId") as? String
         main.post {
             if (scan != null) {
                 invoke.reject("Discovery already running")
                 return@post
             }
             val nsd = activity.getSystemService(Context.NSD_SERVICE) as NsdManager
-            val search = SpeakerSearch(nsd, main) { speakers, error ->
+            val search = SpeakerSearch(nsd, main, speakerId) { speakers, error ->
                 scan = null
                 if (error != null) invoke.reject(error)
                 else invoke.resolve(JSObject().apply { put("speakers", speakers) })
@@ -64,6 +65,7 @@ class DevicePlugin(private val activity: Activity) : Plugin(activity) {
 private class SpeakerSearch(
     private val nsd: NsdManager,
     private val main: Handler,
+    private val speakerId: String?,
     private val completed: (JSONArray, String?) -> Unit,
 ) : NsdManager.DiscoveryListener {
     private val pending = ArrayDeque<NsdServiceInfo>()
@@ -112,6 +114,7 @@ private class SpeakerSearch(
                     val id = service.attributes["id"]?.toString(Charsets.US_ASCII)
                     val host = service.host
                     if (!finished && service.serviceName in present && id != null && deviceId.matches(id)
+                        && (speakerId == null || id == speakerId)
                         && service.port in 1..65535 && host != null && !host.isLoopbackAddress
                         && !host.isAnyLocalAddress && !host.isMulticastAddress && !host.isLinkLocalAddress) {
                         found[service.serviceName] = JSObject().apply {
@@ -119,6 +122,10 @@ private class SpeakerSearch(
                             put("name", service.serviceName)
                             put("panelUrl", "http://goodwin-$id.local:${service.port}/")
                             put("addresses", JSONArray().put(host.hostAddress))
+                        }
+                        if (speakerId != null) {
+                            finish(null)
+                            return@post
                         }
                     }
                     resolveNext()

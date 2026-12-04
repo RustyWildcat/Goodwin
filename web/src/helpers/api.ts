@@ -184,8 +184,12 @@ export interface PluginPage {
   icon?: string;
 }
 
+export type PluginNetworkRoute = "direct" | "vpn" | "smart_dns";
+
 export interface Plugin {
   vpn?: boolean;
+  network_route?: PluginNetworkRoute;
+  network_routes?: PluginNetworkRoute[];
   id: string;
   title: Label;
   version: string;

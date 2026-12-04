@@ -91,7 +91,7 @@ cargo zigbuild --locked --release --features model-mini3,wake-tflite,wasm-plugin
 
 The Station binary is `target/aarch64-unknown-linux-musl/release/goodwin`. The native binary runs the panel on a development computer. The live microphone and playback tests require a Station or an audio test fixture.
 
-Run `python scripts/package-station.py` to package the ARM64 binary and launcher in `target/goodwin-mini3-aarch64.tar.gz`. Model assets and their license and notice are distributed in the [Goodwin-wakeword releases](https://github.com/i7d3v3l0p3r/Goodwin-wakeword/releases).
+Run `python scripts/package-station.py` to package the ARM64 binary and launcher in `target/goodwin-mini3-aarch64.tar.gz`. Model assets and their license and notice are distributed in the [Goodwin-wakeword releases](https://github.com/RustyWildcat/Goodwin-wakeword/releases).
 
 See the [native runtime notes](../native/README.md) for dependency pins, FFI ownership, and checks with AddressSanitizer and UndefinedBehaviorSanitizer.
 

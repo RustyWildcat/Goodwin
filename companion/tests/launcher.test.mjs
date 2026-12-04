@@ -24,6 +24,8 @@ test('the phone opens bundled speaker and server screens and isolates custom plu
   const serverPanel = 'http://server-panel.test';
   const speakerPanel = 'http://speaker-panel.test';
   const panelRequests = [];
+  const discoveryRequests = [];
+  await page.exposeFunction('recordDiscovery', speakerId => { discoveryRequests.push(speakerId); });
   const fixture = {
     id: 'fixture', title: { ru: 'Тестовый плагин', en: 'Fixture plugin' }, status: 'ready',
     revision: 'v1', web: { entry: 'ui/index.mjs' },
@@ -85,6 +87,7 @@ test('the phone opens bundled speaker and server screens and isolates custom plu
     localStorage.setItem('goodwin-language', 'ru');
     if (location.origin !== 'http://companion.test') return;
     window.openedPanels = [];
+    window.discoveredSpeakers = [{ id, name: 'Кухня', addresses: ['192.0.2.15'], panelUrl: stableAddress }];
     window.__TAURI__ = { core: { async invoke(command, args) {
       switch (command) {
         case 'plugin:device|legacy_profiles':
@@ -94,8 +97,8 @@ test('the phone opens bundled speaker and server screens and isolates custom plu
             { id: 'home', name: 'Дом', address: 'wss://goodwin.example:8790', mode: 'server' },
           ] }) };
         case 'plugin:device|discover':
-          return { speakers: [{ id, name: 'Кухня', addresses: ['192.0.2.15'],
-            panelUrl: stableAddress.replace(':8787', ':8788') }] };
+          await window.recordDiscovery(args?.speakerId ?? null);
+          return { speakers: window.discoveredSpeakers };
         case 'open_external':
           window.openedPanels.push(args);
           return;
@@ -109,7 +112,8 @@ test('the phone opens bundled speaker and server screens and isolates custom plu
   }, { id, stableAddress, server, serverPanel, speaker, speakerPanel });
   await page.goto(origin);
   const manageServer = page.getByRole('link', { name: 'Управлять сервером' });
-  await page.getByRole('link', { name: 'Открыть в браузере' }).click();
+  const openInBrowser = page.getByRole('link', { name: 'Открыть в браузере' });
+  await openInBrowser.click();
   assert.deepEqual(await page.evaluate(() => window.openedPanels), [{ url: server }]);
   await manageServer.click();
   await page.waitForURL(serverPanel + '/');
@@ -119,10 +123,49 @@ test('the phone opens bundled speaker and server screens and isolates custom plu
   await page.getByRole('button', { name: 'Найти колонки в сети' }).click();
   await page.getByRole('button', { name: /Кухня ·/ }).click();
   await page.getByRole('button', { name: 'Сохранить' }).click();
+  const profileMenu = page.getByLabel('Действия профиля · Кухня', { exact: true });
+  const editProfile = page.getByRole('button', { name: 'Редактировать профиль', exact: true });
+  const deleteProfile = page.getByRole('button', { name: 'Удалить', exact: true });
+  for (const width of [280, 360]) {
+    await page.setViewportSize({ width, height: 740 });
+    await profileMenu.click();
+    for (const action of [editProfile, deleteProfile]) {
+      assert.equal(await action.evaluate(button => {
+        const label = document.createRange();
+        label.selectNodeContents(button);
+        return new Set(Array.from(label.getClientRects(), rect => rect.top)).size;
+      }), 1, `Profile action should fit on one line at ${width}px`);
+      const bounds = await action.boundingBox();
+      assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width);
+    }
+    await profileMenu.click();
+  }
+  await profileMenu.click();
+  await editProfile.click();
+  await page.getByRole('dialog', { name: 'Редактировать профиль' }).waitFor();
+  await page.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await profileMenu.click();
+  await deleteProfile.click();
+  const deleteDialog = page.getByRole('dialog', { name: 'Удалить профиль?' });
+  await deleteDialog.getByRole('button', { name: 'Отмена', exact: true }).click();
   await page.getByRole('button', { name: /Кухня.*Колонка/ }).click();
   await page.reload();
+  await page.evaluate(() => { window.discoveredSpeakers[0].addresses = ['fe80::1']; });
+  await openInBrowser.click();
+  await page.getByRole('alert').filter({ hasText: 'Колонка не найдена.' }).waitFor({ timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.openedPanels), []);
+  await page.evaluate(() => {
+    const discovered = window.discoveredSpeakers[0];
+    discovered.addresses = ['fd00::1', '192.0.2.15'];
+    discovered.panelUrl = discovered.panelUrl.replace(':8787', ':8788');
+  });
+  await openInBrowser.click();
+  await page.waitForFunction(() => window.openedPanels.length === 1);
+  assert.deepEqual(await page.evaluate(() => window.openedPanels), [{ url: speaker }]);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('goodwin.profiles.v1')).profiles.find(p => p.mode === 'speaker').address), stableAddress);
   await page.getByRole('link', { name: 'Управлять колонкой' }).click();
   await page.waitForURL(speakerPanel + '/');
+  assert.deepEqual(discoveryRequests, [null, id, id, id]);
   const composer = page.getByRole('textbox', { name: 'Сообщение' });
   await composer.waitFor();
   const heading = page.getByRole('heading', { name: 'Чат с колонкой' });

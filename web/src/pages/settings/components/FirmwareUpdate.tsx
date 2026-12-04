@@ -4,7 +4,6 @@ import { ConfirmDialog } from "../../../components/ui-kit/ConfirmDialog";
 import { InlineError, StatusIndicator } from "../../../components/ui-kit/Feedback";
 import { ApiError, api, type Access } from "../../../helpers/api";
 import { usePanel } from "../../../helpers/panel";
-import { settingsSectionPath } from "../sections";
 import { errorLabel } from "../../../helpers/words";
 
 interface Firmware {
@@ -85,7 +84,6 @@ export function FirmwareUpdate() {
       {restarting() ? t().coreUpdateRestart : t().embedded.firmwareInstalling}
     </StatusIndicator></Show>
     <Show when={error()}><InlineError>{errorLabel(t(), error())}</InlineError></Show>
-    <Show when={error() === "core_update_password_required"}><a class="gw-button" href={settingsSectionPath("panel")}>{t().panelAccess}</a></Show>
     <ConfirmDialog open={confirm()} title={t().coreUpdateConfirm} description={t().coreUpdateRestart}
       cancel={t().cancel} confirm={t().coreUpdateConfirm} onCancel={() => setConfirm(false)}
       onConfirm={() => void install()} />

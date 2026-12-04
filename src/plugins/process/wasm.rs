@@ -31,7 +31,7 @@ pub(super) async fn start(
     manifest: &Manifest,
     sound: mpsc::Sender<Signal>,
     catalog_changes: watch::Sender<()>,
-    proxy: Option<&str>,
+    routing: Network<'_>,
 ) -> Result<(Process, Registration)> {
     let state_path = manifest
         .wasm_state_file
@@ -44,9 +44,10 @@ pub(super) async fn start(
     };
     let ready = async {
         let network = manifest.wasm_http.is_some() || manifest.wasm_web_socket.is_some();
-        let host = (network || manifest.wasm_storage)
-            .then(|| services::Host::new(data.to_owned(), manifest, proxy))
-            .transpose()?;
+        let host =
+            (network || manifest.wasm_storage || manifest.wasm_smart_dns || manifest.wasm_audio)
+                .then(|| services::Host::new(data.to_owned(), manifest, routing))
+                .transpose()?;
         let memory_limit = if network {
             64 * 1024 * 1024
         } else if manifest.wasm_storage {
@@ -166,7 +167,11 @@ async fn serve(
             id,
             method: call.method,
             params: call.params,
-            now: Some(now_ms()),
+            now: if timer_alarms {
+                goodwin_plugin::timer::wall_time_ms()
+            } else {
+                Some(now_ms())
+            },
             timer_clock: timer_alarms.then(goodwin_plugin::timer::clock_sample),
         };
         let Some((mut reply, signals)) = instance

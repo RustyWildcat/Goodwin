@@ -18,7 +18,7 @@ Copy the exported ONNX file to `goodwin-data/goodwin.onnx`. Check activation wit
 
 ### Fine-tune on a local dataset
 
-To generate speech and add background recordings, follow the [Goodwin-wakeword dataset guide](https://github.com/i7d3v3l0p3r/Goodwin-wakeword/blob/HEAD/docs/datasets.md). To export an existing Goodwin corpus as validated Parquet shards here, install the exporter dependencies and pass its directory.
+To generate speech and add background recordings, follow the [Goodwin-wakeword dataset guide](https://github.com/RustyWildcat/Goodwin-wakeword/blob/HEAD/docs/datasets.md). To export an existing Goodwin corpus as validated Parquet shards here, install the exporter dependencies and pass its directory.
 
 ```sh
 python -m pip install -r scripts/wakeword-requirements.txt
@@ -72,7 +72,7 @@ python -m pip install tensorflow==2.21.0 tf-keras==2.21.0 onnx2tf==1.28.8 onnxsi
 python scripts/wakeword_quantize_livekit.py --encoders target/wakeword-v2/encoders --out $micro
 ```
 
-ESP32 firmware can run the wake word locally with the LiveKit ESP-IDF component. Embed `goodwin-micro-int8.tflite` in flash and use its catalog `score_threshold`. Call `lkww_process()` from an audio processing task with 16 kHz mono PCM to avoid the separate task and one-second audio buffer used by `lkww_feed()`. Check the arena allocation and `lkww_last_step_us()` with Wi-Fi and audio active on the target board. Each 1,280-sample inference step adds 80 ms of audio. [LiveKit ESP-IDF component](https://github.com/livekit/livekit-wakeword/tree/v2.1.3/client/esp32) · [Goodwin-wakeword releases](https://github.com/i7d3v3l0p3r/Goodwin-wakeword/releases/latest)
+ESP32 firmware can run the wake word locally with the LiveKit ESP-IDF component. Embed `goodwin-micro-int8.tflite` in flash and use its catalog `score_threshold`. Call `lkww_process()` from an audio processing task with 16 kHz mono PCM to avoid the separate task and one-second audio buffer used by `lkww_feed()`. Check the arena allocation and `lkww_last_step_us()` with Wi-Fi and audio active on the target board. Each 1,280-sample inference step adds 80 ms of audio. [LiveKit ESP-IDF component](https://github.com/livekit/livekit-wakeword/tree/v2.1.3/client/esp32) · [Goodwin-wakeword releases](https://github.com/RustyWildcat/Goodwin-wakeword/releases/latest)
 
 ## Benchmark wake runtimes
 

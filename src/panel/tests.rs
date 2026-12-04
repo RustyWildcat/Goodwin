@@ -220,8 +220,9 @@ async fn panel_lists_models_for_the_requested_provider_and_stage() {
 }
 
 #[tokio::test]
-async fn open_panel_shows_resources_but_requires_a_password_for_logs() {
+async fn open_panel_shows_resources_metrics_and_logs() {
     let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("goodwin.log"), "Goodwin journal fixture\n").unwrap();
     let app = App::new(
         dir.path().into(),
         Config {
@@ -262,11 +263,11 @@ async fn open_panel_shows_resources_but_requires_a_password_for_logs() {
     let logs = reqwest::get(format!("{panel}/api/diagnostics/logs"))
         .await
         .unwrap();
-    assert_eq!(logs.status(), StatusCode::FORBIDDEN);
-    assert_eq!(
-        logs.json::<Value>().await.unwrap()["error"],
-        "diagnostics_password_required"
-    );
+    assert_eq!(logs.status(), StatusCode::OK);
+    assert_eq!(logs.headers()[header::CACHE_CONTROL], "no-store");
+    let logs = logs.json::<Value>().await.unwrap();
+    assert_eq!(logs["supported"], true);
+    assert_eq!(logs["goodwin"], "Goodwin journal fixture");
     task.abort();
 }
 
@@ -467,10 +468,10 @@ async fn panel_serves_direct_navigation_to_settings() {
             .json(&json!({"version": "9.0.0"})),
     ] {
         let response = request.send().await.unwrap();
-        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(response.status(), StatusCode::CONFLICT);
         assert_eq!(
             response.json::<Value>().await.unwrap()["error"],
-            "core_update_password_required"
+            "core_update_unsupported"
         );
     }
     task.abort();

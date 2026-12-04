@@ -4,7 +4,7 @@ use std::{
 };
 
 use goodwin_plugin::provider::Capability;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
 use super::{
@@ -24,9 +24,12 @@ impl Registry {
         self.entries.read().expect("plugin registry")
     }
 
-    pub(super) fn catalog(&self) -> Vec<View> {
+    pub(super) fn catalog(&self, smart_dns_ready: bool) -> Vec<View> {
         let entries = self.read();
-        entries.values().map(Entry::view).collect()
+        entries
+            .values()
+            .map(|entry| entry.view(&entries, smart_dns_ready))
+            .collect()
     }
 
     pub(super) fn remove(&self, id: &str) {
@@ -46,7 +49,7 @@ impl Registry {
         active: Option<Active>,
         status: Status,
         error: Option<&'static str>,
-        vpn: Option<bool>,
+        route: Option<NetworkRoute>,
     ) {
         self.entries.write().expect("plugin registry").insert(
             manifest.id.clone(),
@@ -55,7 +58,7 @@ impl Registry {
                 active,
                 status,
                 error,
-                vpn,
+                route,
                 settings_revision: 0,
             },
         );
@@ -113,12 +116,31 @@ impl Registry {
 }
 
 pub(super) struct Entry {
-    pub(super) vpn: Option<bool>,
+    pub(super) route: Option<NetworkRoute>,
     pub(super) manifest: Manifest,
     pub(super) active: Option<Active>,
     pub(super) settings_revision: u64,
     status: Status,
     error: Option<&'static str>,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum NetworkRoute {
+    #[default]
+    Direct,
+    Vpn,
+    SmartDns,
+}
+
+impl NetworkRoute {
+    pub(super) fn supports(self, manifest: &Manifest) -> bool {
+        match self {
+            Self::Direct => true,
+            Self::Vpn => manifest.vpn_capable(),
+            Self::SmartDns => manifest.smart_dns_capable(),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -151,6 +173,10 @@ pub(super) enum Status {
 pub struct View {
     #[serde(skip_serializing_if = "Option::is_none")]
     vpn: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    network_route: Option<NetworkRoute>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    network_routes: Vec<NetworkRoute>,
     id: String,
     title: Label,
     version: String,
@@ -185,11 +211,35 @@ impl Entry {
             .filter(|active| active.process.running())
     }
 
-    fn view(&self) -> View {
+    pub(super) fn routes(
+        &self,
+        entries: &BTreeMap<String, Entry>,
+        smart_dns_ready: bool,
+    ) -> Vec<NetworkRoute> {
+        if self.route.is_none() {
+            return Vec::new();
+        }
+        let live = |id| entries.get(id).and_then(Entry::live).is_some();
+        let mut routes = vec![NetworkRoute::Direct];
+        if NetworkRoute::Vpn.supports(&self.manifest) && live("vpn") {
+            routes.push(NetworkRoute::Vpn);
+        }
+        if NetworkRoute::SmartDns.supports(&self.manifest)
+            && smart_dns_ready
+            && live(super::package::SMART_DNS_ID)
+        {
+            routes.push(NetworkRoute::SmartDns);
+        }
+        routes
+    }
+
+    fn view(&self, entries: &BTreeMap<String, Entry>, smart_dns_ready: bool) -> View {
         let active = self.live();
         let stopped = self.active.is_some() && active.is_none();
         View {
-            vpn: self.vpn,
+            vpn: self.route.map(|route| route == NetworkRoute::Vpn),
+            network_route: self.route,
+            network_routes: self.routes(entries, smart_dns_ready),
             id: self.manifest.id.clone(),
             title: self.manifest.title.clone(),
             version: self.manifest.version.clone(),

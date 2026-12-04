@@ -41,7 +41,7 @@ The same walkthrough found that the native loading indicator could shrink the We
 
 ### Minor · The phone package catalog showed a detail screen
 
-The phone frames labelled “Installed” showed a single package’s version, settings and deletion controls. The running catalog lets users open an installed plugin from its row and expand that row’s actions. The revised phone examples place the archive action above the list. The disabled example expands the selected plugin and shows the enable and delete buttons together. The catalog also uses the public compact switch for per-plugin VPN routing. The Android walkthrough verified its 44-pixel track, 48-pixel touch target, accessible name and update request at both widths. [Plugin catalog](../../../web/src/pages/plugins/PluginsPage.tsx)
+The phone frames labelled “Installed” showed a single package’s version, settings and deletion controls. The running catalog lets users open an installed plugin from its row and expand that row’s actions. The revised phone examples place the archive action above the list. The disabled example expands the selected plugin and shows the enable and delete buttons together. Compatible packages have a labelled route selector with a 44-pixel touch target. The desktop and phone examples show Smart DNS selected in the package row. [Plugin catalog](../../../web/src/pages/plugins/PluginsPage.tsx)
 
 ### Major · Changing a speaker password required turning protection off
 

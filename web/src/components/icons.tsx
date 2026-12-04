@@ -1,4 +1,5 @@
 import Activity from "@lucide/solid/icons/activity";
+import AlarmClock from "@lucide/solid/icons/alarm-clock";
 import ArrowLeft from "@lucide/solid/icons/arrow-left";
 import ArrowRight from "@lucide/solid/icons/arrow-right";
 import ArrowUp from "@lucide/solid/icons/arrow-up";
@@ -22,6 +23,7 @@ import Monitor from "@lucide/solid/icons/monitor";
 import Plug from "@lucide/solid/icons/plug";
 import Plus from "@lucide/solid/icons/plus";
 import Power from "@lucide/solid/icons/power";
+import RefreshCw from "@lucide/solid/icons/refresh-cw";
 import Search from "@lucide/solid/icons/search";
 import Settings from "@lucide/solid/icons/settings";
 import Sparkles from "@lucide/solid/icons/sparkles";
@@ -47,6 +49,7 @@ const icons = {
   plus: Plus,
   more: Ellipsis,
   power: Power,
+  refresh: RefreshCw,
   mic: Mic,
   micOff: MicOff,
   sparkles: Sparkles,
@@ -63,6 +66,7 @@ const icons = {
   headphones: Headphones,
   house: House,
   listChecks: ListChecks,
+  alarm: AlarmClock,
   timer: Timer,
   download: Download,
   arrowLeft: ArrowLeft,

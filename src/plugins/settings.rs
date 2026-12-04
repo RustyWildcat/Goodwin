@@ -27,7 +27,7 @@ enum Kind {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Field {
-    id: String,
+    pub(super) id: String,
     label: Label,
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<Label>,
@@ -115,7 +115,12 @@ pub(crate) fn validate(fields: &[Field]) -> Result<()> {
         ensure!(
             field
                 .max_length
-                .is_none_or(|length| (1..=field.length_limit()).contains(&length)),
+                .is_none_or(|length| (1..=if field.kind == Kind::Secret {
+                    2048
+                } else {
+                    field.length_limit()
+                })
+                    .contains(&length)),
             "Invalid plugin setting length limit"
         );
     }

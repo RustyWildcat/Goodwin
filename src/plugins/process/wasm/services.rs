@@ -10,13 +10,14 @@ use std::{
 
 use axum::body::Bytes;
 use goodwin_plugin::{
-    services::{HttpBody, HttpRequest, HttpResponse, Request},
+    services::{AudioRequest, HttpBody, HttpRequest, HttpResponse, Request},
     settings::SettingsData,
 };
 use reqwest::{Client, Method, Response, Url, header, multipart};
 use rustix::fs::{self, AtFlags, Dir, Mode, OFlags};
 use tokio::sync::mpsc::error::TrySendError;
 
+mod audio;
 mod websocket;
 
 use super::*;
@@ -26,6 +27,7 @@ use crate::{
     plugins::{
         ProviderConfig,
         package::{WasmHttp, WasmWebSocket},
+        smart_dns,
         store::{
             DATA_BYTES,
             quota::{Quota, file_size},
@@ -42,6 +44,8 @@ const DIRECTORY_FLAGS: OFlags = OFlags::RDONLY
 
 pub(super) struct Host {
     client: Client,
+    smart_dns: Option<smart_dns::Routing>,
+    smart_dns_lookup: bool,
     data: PathBuf,
     http: Option<WasmHttp>,
     websocket: Option<WasmWebSocket>,
@@ -53,6 +57,7 @@ pub(super) struct Host {
     storage: Option<OwnedFd>,
     quota: Quota,
     response: Option<HttpResponseBody>,
+    audio: Option<audio::Layers>,
     runtime: tokio::runtime::Handle,
     pub(super) chunks: Option<StreamChunks>,
     pub(super) deadline: Instant,
@@ -60,14 +65,17 @@ pub(super) struct Host {
 }
 
 impl Host {
-    pub(super) fn new(data: PathBuf, manifest: &Manifest, proxy: Option<&str>) -> Result<Self> {
-        let client = network::http_client(proxy, manifest.wasm_web_socket.is_some())?;
+    pub(super) fn new(data: PathBuf, manifest: &Manifest, routing: Network<'_>) -> Result<Self> {
+        let client = network::http_client(routing.proxy, manifest.wasm_web_socket.is_some())?;
         let storage = manifest
             .wasm_storage
             .then(|| fs::open(&data, DIRECTORY_FLAGS, Mode::empty()))
             .transpose()?;
         Ok(Self {
             client,
+            smart_dns: (routing.use_smart_dns || manifest.wasm_smart_dns)
+                .then_some(routing.smart_dns),
+            smart_dns_lookup: manifest.wasm_smart_dns,
             data,
             http: manifest.wasm_http.clone(),
             websocket: manifest.wasm_web_socket.clone(),
@@ -79,11 +87,28 @@ impl Host {
             storage,
             quota: Quota::default(),
             response: None,
+            audio: if manifest.wasm_audio {
+                Some(audio::Layers::new(
+                    routing.player.context("Speaker player is unavailable")?,
+                    manifest.wasm_media_host.clone(),
+                ))
+            } else {
+                None
+            },
             runtime: tokio::runtime::Handle::current(),
             chunks: None,
             deadline: Instant::now(),
             shutdown: None,
         })
+    }
+
+    fn client(&self) -> Result<Client> {
+        match &self.smart_dns {
+            Some(routing) => routing
+                .client(self.websocket.is_some())
+                .context("Smart DNS is unavailable"),
+            None => Ok(self.client.clone()),
+        }
     }
 
     pub(super) fn finish(&mut self) {
@@ -138,6 +163,40 @@ impl HostServices for Host {
     fn execute(&mut self, request: Request, input: &[u8]) -> Result<Vec<u8>> {
         self.check_active()?;
         match request {
+            Request::Audio { audio } => {
+                let client = matches!(audio, AudioRequest::PlayWebm { .. })
+                    .then(|| self.client())
+                    .transpose()?;
+                let layers = self
+                    .audio
+                    .as_mut()
+                    .context("Plugin does not declare speaker layer access")?;
+                Ok(goodwin_json::to_vec(&layers.execute(
+                    audio,
+                    input,
+                    client,
+                    &self.runtime,
+                    self.deadline,
+                    self.shutdown.clone(),
+                )?)?)
+            }
+            Request::SmartDnsLookup { hostname } => {
+                ensure!(self.smart_dns_lookup, "Smart DNS lookup is unavailable");
+                ensure!(
+                    hostname.len() <= 254 && input.is_empty(),
+                    "Invalid Smart DNS lookup"
+                );
+                let routing = self
+                    .smart_dns
+                    .as_ref()
+                    .context("Smart DNS is unavailable")?;
+                let addresses = self.runtime.block_on(wait_for_http(
+                    routing.lookup(&hostname),
+                    self.deadline,
+                    self.shutdown.clone(),
+                ))??;
+                Ok(goodwin_json::to_vec(&addresses)?)
+            }
             Request::SocketOpen { query } => self.socket_open(query),
             Request::SocketSend { handle } => self.socket_send(handle, input),
             Request::SocketRead { handle, timeout_ms } => self.socket_read(handle, timeout_ms),
@@ -274,7 +333,7 @@ impl Host {
             .extend(&request.path);
         let remaining = self.deadline.saturating_duration_since(Instant::now());
         let mut outbound = self
-            .client
+            .client()?
             .request(
                 if matches!(request.body, HttpBody::PutJson { .. }) {
                     Method::PUT
@@ -288,11 +347,50 @@ impl Host {
             .timeout(remaining.min(Duration::from_millis(request.timeout_ms.clamp(1, 180_000))))
             .query(&request.query);
         let key = key.trim();
+        let session = if let HttpBody::ClientJson {
+            user_agent,
+            authenticated,
+        } = &request.body
+        {
+            ensure!(
+                !request.get
+                    && !self.has_connections
+                    && user_agent.len() <= 512
+                    && !user_agent.is_empty(),
+                "Invalid HTTP client request"
+            );
+            outbound = outbound.header(
+                header::USER_AGENT,
+                header::HeaderValue::from_str(user_agent)?,
+            );
+            if *authenticated {
+                self.youtube_session()?
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let authenticated = !matches!(
+            &request.body,
+            HttpBody::ClientJson {
+                authenticated: false,
+                ..
+            }
+        );
         ensure!(
-            request.get || !require_key || !key.is_empty(),
+            request.get
+                || !require_key
+                || (authenticated && (!key.is_empty() || session.is_some())),
             "Configure the provider API key"
         );
-        if !key.is_empty() {
+        if let Some((cookies, authorization)) = session {
+            outbound = outbound
+                .header(header::COOKIE, cookies)
+                .header(header::AUTHORIZATION, authorization)
+                .header(header::ORIGIN, "https://www.youtube.com")
+                .header("X-Goog-AuthUser", "0");
+        } else if authenticated && !key.is_empty() {
             ensure!(
                 key.bytes().all(|byte| byte.is_ascii_graphic()),
                 "Invalid provider key"
@@ -311,7 +409,7 @@ impl Host {
                 ensure!(input.is_empty(), "Unexpected HTTP request body");
                 outbound
             }
-            HttpBody::Json | HttpBody::PutJson { .. } => outbound
+            HttpBody::Json | HttpBody::ClientJson { .. } | HttpBody::PutJson { .. } => outbound
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(input.to_vec()),
             HttpBody::Wave { fields } => {
@@ -389,9 +487,28 @@ impl Host {
         let key = settings
             .secrets
             .get(&config.key_setting)
+            .filter(|_| config.youtube_cookie_setting.as_ref() != Some(&config.key_setting))
             .cloned()
             .unwrap_or_default();
         Ok((base, key, config.require_key))
+    }
+
+    fn youtube_session(&self) -> Result<Option<(header::HeaderValue, header::HeaderValue)>> {
+        let Some(setting) = self
+            .http
+            .as_ref()
+            .and_then(|http| http.youtube_cookie_setting.as_ref())
+        else {
+            return Ok(None);
+        };
+        let settings = self.settings()?;
+        let Some(cookies) = settings.secrets.get(setting) else {
+            return Ok(None);
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_secs();
+        youtube_auth(cookies, now).map(Some)
     }
 
     fn parent<'a>(&self, path: &'a str, create: bool) -> Result<(OwnedFd, &'a str), StorageError> {
@@ -495,6 +612,52 @@ impl Host {
         fs::fsync(&dir)?;
         Ok(())
     }
+}
+
+fn youtube_auth(
+    cookies: &str,
+    timestamp: u64,
+) -> Result<(header::HeaderValue, header::HeaderValue)> {
+    use std::fmt::Write as _;
+    let cookie = |key| {
+        cookies
+            .split(';')
+            .filter_map(|cookie| cookie.trim().split_once('='))
+            .find_map(|(name, value)| (name == key && !value.is_empty()).then_some(value))
+    };
+    let first_party = cookie("__Secure-1PAPISID");
+    let third_party = cookie("__Secure-3PAPISID");
+    let sid = cookie("SAPISID")
+        .or(third_party)
+        .or(first_party)
+        .context("YouTube session cookie is missing an account identifier")?;
+    let mut authorization = String::new();
+    for (scheme, value) in [
+        ("SAPISIDHASH", Some(sid)),
+        ("SAPISID1PHASH", first_party),
+        ("SAPISID3PHASH", third_party),
+    ] {
+        let Some(value) = value else {
+            continue;
+        };
+        if !authorization.is_empty() {
+            authorization.push(' ');
+        }
+        write!(&mut authorization, "{scheme} {timestamp}_")?;
+        let digest = ring::digest::digest(
+            &ring::digest::SHA1_FOR_LEGACY_USE_ONLY,
+            format!("{timestamp} {value} https://www.youtube.com").as_bytes(),
+        );
+        for octet in digest.as_ref() {
+            write!(&mut authorization, "{octet:02x}")?;
+        }
+    }
+    let mut cookies = header::HeaderValue::from_str(cookies)
+        .map_err(|_| report!("Invalid YouTube session cookie"))?;
+    let mut authorization = header::HeaderValue::from_str(&authorization)?;
+    cookies.set_sensitive(true);
+    authorization.set_sensitive(true);
+    Ok((cookies, authorization))
 }
 
 fn descriptor_path(dir: &OwnedFd) -> PathBuf {

@@ -26,7 +26,7 @@ After saving, run `node guides/design/openpencil/verify.mjs` with `@open-pencil/
 | --- | --- |
 | **Station** | Dashboard, speaker control, chat, voice requests, sign-in, setup and pairing |
 | **Settings** | Assistants, models, wake words, audio, network and panel access |
-| **Plugins** | Packages, connections, settings and the six bundled plugin pages |
+| **Plugins** | Packages, connections, settings and the bundled plugin pages, including Alarms |
 | **Maintenance** | Diagnostics, Goodwin updates and ESP32 firmware |
 | **Home Server** | Homes, rooms, invitations, speaker access, timers and home chat |
 | **Профили** | Profile selection, discovery, editing and handoff to speaker or server controls |

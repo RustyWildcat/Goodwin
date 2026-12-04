@@ -10,6 +10,10 @@ The [Memory plugin](memory/) stores user preferences and Goodwin's assigned back
 
 On Linux, install [VLESS VPN](vpn/) to route selected plugins through a shared profile. WASM packages using host HTTP or WebSocket services support routing automatically. A native package can declare `"nativeProxy": true` when its external HTTP clients honor the authenticated `socks5h://` URL in `GOODWIN_PLUGIN_PROXY`. Resolve destination names through that proxy, keep its credentials private, and propagate errors when it is unreachable. Goodwin restarts the selected plugin when its routing changes. Native packages control their own sockets.
 
+The [Smart DNS package](smart-dns/) lets selected Linux WASM plugins look up hostnames through a provider's DNS server. Goodwin uses the returned addresses for host HTTP and WebSocket connections.
+
+The [YouTube package](youtube/) adds voice and chat tools for playing music through the Linux speaker mixer.
+
 ## Build a package
 
 For a Windows development instance, run these commands from the repository root.
@@ -44,9 +48,9 @@ Supported Lucide names are `activity`, `audio-lines`, `calendar-days`, `database
 
 Station and ESP32-S3 builds use the same WAMR Fast adapter and guest contract. To use it on a Linux development host, install Git, CMake 3.23 or newer, and Ninja, build the panel, and enable the Cargo feature `wasm-plugins`. The first build fetches the pinned WAMR sources. See the [ESP32-S3 guide](../firmware/esp32s3/README.md) for that target's flash, HTTP and memory limits. To build the WASM plugins and the test fixture, install Zig and the Rust target `wasm32-unknown-unknown`, then run `bash scripts/build-wasm-plugins.sh`.
 
-To build the eight release archives, run `bash scripts/build-wasm-plugins.sh --package-dir target/plugins` after installing the panel dependencies. This mode skips the native host's test fixture. Both modes accept `--jobs N` to set Cargo's parallelism. The Timers WASM build uses `no_std` with `alloc` and enables full LTO in the build script.
+To build the WASM release archives, run `bash scripts/build-wasm-plugins.sh --package-dir target/plugins` after installing the panel dependencies. This mode skips the native host's test fixture. Both modes accept `--jobs N` to set Cargo's parallelism. The Timers WASM build uses `no_std` with `alloc` and enables full LTO in the build script.
 
-Use `wasm32` as the package target. The Station build packages Memory, Timers, OpenAI-compatible, Wake-word dataset and the four realtime voice providers as `target/plugins/<id>-wasm32.tar.gz`. To package Timers manually, run the following command and upload the archive from the panel.
+Use `wasm32` as the package target. The Station build packages [Alarms](alarms/), Memory, Timers, OpenAI-compatible, Smart DNS, Wake-word dataset, YouTube and the four realtime voice providers as `target/plugins/<id>-wasm32.tar.gz`. To package Timers manually, run the following command and upload the archive from the panel.
 
 ```sh
 python scripts/package-plugin.py plugins/timers target/wasm32-unknown-unknown/release/goodwin-timers.wasm \
@@ -61,6 +65,7 @@ The guest is a core WebAssembly module with one 32-bit linear memory. Export the
 Goodwin sends `initialize`, `http` and `tool` requests with the same parameters and result shapes as native plugins. Each request includes `nowMs` with the wall clock in Unix milliseconds. A WASM plugin can register pages, HTTP routes and assistant tools.
 
 - Set `wasmStateFile` to a JSON filename in the plugin data directory to receive its saved value in `initialize.params.state`. When a successful reply includes a top-level `state` field, Goodwin atomically saves that value before confirming the call. The saved state limit is 64 KiB. Timers uses the same `timers.json` as the native package.
+- A plugin that negotiates `timerAlarms` receives the live wall clock in `nowMs` when synchronized, and the monotonic sample and anchored clock in `timerClock`. Use the live wall clock for calendar alarms and the monotonic clock for countdowns.
 - Return a top-level `wakeAt` Unix millisecond timestamp to schedule a one-shot `tick` request with empty parameters. Return `null` to cancel a scheduled request or omit the field to retain a schedule. A delivered tick consumes the schedule. Native and WASM plugins using the Rust SDK can implement `take_tick_delay_ms` and `tick` for this scheduling.
 - The optional import `goodwin.play_timer_signal() -> ()` queues a local signal after a successful reply and any requested state save.
 
@@ -70,6 +75,9 @@ For plugins that use host services, enable the SDK's `wasm-guest` feature for th
 
 - `wasmHttp` enables provider calls. Set `baseUrl` to a fixed HTTPS API base or `baseUrlSetting` to a URL field. Set `keySetting` to the secret field used for bearer authentication. `requireKey` requires a key for POST requests. Goodwin sends HTTP and streams response chunks through its shared client with redirects disabled. The guest receives public settings and parses provider responses. Goodwin applies the bearer key in the host and cancels pending HTTP operations when the plugin stops.
 - Set `wasmHttp.allowPut` to enable `HttpBody::PutJson { base_url }`. Pass the current base URL and a single JSON filename. The host checks that the configured URL still matches before replacing the remote object.
+- On Linux, set `wasmAudio` to use `guest::audio` with Music (1), Provider (5) or Notification (10). All three layers can play together. The mixer lowers each source by about 12 dB for each higher layer currently supplying audio. The speaker volume applies to the mix.
+- `AudioRequest::Open` reserves one layer for interleaved PCM16 LE at 8–96 kHz with one or two channels. It returns `Busy` if another source owns that layer. Send complete frames with `Write` in chunks of up to 32 KiB and respect the host call deadline. `Finish` drains the source, and `Stop` cuts it off. A plugin only controls its own sources. Disabling or stopping the plugin releases them.
+- Set `wasmMediaHost` to an HTTPS media domain to also use `PlayWebm` with an Opus stream. Goodwin fetches and decodes that stream in the background. Each redirect must stay within the declared domain or its subdomains. Managed streams accept `Pause`, `Status` and `Stop`.
 - `providerConnections` with `wasmHttp` enables named connections. Goodwin resolves the selected connection before invoking the guest and keeps its API URL and key in the host. In this mode the guest reads the selected protocol through `read_settings`. Named provider IDs have the form `<plugin-id>:<connection-id>`. A queued call for a removed connection fails independently, and other connections continue serving requests.
 - `wasmStorage` enables reads and writes relative to the plugin's data directory and lets the guest register for wake events. `guest::storage_limit()` reports the host's cap for the total size of files in that directory. Use `guest::call_vec` for variable-size host reads when the guest owns the result. It checks the caller's limit before allocating. Wake-word dataset uses the same `.clip` format and `capture.json` as the native plugin.
 - Linear memory can grow up to 512 KiB for base plugins, 8 MiB for storage plugins and 64 MiB for HTTP providers. The provider limit accommodates the existing buffered recording and speech payloads.

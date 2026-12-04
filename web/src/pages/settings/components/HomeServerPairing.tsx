@@ -7,7 +7,6 @@ import { api, ApiError } from "../../../helpers/api";
 import { takeCompanionInvitation } from "../../../helpers/companion-panel";
 import { usePanel } from "../../../helpers/panel";
 import { errorLabel } from "../../../helpers/words";
-import { settingsSectionPath } from "../sections";
 
 type Status = { state: "unpaired" | "connecting" | "online" | "offline" | "invalid" | "revoked"; url?: string };
 type Invitation = { url: string; home: string; code: string };
@@ -105,8 +104,7 @@ export function HomeServerPairing() {
       </StatusIndicator></div>
       <Show when={status()?.url}><gw-text kind="code">{status()?.url}</gw-text></Show>
     </gw-surface>
-    <Show when={panel.access()?.protected} fallback={<a href={settingsSectionPath("panel")}>{panel.t().errors.home_server_password}</a>}>
-      <Disclosure title={t().invitation} open={received() || undefined}>
+    <Disclosure title={t().invitation} open={received() || undefined}>
       <form class="gw-stack" onSubmit={event => void connect(event)}>
         <Field label={t().invitation} error={raw() && !invitation() ? panel.t().errors.home_server_invite : undefined}>
           {attrs => <textarea {...attrs} name="invitation" rows={3} value={raw()} disabled={pending()}
@@ -122,7 +120,6 @@ export function HomeServerPairing() {
         </>}</Show>
         <Show when={error()}><InlineError>{errorLabel(panel.t(), error())}</InlineError></Show>
       </form>
-      </Disclosure>
-    </Show>
+    </Disclosure>
   </section>;
 }

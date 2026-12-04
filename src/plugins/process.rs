@@ -46,6 +46,12 @@ pub(super) struct Network<'a> {
     pub(super) proxy: Option<&'a str>,
     #[cfg(target_os = "linux")]
     pub(super) gateway: Option<&'a super::vpn::Gateway>,
+    #[cfg(all(feature = "wasm-plugins", target_os = "linux"))]
+    pub(super) smart_dns: super::smart_dns::Routing,
+    #[cfg(all(feature = "wasm-plugins", target_os = "linux"))]
+    pub(super) use_smart_dns: bool,
+    #[cfg(all(feature = "wasm-plugins", target_os = "linux"))]
+    pub(super) player: Option<crate::station::Player>,
 }
 const CALL_TIMEOUT: Duration = Duration::from_secs(3);
 const FRAME_LIMIT: usize = 128 * 1024;
@@ -263,7 +269,7 @@ impl Process {
     ) -> Result<(Self, Registration)> {
         if manifest.is_wasm() {
             #[cfg(all(feature = "wasm-plugins", target_os = "linux"))]
-            return wasm::start(root, data, manifest, sound, catalog_changes, network.proxy).await;
+            return wasm::start(root, data, manifest, sound, catalog_changes, network).await;
             #[cfg(not(all(feature = "wasm-plugins", target_os = "linux")))]
             bail!("This Goodwin build does not support WASM plugins");
         }

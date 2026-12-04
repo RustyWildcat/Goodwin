@@ -15,7 +15,8 @@
         "label": "main",
         "title": "Goodwin Companion",
         "width": 420,
-        "height": 800
+        "height": 800,
+        "backgroundColor": "#f7fbf8"
       }
     ],
     "security": {

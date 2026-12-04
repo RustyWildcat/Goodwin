@@ -528,9 +528,6 @@ fn handle(mut request: Request<&mut EspHttpConnection<'_>>, panel: &Arc<Panel>) 
             send(request, 202, "text/plain", &[], &[])
         }
         (Method::Get, "/api/firmware") => {
-            if !access.protected {
-                return problem(request, 403, "core_update_password_required");
-            }
             if panel.firmware_busy() {
                 return problem(request, 409, "busy");
             }
@@ -846,9 +843,6 @@ fn handle(mut request: Request<&mut EspHttpConnection<'_>>, panel: &Arc<Panel>) 
         }
         (Method::Get, "/api/diagnostics/metrics") => {
             send_json(request, &crate::diagnostics::snapshot())
-        }
-        (Method::Get, "/api/diagnostics/logs") if !access.protected => {
-            problem(request, 403, "diagnostics_password_required")
         }
         (Method::Get, "/api/diagnostics/logs") => send_json(
             request,

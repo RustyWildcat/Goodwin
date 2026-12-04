@@ -30,9 +30,6 @@ pub(super) async fn status(State(panel): State<Panel>) -> Response {
 }
 
 fn update_available(panel: &Panel) -> Result<(), UpdateError> {
-    if !panel.app.configuration().password_protected() {
-        return Err((StatusCode::FORBIDDEN, "core_update_password_required"));
-    }
     if !status_for(panel)?.supported {
         return Err((StatusCode::CONFLICT, "core_update_unsupported"));
     }

@@ -84,17 +84,20 @@
 .options > :is(a, button) { font-size: .85rem; text-decoration: none; gap: 6px; }
 .options .remove { color: var(--danger); }
 .actions button[aria-expanded=true] { color: var(--accent); background: var(--active-soft); }
-.actions .vpn {
-  display: inline-flex;
+.routeField {
+  --gw-control-height: 44px;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 5px;
-  width: auto;
-  padding-inline: 4px;
-  color: var(--muted);
-  font-size: .72rem;
-  font-weight: 650;
+  column-gap: 10px;
+  max-width: 20rem;
+  margin: 0 0 4px 42px;
 }
-.actions .vpn[aria-checked=true] { color: var(--accent); }
+.routeField :global(.gw-field-hint) { grid-column: 1 / -1; }
+@media (max-width: 479px) {
+  .routeField { margin-inline-start: 0; }
+}
 .item button:disabled { opacity: .55; }
 .item > :global(.gw-inline-error), .pages { grid-column: 1 / -1; margin: 3px 0 6px; }
 .pages { display: flex; flex-wrap: wrap; gap: 8px; font-size: .85rem; }

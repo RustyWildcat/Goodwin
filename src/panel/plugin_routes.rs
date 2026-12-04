@@ -45,6 +45,20 @@ pub(super) async fn route_via_vpn(
     }
 }
 
+#[cfg(target_os = "linux")]
+pub(super) async fn route_plugin(
+    State(panel): State<Panel>,
+    Path(id): Path<String>,
+    Json(route): Json<crate::plugins::NetworkRoute>,
+) -> Response {
+    let plugins = panel.app.plugins.clone();
+    match tokio::spawn(async move { plugins.route_plugin(&id, route).await }).await {
+        Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
+        Ok(Err(error)) => plugin_problem(error),
+        Err(_) => plugin_problem(PluginFailure::Storage),
+    }
+}
+
 pub(super) async fn plugin_models(
     State(panel): State<Panel>,
     Path((id, capability)): Path<(String, Capability)>,

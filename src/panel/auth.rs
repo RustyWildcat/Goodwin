@@ -164,20 +164,6 @@ async fn session_expiry(
         .filter(|expiry| SystemTime::now() < *expiry)
 }
 
-pub(super) async fn password_rejection(
-    panel: &Panel,
-    headers: &HeaderMap,
-    required: &'static str,
-) -> Option<Response> {
-    let Access::Password { hash } = panel.app.configuration().access() else {
-        return Some(problem(StatusCode::FORBIDDEN, required));
-    };
-    if !has_session(panel, headers, &hash).await {
-        return Some(problem(StatusCode::UNAUTHORIZED, "login_required"));
-    }
-    None
-}
-
 pub(super) async fn require_owner(
     State(panel): State<Panel>,
     request: Request,

@@ -24,7 +24,7 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     version = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
-    base = (args.base_url or f"https://github.com/i7d3v3l0p3r/Goodwin/releases/download/v{version}").rstrip("/")
+    base = (args.base_url or f"https://github.com/RustyWildcat/Goodwin/releases/download/v{version}").rstrip("/")
     source = urlsplit(base)
     if source.scheme not in ("http", "https") or not source.hostname or source.username or source.password or source.query or source.fragment:
         parser.error("--base-url must be an HTTP(S) directory URL")

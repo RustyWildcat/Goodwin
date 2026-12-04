@@ -1,13 +1,9 @@
-use axum::{
-    extract::State,
-    http::HeaderMap,
-    response::{IntoResponse, Response},
-};
+use axum::{extract::State, response::IntoResponse};
 use serde::Serialize;
 
 use crate::journal;
 
-use super::{Json, Panel, auth::password_rejection};
+use super::{Json, Panel};
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -53,13 +49,7 @@ pub(super) async fn metrics() -> impl IntoResponse {
     Json(crate::diagnostics::snapshot())
 }
 
-pub(super) async fn logs(State(panel): State<Panel>, headers: HeaderMap) -> Response {
-    if let Some(response) =
-        password_rejection(&panel, &headers, "diagnostics_password_required").await
-    {
-        return response;
-    }
-
+pub(super) async fn logs(State(panel): State<Panel>) -> impl IntoResponse {
     let dir = panel.app.dir.clone();
     let goodwin = tokio::task::spawn_blocking(move || journal::recent(&dir));
     #[cfg(target_os = "linux")]
@@ -72,5 +62,4 @@ pub(super) async fn logs(State(panel): State<Panel>, headers: HeaderMap) -> Resp
         kernel,
         goodwin,
     })
-    .into_response()
 }

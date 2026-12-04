@@ -13,6 +13,14 @@ pub(crate) struct Aplay {
 }
 
 impl Aplay {
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn fixture(program: &std::path::Path, output: &std::path::Path) -> Self {
+        Self {
+            program: program.into(),
+            device: output.into(),
+        }
+    }
+
     pub(crate) fn from_env() -> Self {
         #[cfg(goodwin_model = "mini1")]
         let default_program = if std::path::Path::new(model::APLAY).is_file() {

@@ -23,7 +23,7 @@ use super::{
     package::{self, Manifest},
     process::Process,
     registration::HttpResponse,
-    registry::{Active, Entry, Registry, Status, View},
+    registry::{Active, Entry, NetworkRoute, Registry, Status, View},
     settings::{self, Field},
     store::{Store, storage},
     timer::Signal,
@@ -35,6 +35,8 @@ pub struct Plugins(Arc<Manager>);
 struct Manager {
     #[cfg(target_os = "linux")]
     vpn: tokio::sync::OnceCell<super::vpn::Gateway>,
+    #[cfg(all(target_os = "linux", feature = "wasm-plugins"))]
+    smart_dns: super::smart_dns::Routing,
     store: Store,
     registry: Registry,
     lifecycle: Mutex<()>,
@@ -99,6 +101,8 @@ impl Plugins {
         Self(Arc::new(Manager {
             #[cfg(target_os = "linux")]
             vpn: Default::default(),
+            #[cfg(all(target_os = "linux", feature = "wasm-plugins"))]
+            smart_dns: Default::default(),
             store: Store::new(dir),
             registry: Registry::default(),
             lifecycle: Mutex::default(),
@@ -137,6 +141,7 @@ impl Plugins {
             };
             if !ids.is_empty()
                 && id != "vpn"
+                && id != package::SMART_DNS_ID
                 && !ids.iter().any(|provider| {
                     provider
                         .split_once(':')
@@ -178,6 +183,8 @@ impl Plugins {
 
     pub async fn shutdown(&self) {
         let _operation = self.0.lifecycle.lock().await;
+        #[cfg(all(target_os = "linux", feature = "wasm-plugins"))]
+        self.0.smart_dns.set(None);
         let entries = self.0.registry.take();
         for entry in entries.into_values() {
             if let Some(active) = entry.active {
@@ -187,7 +194,7 @@ impl Plugins {
     }
 
     pub fn catalog(&self) -> Vec<View> {
-        self.0.registry.catalog()
+        self.0.registry.catalog(self.0.smart_dns_ready())
     }
 
     pub(crate) fn inventory_packages(&self) -> Vec<Value> {
@@ -229,23 +236,54 @@ impl Plugins {
     #[cfg(target_os = "linux")]
     pub(crate) async fn route_via_vpn(&self, id: &str, selected: bool) -> Result<(), Failure> {
         let _operation = self.0.lifecycle.lock().await;
+        let route = if selected {
+            NetworkRoute::Vpn
+        } else {
+            NetworkRoute::Direct
+        };
+        if !selected
+            && self
+                .0
+                .registry
+                .read()
+                .get(id)
+                .ok_or(Failure::NotFound)?
+                .route
+                == Some(NetworkRoute::SmartDns)
+        {
+            return Ok(());
+        }
+        self.set_route(id, route).await
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn route_plugin(&self, id: &str, route: NetworkRoute) -> Result<(), Failure> {
+        let _operation = self.0.lifecycle.lock().await;
+        self.set_route(id, route).await
+    }
+
+    #[cfg(target_os = "linux")]
+    async fn set_route(&self, id: &str, route: NetworkRoute) -> Result<(), Failure> {
         let manifest = {
             let entries = self.0.registry.read();
             let entry = entries.get(id).ok_or(Failure::NotFound)?;
-            if selected && (!entry.manifest.vpn_capable() || !entries.contains_key("vpn")) {
+            if entry.route != Some(route)
+                && !entry
+                    .routes(&entries, self.0.smart_dns_ready())
+                    .contains(&route)
+            {
                 return Err(Failure::InvalidSettings);
             }
-            if !entry.manifest.vpn_capable() && entry.vpn != Some(true) {
-                return Err(Failure::InvalidSettings);
-            }
-            if entry.vpn == Some(selected) && entry.live().is_some() {
+            if entry.route == Some(route)
+                && (entry.live().is_some() || !self.0.store.enabled(id).map_err(storage)?)
+            {
                 return Ok(());
             }
             entry.manifest.clone()
         };
         self.0.withdraw(id, Status::Updating).await?;
-        let path = self.0.vpn_selection(id);
-        let saved = goodwin_plugin::save_json(&path, &selected).map_err(storage);
+        let path = self.0.route_selection(id);
+        let saved = goodwin_plugin::save_json(&path, &route).map_err(storage);
         let started = self.0.activate(manifest, None).await;
         saved?;
         started.then_some(()).ok_or(Failure::StartFailed)
@@ -257,7 +295,12 @@ impl Plugins {
         if manifest.settings.is_empty() || manifest.provider_connections {
             return Err(Failure::NotFound);
         }
-        Ok(manifest.settings.clone())
+        Ok(manifest
+            .settings
+            .iter()
+            .filter(|field| id != package::SMART_DNS_ID || field.id != "packages")
+            .cloned()
+            .collect())
     }
 
     pub(crate) async fn settings(&self, id: &str) -> Result<settings::View, Failure> {
@@ -283,10 +326,27 @@ impl Plugins {
         let manager = self.0.clone();
         let id = id.to_owned();
         tokio::task::spawn_blocking(move || {
+            #[cfg(all(target_os = "linux", feature = "wasm-plugins"))]
+            let smart_dns_live = id == package::SMART_DNS_ID
+                && manager
+                    .registry
+                    .read()
+                    .get(&id)
+                    .and_then(Entry::live)
+                    .is_some();
             manager.registry.update_settings(&id, || {
                 let data = SettingsData::read(&directory).map_err(storage)?;
                 let data = settings::apply(&fields, data, patch)?;
+                #[cfg(all(target_os = "linux", feature = "wasm-plugins"))]
+                let smart_dns = (id == package::SMART_DNS_ID)
+                    .then(|| super::smart_dns::Configuration::read(&data))
+                    .transpose()
+                    .map_err(|_| Failure::InvalidSettings)?;
                 data.save(&directory).map_err(storage)?;
+                #[cfg(all(target_os = "linux", feature = "wasm-plugins"))]
+                if smart_dns_live {
+                    manager.smart_dns.set(smart_dns.flatten());
+                }
                 Ok(settings::View::new(fields, data))
             })
         })
@@ -738,6 +798,10 @@ impl Plugins {
             }
             return Err(storage(error));
         }
+        #[cfg(all(target_os = "linux", feature = "wasm-plugins"))]
+        if id == package::SMART_DNS_ID {
+            self.0.smart_dns.set(None);
+        }
         self.0.registry.remove(id);
         tokio::task::spawn_blocking(move || work.close())
             .await
@@ -747,8 +811,44 @@ impl Plugins {
 }
 
 impl Manager {
+    fn smart_dns_ready(&self) -> bool {
+        #[cfg(all(target_os = "linux", feature = "wasm-plugins"))]
+        return self.smart_dns.ready();
+        #[cfg(not(all(target_os = "linux", feature = "wasm-plugins")))]
+        false
+    }
+
+    fn route_selection(&self, id: &str) -> std::path::PathBuf {
+        self.store.slot(id).join("data/.goodwin-route.json")
+    }
+
     fn vpn_selection(&self, id: &str) -> std::path::PathBuf {
         self.store.slot(id).join("data/.goodwin-vpn.json")
+    }
+
+    fn network_route(&self, manifest: &Manifest) -> Result<NetworkRoute> {
+        let path = self.route_selection(&manifest.id);
+        if let Some(route) = goodwin_plugin::read_json::<Option<NetworkRoute>>(&path)? {
+            return Ok(route);
+        }
+        if goodwin_plugin::read_json(&self.vpn_selection(&manifest.id))? {
+            return Ok(NetworkRoute::Vpn);
+        }
+        if manifest.smart_dns_capable() {
+            let data = self.store.slot(package::SMART_DNS_ID).join("data");
+            let selected = SettingsData::read(&data).ok().is_some_and(|settings| {
+                settings
+                    .values
+                    .get("packages")
+                    .and_then(Value::as_str)
+                    .is_some_and(|ids| ids.split(',').any(|id| id.trim() == manifest.id))
+            });
+            if selected {
+                goodwin_plugin::save_json(&path, &NetworkRoute::SmartDns)?;
+                return Ok(NetworkRoute::SmartDns);
+            }
+        }
+        Ok(NetworkRoute::Direct)
     }
 
     fn publish(
@@ -758,9 +858,25 @@ impl Manager {
         status: Status,
         error: Option<&'static str>,
     ) {
-        let selected = goodwin_plugin::read_json(&self.vpn_selection(&manifest.id)).unwrap_or(true);
-        let vpn = (manifest.vpn_capable() || selected).then_some(selected);
-        self.registry.insert(manifest, active, status, error, vpn);
+        #[cfg(all(target_os = "linux", feature = "wasm-plugins"))]
+        if manifest.id == package::SMART_DNS_ID {
+            let configuration = active.as_ref().and_then(|_| {
+                let data = self.store.slot(&manifest.id).join("data");
+                match SettingsData::read(&data)
+                    .and_then(|settings| super::smart_dns::Configuration::read(&settings))
+                {
+                    Ok(config) => config,
+                    Err(error) => {
+                        log::warn!("Could not load Smart DNS settings: {error:#}");
+                        None
+                    }
+                }
+            });
+            self.smart_dns.set(configuration);
+        }
+        let route = self.network_route(&manifest).unwrap_or(NetworkRoute::Vpn);
+        let route = (manifest.vpn_capable() || route != NetworkRoute::Direct).then_some(route);
+        self.registry.insert(manifest, active, status, error, route);
     }
 
     async fn withdraw(&self, id: &str, status: Status) -> Result<(), Failure> {
@@ -809,20 +925,29 @@ impl Manager {
         } else {
             Vec::new()
         };
-        let selected: bool = goodwin_plugin::read_json(&self.vpn_selection(&manifest.id))?;
+        let route = self.network_route(manifest)?;
         goodwin_error::ensure!(
-            !selected || manifest.vpn_capable(),
-            "Plugin cannot use its assigned VPN"
+            route.supports(manifest),
+            "Plugin cannot use its assigned network route"
         );
         #[cfg(target_os = "linux")]
-        let network = if selected || manifest.id == "vpn" {
-            let gateway = self.vpn.get_or_try_init(super::vpn::Gateway::open).await?;
-            super::process::Network {
-                proxy: selected.then_some(gateway.url.as_str()),
-                gateway: (manifest.id == "vpn").then_some(gateway),
-            }
+        let gateway = if route == NetworkRoute::Vpn || manifest.id == "vpn" {
+            Some(self.vpn.get_or_try_init(super::vpn::Gateway::open).await?)
         } else {
-            Default::default()
+            None
+        };
+        #[cfg(target_os = "linux")]
+        let network = super::process::Network {
+            proxy: gateway
+                .filter(|_| route == NetworkRoute::Vpn)
+                .map(|gateway| gateway.url.as_str()),
+            gateway: gateway.filter(|_| manifest.id == "vpn"),
+            #[cfg(feature = "wasm-plugins")]
+            smart_dns: self.smart_dns.clone(),
+            #[cfg(feature = "wasm-plugins")]
+            use_smart_dns: route == NetworkRoute::SmartDns,
+            #[cfg(feature = "wasm-plugins")]
+            player: Some(self.player.clone()),
         };
         #[cfg(not(target_os = "linux"))]
         let network = Default::default();
@@ -878,5 +1003,42 @@ impl Manager {
                 false
             }
         }
+    }
+}
+
+#[cfg(all(test, target_os = "linux", feature = "wasm-plugins"))]
+mod routing_tests {
+    use super::*;
+
+    #[test]
+    fn legacy_package_routes_keep_vpn_priority_and_migrate_smart_dns_assignments() {
+        let root = tempfile::tempdir().unwrap();
+        let plugins = Plugins::new(root.path(), Player::new());
+        let manager = &plugins.0;
+        let id = "openai-compatible";
+        let manifest: Manifest = serde_json::from_value(json!({
+            "id": id, "version": "1.0.0", "title": {"en": "Provider", "ru": "Провайдер"},
+            "apiVersion": 1, "target": "wasm32", "executable": "bin/provider.wasm",
+            "wasmHttp": {"baseUrl": "https://example.test", "keySetting": "api_key"}
+        }))
+        .unwrap();
+        let data = manager.store.slot(package::SMART_DNS_ID).join("data");
+        fs::create_dir_all(&data).unwrap();
+        fs::create_dir_all(manager.store.slot(id).join("data")).unwrap();
+        let mut settings = SettingsData::default();
+        settings
+            .values
+            .insert("packages".into(), json!("gpt-live, openai-compatible"));
+        settings.save(&data).unwrap();
+        goodwin_plugin::save_json(&manager.vpn_selection(id), &true).unwrap();
+        assert!(manager.network_route(&manifest).unwrap() == NetworkRoute::Vpn);
+
+        goodwin_plugin::save_json(&manager.vpn_selection(id), &false).unwrap();
+        assert!(manager.network_route(&manifest).unwrap() == NetworkRoute::SmartDns);
+        SettingsData::default().save(&data).unwrap();
+        assert!(manager.network_route(&manifest).unwrap() == NetworkRoute::SmartDns);
+
+        goodwin_plugin::save_json(&manager.route_selection(id), &NetworkRoute::Direct).unwrap();
+        assert!(manager.network_route(&manifest).unwrap() == NetworkRoute::Direct);
     }
 }

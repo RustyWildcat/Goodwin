@@ -40,6 +40,7 @@
   background: var(--surface);
   color-scheme: light;
   font-synthesis: none;
+  -webkit-tap-highlight-color: transparent;
   --surface: #f7fbf8;
   --aside: #edf5ef;
   --paper: #fff;

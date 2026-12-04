@@ -17,6 +17,7 @@ val tauriProperties = Properties().apply {
 android {
     compileSdk = 36
     namespace = "dev.goodwin.companion"
+    sourceSets.getByName("main").res.srcDir("../../../icons/android")
     defaultConfig {
         // Standalone speakers serve the panel over HTTP on the local network.
         manifestPlaceholders["usesCleartextTraffic"] = "true"

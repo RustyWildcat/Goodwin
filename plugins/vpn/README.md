@@ -6,7 +6,7 @@ VLESS VPN shares one profile among selected Goodwin plugins on Linux. The plugin
 
 1. Sign in to the panel with a password. Open **Plugins** and upload `vpn-linux-aarch64.tar.gz` on the Mini 3.
 2. Open **VLESS VPN**, paste a `vless://` link or the provider's HTTP(S) subscription URL and enable the profile. Once the package is installed, profile settings and plugin routing follow the panel's access mode, including open access. A direct link connects to the remote VPN server on the first routed request. For a subscription, Goodwin checks the connection before enabling it.
-3. In **Plugins**, turn on **VPN** beside each package that needs it. The choice covers every provider connection in that package. Turn the switch off to use a direct connection.
+3. In **Plugins**, choose **VLESS VPN** under **Network route** for each package that needs it. The choice covers every provider connection in that package. Choose **Direct** to use a direct connection.
 
 The OpenAI-compatible WASM provider uses this route for catalog, chat, recognition and speech requests. The native Spotify package uses it for Spotify web requests and keeps its Soloist receiver control connection on the local network. Use a Spotify package that declares native proxy support.
 

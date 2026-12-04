@@ -19,6 +19,7 @@ const EXPANDED_LIMIT: u64 = 48 * 1024 * 1024;
 const MANIFEST_LIMIT: u64 = 32 * 1024;
 pub const API_VERSION: u32 = 1;
 pub const UI_KIT_VERSION: u32 = 1;
+pub(super) const SMART_DNS_ID: &str = "smart-dns";
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Label {
@@ -46,6 +47,11 @@ pub struct Manifest {
     pub(crate) wasm_state_file: Option<String>,
     pub(crate) wasm_http: Option<WasmHttp>,
     pub(crate) wasm_web_socket: Option<WasmWebSocket>,
+    #[serde(default)]
+    pub(crate) wasm_audio: bool,
+    pub(crate) wasm_media_host: Option<String>,
+    #[serde(default)]
+    pub(crate) wasm_smart_dns: bool,
     #[serde(default)]
     pub(crate) provider_connections: bool,
     #[serde(default)]
@@ -83,6 +89,7 @@ pub(crate) struct WasmHttp {
         allow(dead_code)
     )]
     pub(crate) require_key: bool,
+    pub(crate) youtube_cookie_setting: Option<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -124,6 +131,21 @@ pub fn name(value: &str) -> bool {
         && !value.ends_with('-')
 }
 
+fn valid_media_domain(domain: &str) -> bool {
+    domain.len() <= 253
+        && domain.contains('.')
+        && Url::parse(&format!("https://{domain}")).is_ok_and(|url| url.domain() == Some(domain))
+        && domain.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        })
+}
+
 pub fn path(value: &str) -> bool {
     value.len() <= 180
         && value.split('/').all(|part| {
@@ -163,11 +185,18 @@ pub fn path(value: &str) -> bool {
 
 impl Manifest {
     #[cfg(not(target_os = "espidf"))]
+    pub(crate) fn smart_dns_capable(&self) -> bool {
+        cfg!(feature = "wasm-plugins") && self.is_wasm() && self.vpn_capable()
+    }
+
+    #[cfg(not(target_os = "espidf"))]
     pub(crate) fn vpn_capable(&self) -> bool {
         cfg!(target_os = "linux")
             && self.id != "vpn"
             && if self.is_wasm() {
-                self.wasm_http.is_some() || self.wasm_web_socket.is_some()
+                self.wasm_http.is_some()
+                    || self.wasm_web_socket.is_some()
+                    || self.wasm_media_host.is_some()
             } else {
                 self.native_proxy
             }
@@ -201,7 +230,27 @@ impl Manifest {
             manifest.api_version == API_VERSION,
             "Unsupported plugin API version"
         );
+        ensure!(
+            manifest.wasm_smart_dns == (manifest.id == SMART_DNS_ID),
+            "Smart DNS access is reserved for the Smart DNS package"
+        );
+        if manifest.wasm_smart_dns {
+            ensure!(
+                cfg!(all(target_os = "linux", feature = "wasm-plugins")) && manifest.is_wasm(),
+                "Smart DNS requires the Linux WASM host"
+            );
+        }
         settings::validate(&manifest.settings)?;
+        ensure!(
+            !manifest.wasm_audio || (cfg!(target_os = "linux") && manifest.is_wasm()),
+            "Speaker layers require the Linux WASM host"
+        );
+        if let Some(domain) = &manifest.wasm_media_host {
+            ensure!(
+                manifest.wasm_audio && valid_media_domain(domain),
+                "Invalid WASM media domain"
+            );
+        }
         ensure!(
             !manifest.provider_connections || (manifest.is_wasm() && manifest.wasm_http.is_some()),
             "Provider connections require WASM HTTP access"
@@ -237,6 +286,17 @@ impl Manifest {
             );
         }
         if let Some(http) = &manifest.wasm_http {
+            ensure!(
+                http.youtube_cookie_setting.as_ref().is_none_or(|setting| {
+                    cfg!(target_os = "linux")
+                        && manifest.id == "youtube"
+                        && manifest.is_wasm()
+                        && !manifest.provider_connections
+                        && http.base_url.as_deref() == Some("https://www.youtube.com/youtubei/v1")
+                        && settings::wasm_http_fields(&manifest.settings, None, setting)
+                }),
+                "Invalid YouTube session cookie setting"
+            );
             ensure!(
                 http.base_url.is_some() != http.base_url_setting.is_some()
                     && settings::wasm_http_fields(

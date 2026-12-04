@@ -12,7 +12,7 @@ assets=()
 while IFS= read -r profile; do
   assets+=("goodwin-$profile-aarch64.tar.gz")
 done <<< "$profiles"
-assets+=({timers,memory,openai-compatible,wake-dataset,gpt-live,qwen-omni-realtime,gemini-live,elevenlabs-live}-wasm32.tar.gz
+assets+=({alarms,timers,memory,openai-compatible,smart-dns,wake-dataset,youtube,gpt-live,qwen-omni-realtime,gemini-live,elevenlabs-live}-wasm32.tar.gz
   {spotify,weather,vpn}-linux-aarch64.tar.gz vless-{stream,http2,xtls}-linux-aarch64.gz
   goodwin-installer-windows-x64.exe goodwin-installer-{linux-x64,macos-arm64,macos-x64}.tar.gz)
 
