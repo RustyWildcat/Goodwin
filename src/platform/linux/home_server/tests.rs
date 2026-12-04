@@ -1,0 +1,141 @@
+use super::*;
+use crate::{plugins::Process, station::Player, test_support};
+use tokio::net::TcpListener;
+use tokio_rustls::{TlsAcceptor, server::TlsStream};
+use tokio_tungstenite::accept_async;
+
+struct Server {
+    listener: TcpListener,
+    acceptor: TlsAcceptor,
+    ca: String,
+    url: String,
+}
+
+type Peer = WebSocketStream<TlsStream<TcpStream>>;
+
+impl Server {
+    async fn new() -> Self {
+        let identity = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+        let config = rustls::ServerConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![identity.cert.der().clone()],
+            rustls::pki_types::PrivatePkcs8KeyDer::from(identity.signing_key.serialize_der())
+                .into(),
+        )
+        .unwrap();
+        let listener = test_support::loopback().await;
+        let url = format!("wss://{}/", listener.local_addr().unwrap());
+        Self {
+            listener,
+            url,
+            ca: identity.cert.pem(),
+            acceptor: TlsAcceptor::from(Arc::new(config)),
+        }
+    }
+
+    async fn client(&self) -> Peer {
+        let (tcp, _) = self.listener.accept().await.unwrap();
+        accept_async(self.acceptor.accept(tcp).await.unwrap())
+            .await
+            .unwrap()
+    }
+}
+
+async fn read(peer: &mut Peer) -> Value {
+    let msg = peer.next().await.unwrap().unwrap();
+    serde_json::from_str(msg.to_text().unwrap()).unwrap()
+}
+
+async fn send(peer: &mut Peer, value: Value) {
+    peer.send(Message::text(value.to_string())).await.unwrap();
+}
+
+async fn inventory(server: &Server) -> (Peer, Value) {
+    let mut peer = server.client().await;
+    assert_eq!(
+        read(&mut peer).await,
+        json!({"type":"hello","homeId":"home",
+        "credential":"device-secret","features":["inventory"],"versions":[1]})
+    );
+    send(
+        &mut peer,
+        json!({"type":"welcome","homeId":"home","deviceId":"mini","heartbeatSeconds":1,
+        "timeoutSeconds":5,"version":1,"features":["inventory"]}),
+    )
+    .await;
+    let first = read(&mut peer).await;
+    assert_eq!(first["type"], "device.inventory");
+    assert_eq!(first["revision"], 1);
+    assert_eq!(first["actions"][0]["available"], false);
+    send(
+        &mut peer,
+        json!({"type":"inventory.result","revision":1,"applied":true}),
+    )
+    .await;
+    (peer, first["plugins"].clone())
+}
+
+#[tokio::test]
+async fn saved_pairing_republishes_current_inventory_after_disconnect_and_stops_on_rejection() {
+    timeout(Duration::from_secs(15), async {
+        let dir = tempfile::tempdir().unwrap();
+        let server = Server::new().await;
+        let responder = async {
+            let mut peer = server.client().await;
+            assert_eq!(read(&mut peer).await, json!({"type":"pair","homeId":"home","invite":"one-use"}));
+            send(&mut peer, json!({"type":"paired","homeId":"home","deviceId":"mini","credential":"device-secret"})).await;
+        };
+        let (result, ()) = tokio::join!(pair(dir.path(), &server.url, "home", server.ca.clone(), "one-use"), responder);
+        result.unwrap();
+        let saved = fs::read_to_string(dir.path().join(FILE)).unwrap();
+        assert!(!saved.contains("one-use"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(dir.path().join(FILE)).unwrap().permissions().mode() & 0o077, 0);
+        }
+        let plugins = Plugins::new(dir.path(), Player::new());
+        let worker = tokio::spawn(run(dir.path().into(), plugins.clone()));
+        let (mut peer, packages) = inventory(&server).await;
+        assert_eq!(packages, json!([]));
+        assert_eq!(read(&mut peer).await["type"], "ping");
+        drop(peer);
+        plugins.mock_provider("fixture", Process::mock(|_| Value::Null));
+        let (peer, packages) = inventory(&server).await;
+        assert_eq!(packages, json!([{"id":"fixture","version":"1.0.0","state":"ready"}]));
+        drop(peer);
+        let mut peer = server.client().await;
+        assert_eq!(read(&mut peer).await["type"], "hello");
+        send(&mut peer, json!({"type":"error","code":"unauthorized"})).await;
+        worker.await.unwrap();
+    }).await.unwrap();
+}
+
+#[tokio::test]
+async fn untrusted_server_cannot_redeem_an_invitation_or_replace_an_enrollment() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::new().await;
+    let other = Server::new().await;
+    fs::write(dir.path().join(FILE), "old enrollment").unwrap();
+    let handshake = async {
+        let (tcp, _) = timeout(IO_TIMEOUT, server.listener.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(server.acceptor.accept(tcp).await.is_err());
+    };
+    let (result, ()) = tokio::join!(
+        pair(dir.path(), &server.url, "home", other.ca, "one-use"),
+        handshake
+    );
+    assert!(result.is_err());
+    assert_eq!(
+        fs::read_to_string(dir.path().join(FILE)).unwrap(),
+        "old enrollment"
+    );
+}

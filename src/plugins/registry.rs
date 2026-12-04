@@ -170,6 +170,15 @@ pub struct View {
 }
 
 impl Entry {
+    pub(super) fn inventory_package(&self) -> serde_json::Value {
+        let state = match self.status {
+            Status::Disabled => "disabled",
+            Status::Ready if self.live().is_some() => "ready",
+            _ => "unavailable",
+        };
+        serde_json::json!({"id": self.manifest.id, "version": self.manifest.version, "state": state})
+    }
+
     pub(super) fn live(&self) -> Option<&Active> {
         self.active
             .as_ref()

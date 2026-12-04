@@ -190,6 +190,15 @@ impl Plugins {
         self.0.registry.catalog()
     }
 
+    pub(crate) fn inventory_packages(&self) -> Vec<Value> {
+        self.0
+            .registry
+            .read()
+            .values()
+            .map(Entry::inventory_package)
+            .collect()
+    }
+
     pub(crate) fn catalog_changes(&self) -> watch::Receiver<()> {
         self.0.registry.changes.subscribe()
     }

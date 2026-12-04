@@ -1,6 +1,6 @@
 # Goodwin Server
 
-The headless Rust binary hosts multiple homes in one SQLite database. Each home has its own stable ID, rooms, Station enrollments and inventory history. The first implementation covers enrollment, session negotiation, heartbeats and inventory. Timer scheduling, action dispatch, the Station firmware client and companion sign-in are tracked in the [delivery specification](../guides/goodwin-server/README.md).
+The headless Rust binary hosts multiple homes in one SQLite database. Each home has its own stable ID, rooms, Station enrollments and inventory history. The Mini 3 client supports enrollment, session negotiation, heartbeats and inventory. Timer scheduling, action dispatch and companion sign-in are tracked in the [delivery specification](../guides/goodwin-server/README.md).
 
 ## Run locally
 
@@ -33,6 +33,14 @@ The command prints the selected panel URL and a one-use invitation for private t
 Mini 3 and ESP32-S3 announce `_goodwin._tcp.local.` with the panel's HTTP port and a TXT `id` of 32 lowercase hexadecimal digits. Their hostname is `goodwin-<id>.local`. The ID survives restarts and upgrades when the Goodwin data directory or ESP NVS is preserved. Native services bound to loopback stay private. Networks that isolate wireless clients or block multicast require manual setup.
 
 ## Control client
+
+On the Mini 3, run the following command using the Station service's existing data directory. Supply the home ID printed by the server's `home` command and a trusted PEM certificate for the server or its CA. The hostname in the WSS address must match the certificate.
+
+```sh
+goodwin pair-server "$station_data" wss://home.example:8790 "$home" trusted-ca.pem
+```
+
+Enter the one-use invitation at the hidden prompt or supply it on standard input. Restart the Station's Goodwin service after pairing. It reads the saved enrollment from its data directory, connects in the background and republishes installed packages on reconnect. Check the home with `goodwin-server devices "$dir" "$home"`. The alarm action is listed as unavailable until the Station supports remote dispatch. An offline server leaves local functions available. After revocation, use a fresh invitation to pair again.
 
 Connect to the server root over WSS with certificate and hostname verification. Exchange UTF-8 JSON text frames. Pair on one connection, save the returned device credential privately, and open a fresh connection for the session.
 

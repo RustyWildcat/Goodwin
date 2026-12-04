@@ -4,6 +4,7 @@
 
 ### English
 
+- Mini 3 can pair with a trusted home server using `goodwin pair-server`. It reconnects after restart and reports its installed plugins.
 - Goodwin speakers advertise their panel on the local network. Goodwin Server can discover speakers for enrollment and keeps a stable panel address when their IP changes.
 
 - The panel, browser tab, desktop installer and project READMEs now share the green glasses logo.
@@ -14,6 +15,7 @@
 
 ### Русский
 
+- Мини 3 можно подключить к доверенному домашнему серверу через `goodwin pair-server`. После перезапуска колонка восстанавливает соединение и передаёт список установленных плагинов.
 - Колонки Goodwin объявляют свою панель в локальной сети. Goodwin Server находит их при добавлении и сохраняет постоянный адрес панели при смене IP.
 
 - Панель, вкладка браузера, установщик и оба README теперь используют единый логотип Гудвина с зелёными очками.

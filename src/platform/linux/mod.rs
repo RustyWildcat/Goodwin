@@ -1,5 +1,6 @@
 use std::{env, fs, net::SocketAddr, path::PathBuf};
 mod discovery;
+mod home_server;
 
 use goodwin_error::{Context, Result, bail, ensure};
 use goodwin_plugin::provider::{Capability, MAX_RECORDING_BYTES};
@@ -13,7 +14,7 @@ use crate::{
     wake, wake_catalog, wav,
 };
 
-const USAGE: &str = "Usage:\n  goodwin setup <data-dir> [open|password]\n  goodwin set-password <data-dir>\n  goodwin serve <data-dir> [addr:port]\n  goodwin device-capabilities\n  goodwin wake-runtimes\n  goodwin wake-check <model>\n  goodwin wake-check --installed-inference <data-dir>\n  goodwin wav <input.wav> <output.wav> [data-dir]";
+const USAGE: &str = "Usage:\n  goodwin setup <data-dir> [open|password]\n  goodwin set-password <data-dir>\n  goodwin pair-server <data-dir> <wss-url> <home-id> <trusted-ca.pem>\n  goodwin serve <data-dir> [addr:port]\n  goodwin device-capabilities\n  goodwin wake-runtimes\n  goodwin wake-check <model>\n  goodwin wake-check --installed-inference <data-dir>\n  goodwin wav <input.wav> <output.wav> [data-dir]";
 
 #[cfg(all(target_os = "linux", feature = "wake-bench"))]
 mod wake_bench;
@@ -51,6 +52,23 @@ pub(crate) async fn run() -> Result<()> {
             config.access = prompt_password()?;
             config.save(&dir, false)?;
             println!("Panel password saved. Restart Goodwin to apply it.");
+            Ok(())
+        }
+        Some("pair-server") if args.len() == 5 => {
+            let dir = std::path::Path::new(&args[1]);
+            Config::load(dir)?;
+            let url = args[2].to_str().context("Invalid server URL")?;
+            let home = args[3].to_str().context("Invalid home ID")?;
+            let ca = fs::read_to_string(&args[4]).context("Read trusted CA")?;
+            let invite = if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+                rpassword::prompt_password("One-use invitation: ")?
+            } else {
+                let mut line = String::new();
+                std::io::stdin().read_line(&mut line)?;
+                line
+            };
+            home_server::pair(dir, url, home, ca, invite.trim()).await?;
+            println!("Paired. Restart Goodwin to connect to the home server.");
             Ok(())
         }
         Some("serve") if (2..=3).contains(&args.len()) => {
@@ -166,6 +184,7 @@ async fn serve(dir: PathBuf, address: SocketAddr) -> Result<()> {
     let app = App::new(dir, config, Player::new(), gain);
     let listener = tokio::net::TcpListener::bind(address).await?;
     app.plugins.restore().await;
+    let home_connection = tokio::spawn(home_server::run(app.dir.clone(), app.plugins.clone()));
     let address = listener.local_addr()?;
     let advertisement = discovery::advertise(&app.dir, address).unwrap_or_else(|error| {
         log::warn!("Speaker discovery unavailable: {error:#}");
@@ -189,6 +208,7 @@ async fn serve(dir: PathBuf, address: SocketAddr) -> Result<()> {
         let _ = stopped.recv_timeout(std::time::Duration::from_secs(1));
     }
     capture.abort();
+    home_connection.abort();
     app.plugins.shutdown().await;
     if result.is_ok() {
         log::info!("Goodwin stopped");
