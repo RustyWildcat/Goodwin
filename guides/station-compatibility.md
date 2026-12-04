@@ -1,15 +1,22 @@
 # Yandex Station compatibility
 
-**Mini 3 (`bergamot`) is the only Station with an installable Goodwin package.** Select `goodwin-mini3-aarch64.tar.gz` for a prepared Mini 3 reporting `aarch64`. Mini 3 Pro (`pickle`) and all other boards below have no matching package. The installer checks the firmware board ID, kernel architecture and binary profile. [Mini 3 installation](mini-3.md#desktop-installer) · [Package catalog](../shared/station-profiles.json)
+Choose the package for a prepared Station reporting `aarch64`. The installer checks the firmware board ID, kernel architecture and the profile embedded in the binary.
+
+| Station | Package |
+| --- | --- |
+| Mini 2 with or without a clock (`yandexmini_2` in firmware) | `goodwin-mini2-aarch64.tar.gz` (experimental local build) |
+| Mini 3 (`bergamot`) | `goodwin-mini3-aarch64.tar.gz` |
+
+For Mini 2, build and package the `mini2` profile, then give the archive to the current installer using `--package`. Both variants require the prepared Station service hook `/etc/init.d/S95data-services`. Other boards, including Mini 3 Pro, have no matching package. [Build instructions](development.md#build-for-mini-3) · [Headless installation](mini-3.md#headless-installation) · [Package catalog](../shared/station-profiles.json)
 
 ## Goodwin compatibility by model
 
-Checked on 2 December 2026 with local Goodwin 0.8.0 builds. The Goodwin executable had SHA-256 prefix `9b4234fb1ab1` in KUYASE and `0f4d0adca717` on the physical Mini 3. The kernel column gives the vendor kernel release and the ELF architecture of a kernel module in that image. BusyBox gives the architecture of a user-space executable. KUYASE itself booted Linux 6.6.60 AArch64 for every guest.
+Checked on 2 December 2026 with local Goodwin 0.8.0 builds. The Mini 3 executable had SHA-256 prefix `9b4234fb1ab1` in KUYASE and `0f4d0adca717` on the physical Mini 3. The kernel column gives the vendor kernel release and the ELF architecture of a kernel module in that image. BusyBox gives the architecture of a user-space executable. KUYASE itself booted Linux 6.6.60 AArch64 for every guest.
 
 | Model | KUYASE board | Vendor kernel | BusyBox | Goodwin in KUYASE | Goodwin on hardware |
 | --- | --- | --- | --- | --- | --- |
-| Mini 2 with clock | `yandexmini2` | 4.9.68 AArch64 | ARM32 | Panel | Untested |
-| Mini 2 without clock | `yandexmini2nc` | 4.9.68 AArch64 | ARM32 | Panel | Untested |
+| Mini 2 with clock | `yandexmini2` | 4.9.68 AArch64 | ARM32 | Install, update, restart, voice, ring and clock | Untested |
+| Mini 2 without clock | `yandexmini2nc` | 4.9.68 AArch64 | ARM32 | Install, update, restart, voice and ring | Untested |
 | Lite (1st gen) | `yandexmicro` | 4.9.68 AArch64 | ARM32 | Panel | Untested |
 | Lite 2 with clock | `plum` | 4.9.113 AArch64 | ARM32 | Panel | Untested |
 | Lite 2 without clock | `plumnc` | 4.9.113 AArch64 | ARM32 | Panel | Untested |
@@ -24,13 +31,14 @@ Checked on 2 December 2026 with local Goodwin 0.8.0 builds. The Goodwin executab
 
 Two pairs of images share the same firmware `common.deviceType`. Both Mini 2 variants report `yandexmini_2`, and both Lite 2 variants report `plum`. Station 2 reports `yandexmidi`. The table uses KUYASE's distinct board identifiers so the clock and clockless variants can be tracked separately.
 
+- **Mini 2 in KUYASE.** Both prepared guest images ran Goodwin 0.8.0 (executable SHA-256 prefix `65cac7bf8219`). The headless installer installed and updated the same package on both. Settings and the hardware profile survived a service restart. A manual request delivered microphone audio to the local STT, LLM and TTS fixture and produced 750 Hz and 1250 Hz on the guest playback loopback. All six ring pixels lit during listening and returned to their prior brightness and firmware triggers after the reply. The clock model also restored all 32 segments of a 12:34 test frame. The clockless model reported only the ring. On both guests, muting the microphone from the panel closed capture, and unmuting reconnected it. Wake-word activation and physical controls, sound and lights still need hardware checks.
 - **Mini 3 in KUYASE.** The headless installer installed and updated the package. Settings survived the service restart. A manual request delivered an 880 ms microphone burst to the local provider, traversed STT, LLM and TTS, and produced the expected 750 Hz and 1250 Hz tones in order on the guest playback loopback. [Reproduce the voice test](development.md#run-a-mini-3-scenario-in-kuyase)
 - **Panel.** In a disposable guest, the Mini 3 binary printed `0.8.0`. After starting it with a temporary data directory, `GET /api/access` returned the first-run setup state. The headless installer stopped at preflight on these images because they lack the executable `/etc/init.d/S95data-services`. Voice, mute and indicator operation remain untested on these boards.
 - **Physical Mini 3.** A prepared Bergamot EVT1 ran Linux 4.9.113 AArch64. Goodwin 0.8.0 was running and the panel answered `/api/access`. The microphone socket was listening on loopback, ALSA configured the speaker output, and the six-pixel logo framebuffer and 32 clock LED entries were present. Wake activation, a heard reply, mute and clock restoration were outside this physical check.
 
 ## Audio routes and indicators
 
-All twelve inspected images configure the `yio_audio` microphone service on port 9850. The input column gives the configured microphone channel count and the firmware capture route. The output column names the ALSA playback route in the image. KUYASE supplies its own virtual audio devices at boot. Only the Mini 3 row has a Goodwin end-to-end audio result.
+All twelve inspected images configure the `yio_audio` microphone service on port 9850. The input column gives the configured microphone channel count and the firmware capture route. The output column names the ALSA playback route in the image. KUYASE supplies its own virtual audio devices at boot. Both Mini 2 variants and Mini 3 have a Goodwin end-to-end audio result in KUYASE.
 
 | Board | Microphone input | Speaker output | Indicator surfaces in KUYASE |
 | --- | --- | --- | --- |
@@ -48,4 +56,4 @@ All twelve inspected images configure the `yio_audio` microphone service on port
 | `mango` | 3 channels, `dsp` | `speakers` | 4 ring LEDs (framebuffer), 3 logo LEDs |
 | `saturn` | Unknown | Unknown | 1 LED (sysfs, catalog only) |
 
-Audio settings come from the image's `quasar.cfg` and `/etc/asound.conf`. Indicator counts and drivers follow the pinned [KUYASE 1.5.0 board catalog](https://github.com/vypivshiy/kuyase/blob/1.5.0/protocol/src/boards.rs). Goodwin's Mini 3 driver uses the logo framebuffer and the clock segment brightness controls. [Goodwin indicator driver](../src/model/mini3/indicators/hardware.rs)
+Audio settings come from the image's `quasar.cfg` and `/etc/asound.conf`. Indicator counts and drivers follow the pinned [KUYASE 1.5.0 board catalog](https://github.com/vypivshiy/kuyase/blob/1.5.0/protocol/src/boards.rs). Goodwin uses the six sysfs ring pixels on Mini 2 and the logo framebuffer on Mini 3. Clock-equipped models use the segment brightness controls. [Goodwin indicator driver](../src/model/station/indicators/hardware.rs)

@@ -257,7 +257,7 @@ export function createPanel() {
       setPinnedPlugins(next);
       try { localStorage.setItem("goodwin-pinned-plugins", JSON.stringify(next)); } catch { /* Keep this session's choice. */ }
     },
-    server, manageHomes: () => serverProfile()?.manage_homes === true,
+    device, server, manageHomes: () => serverProfile()?.manage_homes === true,
     canPair: () => device()?.home_server_pairing === true,
     stageIssue, updateProviderSettings: providerReadiness.updateProviderSettings, builtinProvider,
     pluginPackages: () => device()?.plugin_packages ?? !builtinProvider(),

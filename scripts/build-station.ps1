@@ -1,5 +1,6 @@
 param(
     [ValidateRange(1, 64)][int]$Jobs = 4,
+    [ValidateSet('mini2', 'mini3')][string]$StationProfile = 'mini3',
     [switch]$ProfileAllocations,
     [switch]$CleanWebDependencies,
     [string]$VpnEngineBaseUrl
@@ -109,7 +110,7 @@ python "%~dp0zig-tool.py" ar %*
     $previous['CARGO_ENCODED_RUSTFLAGS'] = [Environment]::GetEnvironmentVariable('CARGO_ENCODED_RUSTFLAGS', 'Process')
     # Cargo separates encoded flags with ASCII unit separators, preserving paths with spaces.
     $env:CARGO_ENCODED_RUSTFLAGS = (@('-C', "linker=$linker", '-C', 'linker-flavor=ld.lld') -join [char]31)
-    $features = 'goodwin/model-mini3,goodwin/wake-tflite,goodwin/wasm-plugins'
+    $features = "goodwin/model-$StationProfile,goodwin/wake-tflite,goodwin/wasm-plugins"
     if ($ProfileAllocations) {
         $features += ',goodwin/hotpath-alloc'
     }

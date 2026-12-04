@@ -69,6 +69,8 @@ rustup target add aarch64-unknown-linux-musl wasm32-unknown-unknown
 .\scripts\build-station.ps1
 ```
 
+For either Mini 2 variant, use `./scripts/build-station.ps1 -StationProfile mini2`, then `python scripts/package-station.py --profile mini2`. This produces `target/goodwin-mini2-aarch64.tar.gz`. On Linux, select the `model-mini2` Cargo feature in the build command below and pass the same profile to the packager. Package each profile before building another in the same target directory.
+
 The Windows script reuses installed panel dependencies while the Node.js version, platform, and npm lockfiles match. It also reuses the built panel while its inputs and generated files match. Pass `-CleanWebDependencies` to reinstall the dependencies and rebuild the panel.
 
 On Linux, use [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) with Zig.
@@ -146,17 +148,17 @@ The runner returns the host command's exit code. The boot and scenario timeouts 
 
 #### Test the packaged Station in CI
 
-The **KUYASE Station** workflow builds the current checkout and runs the headless installer against a fresh `bergamot` guest. It checks the panel's Mini 3 capabilities, sets a password, installs the OpenAI-compatible provider and saves the assistant settings. It checks those settings after an update with the current wake model and again after restarting the service. A manual voice request records a fixed multitone burst from the virtual microphone. The local provider checks the recorded waveform and returns a two-tone reply. The test listens for 750 Hz followed by 1250 Hz on the guest's stereo ALSA loopback through the hardware bridge.
+The **KUYASE Station** workflow builds the current checkout and runs the headless installer against the selected Mini 2 or Mini 3 guest. It checks the panel's hardware capabilities, sets a password, installs the OpenAI-compatible provider and saves the assistant settings. It checks those settings after an update with the current wake model and again after restarting the service. A manual voice request records a fixed multitone burst from the virtual microphone. The local provider checks the recorded waveform and returns a two-tone reply. The test listens for 750 Hz followed by 1250 Hz on the guest's stereo ALSA loopback through the hardware bridge. On Mini 2 it also checks all six ring pixels during listening and after the reply. The clock variant starts with a 12:34 test pattern and must restore it at the end. On both variants, muting from the panel must close capture and unmuting must reconnect it.
 
 Use a Windows x64 self-hosted runner with the `kuyase` label, PowerShell 7, the Mini 3 build toolchain above, and the Windows emulator dependencies. Set the following GitHub Actions repository variables to absolute paths outside the checkout.
 
 | Variable | Value on the runner |
 | --- | --- |
-| `KUYASE_IMAGE_DIR` | Directory containing `bergamot-system.ext4`. Use a clean test image with the prepared Station's executable `/etc/init.d/S95data-services` and no existing Goodwin installation or personal data. |
+| `KUYASE_IMAGE_DIR` | Directory containing `<board>-system.ext4` for the selected board. Use a clean test image with the prepared Station's executable `/etc/init.d/S95data-services` and no existing Goodwin installation or personal data. |
 | `KUYASE_PACKAGE` | Path to the pinned Windows headless KUYASE archive. |
 | `KUYASE_MODEL_DIR` | Directory containing `metadata.json` and `goodwin-micro-int8.tflite` from the same Goodwin-wakeword release (tested with v0.4.1). |
 
-Select **Actions → KUYASE Station → Run workflow → bergamot** to run it manually. Set `KUYASE_CI_ENABLED=true` to also run on pushes to `master`. A missing image fails preflight with exit 66. Installation and audio failures fail the job. Download the `kuyase-bergamot-*` artifact for the last stage, the installer output, guest serial log and Goodwin journal. Successful runs also include the observed input duration, provider calls and detected reply frequencies in `voice.json`.
+Select `bergamot`, `yandexmini2` or `yandexmini2nc` under **Actions → KUYASE Station → Run workflow**. Set `KUYASE_CI_ENABLED=true` to also test the default `bergamot` image on pushes to `master`. A missing image fails preflight with exit 66. Installation and audio failures fail the job. Download the `kuyase-<board>-*` artifact for the last stage, the installer output, guest serial log and Goodwin journal. Successful runs also include the observed input duration, provider calls and detected reply frequencies in `voice.json`.
 
 To run the same check locally after building the installer, Station archive and WASM provider, pass a new or empty artifacts directory. On Windows, append `.exe` to the installer path.
 

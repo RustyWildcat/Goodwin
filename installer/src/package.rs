@@ -284,6 +284,7 @@ mod tests {
         StationProfile {
             id: "fixture".into(),
             board: "fixture-board".into(),
+            aliases: vec![],
             target: mini3().target.clone(),
             label: "Fixture Station".into(),
             legacy_binaries: Default::default(),

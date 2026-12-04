@@ -1,5 +1,12 @@
 [
   {
+    "id": "mini2",
+    "board": "yandexmini_2",
+    "aliases": ["yandexmini2", "yandexmini2nc"],
+    "target": "aarch64-unknown-linux-musl",
+    "label": "Станция Мини 2"
+  },
+  {
     "id": "mini3",
     "board": "bergamot",
     "target": "aarch64-unknown-linux-musl",

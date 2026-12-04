@@ -1,7 +1,7 @@
 import { createMemo, createSignal, onSettled, Show } from "solid-js";
 import { ButtonLink } from "../../../components/ui-kit/Button";
 import { EmptyState, InlineError, StatusIndicator } from "../../../components/ui-kit/Feedback";
-import { ApiError, api } from "../../../helpers/api";
+import { ApiError, api, type DeviceCapabilities } from "../../../helpers/api";
 import { errorLabel, type Language, type Words } from "../../../helpers/words";
 import styles from "./SystemResources.module.css";
 
@@ -21,10 +21,12 @@ interface Resources {
   goodwin_rss_bytes: number | null;
 }
 
-export function SystemResources(props: { t: Words; language: Language }) {
+export function SystemResources(props: { t: Words; language: Language; device?: DeviceCapabilities }) {
   const [data, setData] = createSignal<Resources>();
   const [error, setError] = createSignal("");
   const t = () => props.t;
+  const label = (names: Record<string, string>, id: string) => names[id] ?? id;
+  const indicators = () => props.device?.indicators?.map(id => label(t().indicatorNames, id)).join(", ");
   const numbers = createMemo(() => new Intl.NumberFormat(props.language, { maximumFractionDigits: 1 }));
   const percent = (value?: number | null) => value == null ? t().metricUnavailable : `${numbers().format(value)}%`;
   const bytes = (value: number, large = value >= 1024 ** 3) => large
@@ -76,6 +78,12 @@ export function SystemResources(props: { t: Words; language: Language }) {
     <Show when={data()} fallback={<Show when={!error()}><StatusIndicator tone="pending">{t().loadingResources}</StatusIndicator></Show>}>{sample =>
       <Show when={sample().supported} fallback={<EmptyState>{t().resourcesUnavailable}</EmptyState>}>
         <dl class={styles.metrics}>
+          <Show when={props.device}>{device =>
+            <Metric label={t().speakerModel} value={label(t().stationModels, device().device)} />
+          }</Show>
+          <Show when={indicators()}>{names =>
+            <Metric label={t().speakerIndicators} value={names()} />
+          }</Show>
           <Show when={!sample().psram}>
             <Metric label={t().systemCpu} value={percent(sample().cpu_percent)} level={sample().cpu_percent} />
           </Show>

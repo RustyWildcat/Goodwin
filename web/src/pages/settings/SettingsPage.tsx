@@ -146,7 +146,7 @@ export function SettingsPage() {
             <Show when={!panel.builtinProvider() && panel.assistantNeedsSetup() && !panel.setupDismissed()}>
               <a class={styles.inlineLink} href={setupPath}>{panel.t().firstRun.resume}</a>
             </Show>
-            <SystemResources t={panel.t()} language={panel.language()} />
+            <SystemResources t={panel.t()} language={panel.language()} device={panel.device()} />
             <DiagnosticLogs t={panel.t()} passwordProtected={panel.access()?.protected === true}
               showKernel={!panel.builtinProvider()} />
           </Show>}

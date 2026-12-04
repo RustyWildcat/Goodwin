@@ -26,6 +26,11 @@ import wave
 TRANSCRIPT = "What sound is this?"
 ANSWER = "This is the KUYASE test reply."
 REPLY_TONES = (750, 1250)
+PROFILES = {
+    "bergamot": ("mini3", ["logo", "clock"]),
+    "yandexmini2": ("mini2", ["ring", "clock"]),
+    "yandexmini2nc": ("mini2nc", ["ring"]),
+}
 
 
 def require(condition, message):
@@ -197,6 +202,30 @@ def verify_output(stream, provider, panel, request_id):
     raise TimeoutError(f"received {index} of {len(REPLY_TONES)} reply tones; provider calls {provider.calls}")
 
 
+def mini2_lights(guest, with_clock):
+    root = "/sys/class/leds/mini2:"
+    first = 0 if guest("shell", f"test -e {root}red:ring0/brightness && echo zero || echo one") == "zero" else 1
+    ring = [f"{root}{color}:ring{i}/brightness" for i in range(first, first + 6) for color in ("blue", "green", "red")]
+    segments = [f"{letter}{digit}" for digit in range(1, 5) for letter in "ABCDEFG"]
+    segments += ["DEGREE", "PLUS1", "PLUS2", "MINUS"]
+    clock = [f"{root}white:clock{s}/brightness" for s in segments] if with_clock else []
+    if with_clock:
+        # Give the emulated display a visible 12:34 frame to restore.
+        digits = ["BC", "ABDEG", "ABCDG", "BCFG"]
+        lit = {f"{letter}{digit}" for digit, letters in enumerate(digits, 1) for letter in letters}
+        guest("shell", " && ".join(f"echo {64 if name in lit else 0} > {path}" for name, path in zip(segments, clock)))
+
+    def read():
+        return [int(value) for value in guest("shell", "cat " + " ".join(ring + clock)).split()]
+
+    def triggers():
+        paths = [path.replace("/brightness", "/trigger") for path in ring]
+        lines = guest("shell", "cat " + " ".join(paths)).splitlines()
+        return [next((t[1:-1] for t in line.split() if t.startswith("[")), line.strip()) for line in lines]
+
+    return read, triggers
+
+
 def run(args, artifacts):
     def stage(name):
         print(name, flush=True)
@@ -219,8 +248,9 @@ def run(args, artifacts):
     stage("panel setup")
     panel = Panel(int(guest("forward", "tcp:0", "tcp:8787")))
     capabilities = panel.request("/api/capabilities")
-    require(capabilities["device"] == "mini3" and capabilities["indicators"] == ["logo", "clock"],
-            "unexpected Mini 3 hardware profile")
+    expected = PROFILES[board]
+    require((capabilities["device"], capabilities["indicators"]) == expected,
+            f"unexpected {board} hardware profile: {capabilities}")
     require(set(capabilities["wake_runtimes"]) == {
         "livekit-v2-standard-onnx", "livekit-v2-micro-onnx", "livekit-v2-micro-tflite"
     }, "unexpected release wake runtimes")
@@ -228,7 +258,7 @@ def run(args, artifacts):
     require(panel.request("/api/access")["setup_required"], "expected a fresh installation")
     password = secrets.token_urlsafe(24)
     panel.request("/api/setup", "POST", {"password": password, "confirmation": password})
-    require(panel.request("/api/core-update")["supported"], "managed Mini 3 profile cannot update")
+    require(panel.request("/api/core-update")["supported"], "managed Station profile cannot update")
     stage("configure provider")
     panel.request("/api/plugin-packages", "POST", args.plugin.read_bytes())
     with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as provider:
@@ -261,19 +291,39 @@ def run(args, artifacts):
             require(guest("shell", "cat /tmp/goodwin.pid") != old_pid, "service PID did not change")
             wait_for(lambda: panel.request("/api/access")["authorized"], "panel did not restore its session")
             require(panel.request("/api/state")["settings"] == settings, "settings changed across restart")
+            require(panel.request("/api/capabilities") == capabilities, "hardware profile changed across restart")
             stage("voice request and emulated playback")
             wait_for(lambda: panel.request("/api/state")["microphone"], "microphone did not connect")
             bridge = ("127.0.0.1", int(os.environ["GOODWIN_BRIDGE_PORT"]))
             with socket.create_connection(bridge, timeout=8) as sock, sock.makefile("rb") as stream:
                 mic_level(sock, stream, 0)
+                lights, triggers = mini2_lights(guest, "clock" in expected[1]) if board != "bergamot" else (None, None)
+                idle = lights() if lights else None
+                native_triggers = triggers() if triggers else None
                 request_id = panel.request("/api/test", "POST", {"mode": "manual"})["request_id"]
                 mic_level(sock, stream, 6000)
+                if lights:
+                    def active():
+                        frame = lights()
+                        return all(frame[i:i+3] != idle[i:i+3] for i in range(0, 18, 3)) and (
+                            len(frame) == 18 or frame[18:] != idle[18:])
+                    wait_for(active, "indicators did not show the listening scene", timeout=3)
                 time.sleep(0.8)
                 mic_level(sock, stream, 0)
                 report = verify_output(stream, provider, panel, request_id)
+                if lights:
+                    wait_for(lambda: lights() == idle, "indicators did not restore their idle frame", timeout=5)
+                    wait_for(lambda: triggers() == native_triggers, "ring triggers were not restored", timeout=5)
             require(provider.calls == ["/v1/audio/transcriptions", "/v1/chat/completions", "/v1/audio/speech"],
                     f"unexpected provider calls: {provider.calls}")
-            result = {"board": board, "request_id": request_id, "input_burst_ms": provider.burst_ms,
+            if board in ("yandexmini2", "yandexmini2nc"):
+                stage("mute and reconnect microphone")
+                panel.request("/api/settings/microphone", "PUT", {"muted": True})
+                wait_for(lambda: not panel.request("/api/state")["microphone"], "muting did not close capture")
+                panel.request("/api/settings/microphone", "PUT", {"muted": False})
+                wait_for(lambda: panel.request("/api/state")["microphone"], "unmuting did not reconnect capture")
+            result = {"board": board, "device": capabilities["device"], "indicators": capabilities["indicators"],
+                      "request_id": request_id, "input_burst_ms": provider.burst_ms,
                       "provider_calls": provider.calls, "reply_tones_hz": REPLY_TONES,
                       "transcript": report["transcript"], "answer": report["answer"]}
             (artifacts / "voice.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

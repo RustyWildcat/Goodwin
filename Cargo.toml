@@ -30,6 +30,7 @@ opt-level = 3
 [features]
 default = ["wake-onnx"]
 esp-emulator = []
+model-mini2 = []
 model-mini3 = []
 model-esp32s3-generic = []
 hotpath-alloc = ["dep:hotpath", "hotpath/hotpath-alloc"]

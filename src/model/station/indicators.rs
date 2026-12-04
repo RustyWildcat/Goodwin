@@ -1,5 +1,5 @@
 use std::{
-    sync::{Mutex, mpsc},
+    sync::{LazyLock, Mutex, mpsc},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -10,6 +10,14 @@ use crate::wav::PcmAudio;
 mod hardware;
 
 use hardware::Hardware;
+
+static HARDWARE: LazyLock<Option<Hardware>> = LazyLock::new(Hardware::detect);
+
+pub(crate) fn mini2_profile() -> (&'static str, &'static [&'static str]) {
+    HARDWARE
+        .as_ref()
+        .map_or(("mini2", &[]), Hardware::mini2_profile)
+}
 
 const FRAME_MS: u64 = 16;
 const RING_PIXELS: usize = 6;
@@ -48,10 +56,10 @@ struct Worker {
 
 impl Indicators {
     pub(crate) fn new() -> Self {
-        if cfg!(test) || !cfg!(goodwin_model = "mini3") {
+        if cfg!(test) {
             return Self { worker: None };
         }
-        let worker = Hardware::detect().and_then(|hardware| {
+        let worker = HARDWARE.as_ref().and_then(|hardware| {
             let (events, receiver) = mpsc::channel();
             let thread = thread::Builder::new()
                 .name("goodwin-indicators".into())
@@ -135,7 +143,7 @@ impl Drop for Indicators {
     }
 }
 
-fn run(hardware: Hardware, receiver: mpsc::Receiver<Scene>) {
+fn run(hardware: &Hardware, receiver: mpsc::Receiver<Scene>) {
     while let Ok(mut scene) = receiver.recv() {
         match scene {
             Scene::Stop => return,

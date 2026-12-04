@@ -13,17 +13,18 @@ pub(crate) fn microphone() -> goodwin_error::Result<Capture> {
 }
 
 pub(crate) fn capabilities() -> Capabilities<Runtime> {
+    let (device, indicators): (_, &[_]) = match env!("GOODWIN_MODEL") {
+        "mini2" => super::station::mini2_profile(),
+        "mini3" => ("mini3", &["logo", "clock"]),
+        model => (model, &[]),
+    };
     Capabilities {
         role: "speaker",
         home_server_pairing: true,
         platform: "linux",
-        device: env!("GOODWIN_MODEL"),
+        device,
         activation: &["wake_word", "manual"],
-        indicators: if cfg!(goodwin_model = "mini3") {
-            &["logo", "clock"]
-        } else {
-            &[]
-        },
+        indicators,
         wake_runtimes: wake::runtimes(),
         speech_streaming: true,
         panel_updates: "events",

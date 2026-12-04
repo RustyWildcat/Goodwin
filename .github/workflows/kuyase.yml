@@ -7,7 +7,7 @@ on:
         description: Station board
         type: choice
         default: bergamot
-        options: [bergamot]
+        options: [bergamot, yandexmini2, yandexmini2nc]
   push:
     branches: [master]
 
@@ -43,8 +43,10 @@ jobs:
       - name: Build Station, provider and headless installer
         shell: pwsh
         run: |
-          ./scripts/build-station.ps1
-          python scripts/package-station.py
+          $profile = if ($env:BOARD -eq 'bergamot') { 'mini3' } else { 'mini2' }
+          "STATION_PROFILE=$profile" >> $env:GITHUB_ENV
+          ./scripts/build-station.ps1 -StationProfile $profile
+          python scripts/package-station.py --profile $profile
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo build --locked --release --no-default-features --manifest-path installer/Cargo.toml
       - name: Install, restart and verify voice playback
@@ -54,7 +56,7 @@ jobs:
           python scripts/test-kuyase.py --board $env:BOARD --image $image --package $env:EMULATOR `
             --artifacts "$env:KUYASE_RESULTS/guest" --scenario-timeout 420 `
             -- python scripts/test_kuyase_goodwin.py --installer installer/target/release/goodwin-installer.exe `
-            --station target/goodwin-mini3-aarch64.tar.gz --plugin target/plugins/openai-compatible-wasm32.tar.gz `
+            --station "target/goodwin-$env:STATION_PROFILE-aarch64.tar.gz" --plugin target/plugins/openai-compatible-wasm32.tar.gz `
             --model-dir $env:MODEL_DIR
       - uses: actions/upload-artifact@v6
         if: always() && env.KUYASE_RESULTS != ''

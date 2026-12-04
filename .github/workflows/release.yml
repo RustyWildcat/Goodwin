@@ -80,11 +80,12 @@ jobs:
           target=aarch64-unknown-linux-musl
           linker="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld"
           # Keep Rust's Cortex-A53 erratum workaround when linking the Station binary.
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C linker=$linker -C linker-flavor=ld.lld" \
-            cargo zigbuild --locked -p goodwin --bin goodwin --features model-mini3,wake-tflite,wasm-plugins \
+          for profile in mini3 mini2; do
+            CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C linker=$linker -C linker-flavor=ld.lld" \
+              cargo zigbuild --locked -p goodwin --bin goodwin --features "model-$profile,wake-tflite,wasm-plugins" \
               --config 'profile.release.package.goodwin.strip="symbols"' --release --target "$target"
-
-          python scripts/package-station.py --output target/release-assets/goodwin-mini3-aarch64.tar.gz
+            python scripts/package-station.py --profile "$profile" --output "target/release-assets/goodwin-$profile-aarch64.tar.gz"
+          done
           cargo zigbuild --locked -p goodwin-spotify --release --target "$target"
           python scripts/package-plugin.py plugins/spotify "target/$target/release/goodwin-spotify" \
             linux-aarch64 target/release-assets/spotify-linux-aarch64.tar.gz
@@ -195,7 +196,7 @@ jobs:
           tag="$GITHUB_REF_NAME"
           installers=(goodwin-installer-windows-x64.exe goodwin-installer-linux-x64.tar.gz
             goodwin-installer-macos-arm64.tar.gz goodwin-installer-macos-x64.tar.gz)
-          assets=(goodwin-mini3-aarch64.tar.gz timers-wasm32.tar.gz memory-wasm32.tar.gz openai-compatible-wasm32.tar.gz wake-dataset-wasm32.tar.gz
+          assets=(goodwin-mini{2,3}-aarch64.tar.gz timers-wasm32.tar.gz memory-wasm32.tar.gz openai-compatible-wasm32.tar.gz wake-dataset-wasm32.tar.gz
             gpt-live-wasm32.tar.gz qwen-omni-realtime-wasm32.tar.gz gemini-live-wasm32.tar.gz elevenlabs-live-wasm32.tar.gz spotify-linux-aarch64.tar.gz weather-linux-aarch64.tar.gz vpn-linux-aarch64.tar.gz vless-{stream,http2,xtls}-linux-aarch64.gz "${installers[@]}" SHA256SUMS)
           sha256sum -- "${installers[@]}" >> SHA256SUMS
           sha256sum -c SHA256SUMS

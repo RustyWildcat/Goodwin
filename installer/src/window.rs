@@ -265,7 +265,7 @@ fn header(ui: &mut egui::Ui, logo: &mut Option<egui::TextureHandle>) {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(RichText::new("Установщик Goodwin").size(26.0).strong());
-            ui.label(RichText::new("Яндекс Станция Мини 3").color(MUTED));
+            ui.label(RichText::new("Яндекс Станция Мини 2 и Мини 3").color(MUTED));
         });
     });
 }
@@ -595,7 +595,7 @@ impl InstallerWindow {
                 if let Some(error) = &self.search_error {
                     ui.label(RichText::new(error).color(ERROR).small());
                 } else if self.search.is_none() {
-                    ui.label(RichText::new("Станции Мини 3 не найдены.").color(MUTED));
+                    ui.label(RichText::new("Поддерживаемые Станции не найдены.").color(MUTED));
                     ui.label(
                         RichText::new(
                             "Проверьте, что компьютер и Станция подключены к одной сети.",
@@ -1046,7 +1046,7 @@ impl InstallerWindow {
             self.visible_stations()
                 .iter()
                 .find(|station| Some(station.address) == self.selected)
-                .map_or_else(|| "Станция Мини 3".into(), |station| station.name.clone())
+                .map_or_else(|| "Станция".into(), |station| station.name.clone())
         };
         self.target = Some(InstallTarget { name, address });
         self.run_check(ctx);

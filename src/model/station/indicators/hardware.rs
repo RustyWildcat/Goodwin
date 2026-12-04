@@ -7,20 +7,37 @@ use std::{
 
 use super::{Frame, RING_PIXELS, SEGMENTS};
 
+mod sysfs_ring;
+use sysfs_ring::SysfsRing;
+
 type RingFrame = [u8; RING_PIXELS * 3];
 const CLOCK_READBACK: Duration = Duration::from_millis(80);
 const CLOCK_SETTLE: Duration = Duration::from_millis(40);
 
 pub(super) struct Hardware {
-    ring: PathBuf,
+    ring: RingDevice,
     segments: Vec<Segment>,
+}
+
+enum RingDevice {
+    Framebuffer(PathBuf),
+    Sysfs {
+        channels: Box<[Segment; RING_PIXELS * 3]>,
+        has_clock: bool,
+    },
 }
 
 impl Hardware {
     pub(super) fn detect() -> Option<Self> {
         let leds = Path::new("/sys/class/leds");
+        if !cfg!(target_os = "linux") {
+            return None;
+        }
+        if cfg!(goodwin_model = "mini2") {
+            return Self::mini2(leds);
+        }
         let graphics = Path::new("/sys/class/graphics/fb0");
-        if !cfg!(target_os = "linux")
+        if !cfg!(goodwin_model = "mini3")
             || !leds.join("bergamot:red:logo0").exists()
             || !attribute_is(graphics, "name", "logo")
             || !attribute_is(graphics, "virtual_size", "6,1")
@@ -30,34 +47,82 @@ impl Hardware {
             return None;
         }
 
-        let names = (0..4)
-            .flat_map(|digit| {
-                (b'A'..=b'G').map(move |letter| format!("{}{digit}", char::from(letter)))
-            })
-            .chain(["DEGREE", "DH", "DL", "DM"].map(str::to_owned));
-        let segments = names
-            .map(|name| {
-                let path = leds.join(format!("bergamot:white:clock{name}"));
-                Some(Segment {
-                    path: path.join("brightness"),
-                    max: brightness(&path.join("max_brightness"))?,
-                })
-            })
-            .collect::<Option<Vec<_>>>()
-            .unwrap_or_default();
-
         Some(Self {
-            ring: PathBuf::from("/dev/fb0"),
+            ring: RingDevice::Framebuffer(PathBuf::from("/dev/fb0")),
+            segments: clock_segments(leds, "bergamot", 0, ["DEGREE", "DH", "DL", "DM"]),
+        })
+    }
+
+    fn mini2(leds: &Path) -> Option<Self> {
+        let first = if leds.join("mini2:red:ring0/brightness").exists() {
+            0
+        } else {
+            1
+        };
+        let channels = (first..first + RING_PIXELS)
+            .flat_map(|pixel| {
+                ["blue", "green", "red"].map(|color| format!("mini2:{color}:ring{pixel}"))
+            })
+            .map(|name| Segment::detect(leds.join(name)))
+            .collect::<Option<Vec<_>>>()?
+            .try_into()
+            .ok()?;
+        // Both models report the same firmware board. Only the clock model exports clock LEDs.
+        let has_clock = fs::read_dir(leds).ok()?.flatten().any(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("mini2:white:clock")
+        });
+        let segments = if has_clock {
+            clock_segments(leds, "mini2", 1, ["DEGREE", "PLUS1", "PLUS2", "MINUS"])
+        } else {
+            Vec::new()
+        };
+        Some(Self {
+            ring: RingDevice::Sysfs {
+                channels,
+                has_clock,
+            },
             segments,
         })
     }
 
+    pub(super) fn mini2_profile(&self) -> (&'static str, &'static [&'static str]) {
+        match self.ring {
+            RingDevice::Sysfs {
+                has_clock: false, ..
+            } => ("mini2nc", &["ring"]),
+            _ if self.segments.is_empty() => ("mini2", &["ring"]),
+            _ => ("mini2", &["ring", "clock"]),
+        }
+    }
+
     pub(super) fn begin(&self) -> Lights<'_> {
         Lights {
-            ring: Ring::open(&self.ring).ok(),
+            ring: match &self.ring {
+                RingDevice::Framebuffer(path) => Ring::open(path).ok().map(RingOutput::Framebuffer),
+                RingDevice::Sysfs { channels, .. } => {
+                    SysfsRing::open(channels).map(RingOutput::Sysfs)
+                }
+            },
             clock: Clock::open(&self.segments),
         }
     }
+}
+
+fn clock_segments(
+    leds: &Path,
+    prefix: &str,
+    first_digit: usize,
+    symbols: [&str; 4],
+) -> Vec<Segment> {
+    (first_digit..first_digit + 4)
+        .flat_map(|digit| (b'A'..=b'G').map(move |letter| format!("{}{digit}", char::from(letter))))
+        .chain(symbols.map(str::to_owned))
+        .map(|name| Segment::detect(leds.join(format!("{prefix}:white:clock{name}"))))
+        .collect::<Option<Vec<_>>>()
+        .unwrap_or_default()
 }
 
 fn attribute_is(directory: &Path, name: &str, expected: &str) -> bool {
@@ -65,8 +130,22 @@ fn attribute_is(directory: &Path, name: &str, expected: &str) -> bool {
 }
 
 pub(super) struct Lights<'a> {
-    ring: Option<Ring>,
+    ring: Option<RingOutput<'a>>,
     clock: Option<Clock<'a>>,
+}
+
+enum RingOutput<'a> {
+    Framebuffer(Ring),
+    Sysfs(SysfsRing<'a>),
+}
+
+impl RingOutput<'_> {
+    fn show(&mut self, frame: &RingFrame) -> bool {
+        match self {
+            Self::Framebuffer(ring) => ring.show(frame),
+            Self::Sysfs(ring) => ring.show(frame),
+        }
+    }
 }
 
 impl Lights<'_> {
@@ -152,6 +231,15 @@ struct Segment {
     max: u8,
 }
 
+impl Segment {
+    fn detect(dir: PathBuf) -> Option<Self> {
+        Some(Self {
+            path: dir.join("brightness"),
+            max: brightness(&dir.join("max_brightness"))?,
+        })
+    }
+}
+
 struct Clock<'a> {
     segments: &'a [Segment; SEGMENTS],
     native: [u8; SEGMENTS],
@@ -169,7 +257,7 @@ struct ClockRedraw {
 impl<'a> Clock<'a> {
     fn open(segments: &'a [Segment]) -> Option<Self> {
         let segments: &[_; SEGMENTS] = segments.try_into().ok()?;
-        let native = read_clock(segments)?;
+        let native = read_leds(segments)?;
         let brightest = native.iter().copied().max().unwrap_or_default();
         let intensity = if brightest == 0 {
             48
@@ -189,7 +277,7 @@ impl<'a> Clock<'a> {
     fn show(&mut self, frame: &[u8; SEGMENTS], now: Instant) -> bool {
         if self.redraw.is_some() || now >= self.next_readback {
             self.next_readback = now + CLOCK_READBACK;
-            let Some(current) = read_clock(self.segments) else {
+            let Some(current) = read_leds(self.segments) else {
                 return false;
             };
             if current != self.last {
@@ -239,7 +327,7 @@ impl<'a> Clock<'a> {
 impl Drop for Clock<'_> {
     fn drop(&mut self) {
         // A newer firmware frame wins if it arrived just before the turn ended.
-        if read_clock(self.segments) != Some(self.last) {
+        if read_leds(self.segments) != Some(self.last) {
             return;
         }
         for ((segment, &native), &last) in self.segments.iter().zip(&self.native).zip(&self.last) {
@@ -250,8 +338,8 @@ impl Drop for Clock<'_> {
     }
 }
 
-fn read_clock(segments: &[Segment; SEGMENTS]) -> Option<[u8; SEGMENTS]> {
-    let mut frame = [0; SEGMENTS];
+fn read_leds<const N: usize>(segments: &[Segment; N]) -> Option<[u8; N]> {
+    let mut frame = [0; N];
     for (value, segment) in frame.iter_mut().zip(segments) {
         *value = brightness(&segment.path)?;
     }

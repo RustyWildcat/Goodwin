@@ -14,6 +14,8 @@ pub(crate) const RELEASE_REPO: &str = "RustyWildcat/Goodwin";
 pub(crate) struct StationProfile {
     pub id: String,
     pub board: String,
+    #[serde(default)]
+    pub aliases: Vec<String>,
     pub target: String,
     pub label: String,
     #[serde(default, deserialize_with = "goodwin_json::string_map::deserialize")]
@@ -50,9 +52,12 @@ impl StationProfile {
     }
 
     pub fn from_board(board: &str) -> Option<&'static Self> {
-        PROFILES
-            .iter()
-            .find(|p| p.board.eq_ignore_ascii_case(board))
+        PROFILES.iter().find(|p| {
+            p.board.eq_ignore_ascii_case(board)
+                || p.aliases
+                    .iter()
+                    .any(|alias| alias.eq_ignore_ascii_case(board))
+        })
     }
 
     pub fn architecture(&self) -> &str {
@@ -122,6 +127,16 @@ fn contains_marker(mut input: impl Read, marker: &[u8]) -> std::io::Result<bool>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mini2_variants_share_the_package_for_the_firmware_board() {
+        for board in ["yandexmini_2", "yandexmini2", "yandexmini2nc"] {
+            let config = format!(r#"{{"common":{{"deviceType":"{board}"}}}}"#);
+            let profile = StationProfile::detect(config.as_bytes(), "aarch64").unwrap();
+            assert_eq!(profile.archive(), "goodwin-mini2-aarch64.tar.gz");
+            assert!(StationProfile::detect(config.as_bytes(), "armv7l").is_err());
+        }
+    }
 
     #[test]
     fn firmware_board_and_cpu_must_both_match() {
