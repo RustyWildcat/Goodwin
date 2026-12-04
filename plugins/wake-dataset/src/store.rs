@@ -67,6 +67,8 @@ pub struct Clip {
     pub info: ClipInfo,
     pub peak: f32,
     #[serde(skip)]
+    pub uploaded_to: Option<u64>,
+    #[serde(skip)]
     wav_offset: u64,
     #[serde(skip)]
     stored_bytes: usize,
@@ -101,12 +103,19 @@ impl Store {
                     files::remove(&path)?;
                     continue;
                 }
-                let Some(id) = name
-                    .strip_suffix(".clip")
-                    .and_then(|id| id.parse::<u64>().ok())
-                else {
+                let Some(stem) = name.strip_suffix(".clip") else {
                     continue;
                 };
+                let (id, uploaded_to) = match stem.split_once('.') {
+                    Some((id, tag)) => {
+                        let Ok(tag) = u64::from_str_radix(tag, 16) else {
+                            continue;
+                        };
+                        (id, Some(tag))
+                    }
+                    None => (stem, None),
+                };
+                let Ok(id) = id.parse() else { continue };
                 let bytes = files::read(&path, 0, 8192, false)?;
                 let header_end = bytes
                     .iter()
@@ -114,7 +123,8 @@ impl Store {
                     .ok_or_else(|| goodwin_error::report!("Incomplete wake sample header"))?
                     + 1;
                 let info = goodwin_plugin::json_codec::from_slice(&bytes[..header_end])?;
-                let clip = make_clip(id, label, info, header_end)?;
+                let mut clip = make_clip(id, label, info, header_end)?;
+                clip.uploaded_to = uploaded_to;
                 store.used_bytes += clip.stored_bytes;
                 ensure!(
                     store.clips.insert(id, clip).is_none(),
@@ -166,7 +176,7 @@ impl Store {
         clip.reserve_exact(header.len() + pcm.len());
         clip.extend_from_slice(&header);
         clip.extend_from_slice(pcm);
-        files::write(&self.path(label, id), &clip, false)?;
+        files::write(&self.path(label, id, None), &clip, false)?;
         self.used_bytes += entry.stored_bytes;
         self.clips.insert(id, entry);
         self.last_id = id;
@@ -175,26 +185,47 @@ impl Store {
 
     pub fn wav(&self, clip: &Clip) -> Result<Vec<u8>> {
         let wav = files::read(
-            &self.path(clip.label, clip.id),
+            &self.path(clip.label, clip.id, clip.uploaded_to),
             clip.wav_offset,
             WAV_LIMIT + 1,
             false,
         )?;
-        ensure!(wav.len() <= WAV_LIMIT, "Wake sample is too large");
+        ensure!(
+            wav.len() == clip.stored_bytes - clip.wav_offset as usize,
+            "Incomplete wake sample audio"
+        );
         Ok(wav)
     }
 
     pub fn label(&mut self, id: u64, label: Label) -> Result<()> {
-        let old_label = self.clips[&id].label;
-        if old_label != label {
-            files::rename(&self.path(old_label, id), &self.path(label, id))?;
-            self.clips.get_mut(&id).expect("known clip").label = label;
+        if self.clips[&id].label != label {
+            self.move_clip(id, label, None)?;
         }
         Ok(())
     }
 
+    pub fn confirm(&mut self, id: u64, destination: u64) -> Result<()> {
+        if self.clips[&id].uploaded_to != Some(destination) {
+            self.move_clip(id, self.clips[&id].label, Some(destination))?;
+        }
+        Ok(())
+    }
+
+    fn move_clip(&mut self, id: u64, label: Label, destination: Option<u64>) -> Result<()> {
+        let clip = &self.clips[&id];
+        files::rename(
+            &self.path(clip.label, id, clip.uploaded_to),
+            &self.path(label, id, destination),
+        )?;
+        let clip = self.clips.get_mut(&id).expect("known clip");
+        clip.label = label;
+        clip.uploaded_to = destination;
+        Ok(())
+    }
+
     pub fn remove(&mut self, id: u64) -> Result<()> {
-        files::remove(&self.path(self.clips[&id].label, id))?;
+        let clip = &self.clips[&id];
+        files::remove(&self.path(clip.label, id, clip.uploaded_to))?;
         let removed = self.clips.remove(&id).expect("known clip");
         self.used_bytes -= removed.stored_bytes;
         self.blocked_clip_bytes = 0;
@@ -208,8 +239,12 @@ impl Store {
         Ok(())
     }
 
-    fn path(&self, label: Label, id: u64) -> PathBuf {
-        self.root.join(label.directory()).join(format!("{id}.clip"))
+    fn path(&self, label: Label, id: u64, destination: Option<u64>) -> PathBuf {
+        let name = match destination {
+            Some(tag) => format!("{id}.{tag:016x}.clip"),
+            None => format!("{id}.clip"),
+        };
+        self.root.join(label.directory()).join(name)
     }
 }
 
@@ -222,6 +257,7 @@ fn make_clip(id: u64, label: Label, info: ClipInfo, wav_offset: usize) -> Result
         label,
         info,
         peak,
+        uploaded_to: None,
         wav_offset: wav_offset as u64,
         stored_bytes,
     })

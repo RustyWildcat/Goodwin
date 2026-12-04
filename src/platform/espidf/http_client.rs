@@ -52,17 +52,28 @@ struct ResponseHeaders {
     content_type: String,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum HttpMethod {
+    #[cfg(feature = "wasm-plugins")]
+    Get,
+    Post,
+    #[cfg(feature = "wasm-plugins")]
+    Put,
+}
+
 impl ProviderHttp {
-    fn new(url: &CStr, get: bool, timeout: Duration) -> Result<Self> {
+    fn new(url: &CStr, method: HttpMethod, timeout: Duration) -> Result<Self> {
         let mut response = Box::<ResponseHeaders>::default();
         // SAFETY: init copies the URL. The callback data has a stable address until cleanup.
         let raw = unsafe {
             sys::esp_http_client_init(&sys::esp_http_client_config_t {
                 url: url.as_ptr(),
-                method: if get {
-                    sys::esp_http_client_method_t_HTTP_METHOD_GET
-                } else {
-                    sys::esp_http_client_method_t_HTTP_METHOD_POST
+                method: match method {
+                    #[cfg(feature = "wasm-plugins")]
+                    HttpMethod::Get => sys::esp_http_client_method_t_HTTP_METHOD_GET,
+                    HttpMethod::Post => sys::esp_http_client_method_t_HTTP_METHOD_POST,
+                    #[cfg(feature = "wasm-plugins")]
+                    HttpMethod::Put => sys::esp_http_client_method_t_HTTP_METHOD_PUT,
                 },
                 timeout_ms: timeout.as_millis().max(1) as i32,
                 buffer_size: 4096,
@@ -120,7 +131,7 @@ impl ProviderHttp {
     pub(super) fn start(
         previous: Option<Self>,
         url: &str,
-        get: bool,
+        method: HttpMethod,
         headers: &[(&str, &str)],
         body: &[&[u8]],
         timeout: Duration,
@@ -136,7 +147,7 @@ impl ProviderHttp {
                 client.set_timeout(timeout.as_millis().max(1) as i32)?;
                 client
             }
-            None => Self::new(&url, get, timeout)?,
+            None => Self::new(&url, method, timeout)?,
         };
         let length = client.apply_headers(headers)?;
         ensure!(
@@ -149,7 +160,7 @@ impl ProviderHttp {
         if opened != sys::ESP_OK && reused && length > 0 {
             // A peer may close an idle socket. No POST body has been submitted yet.
             drop(client);
-            client = Self::new(&url, get, timeout)?;
+            client = Self::new(&url, method, timeout)?;
             client.apply_headers(headers)?;
             esp!(unsafe { sys::esp_http_client_open(client.raw, length) })?;
         } else {
@@ -301,7 +312,7 @@ impl HttpTransport for HttpClient<'_> {
         let (mut connection, status) = ProviderHttp::start(
             None,
             url,
-            false,
+            HttpMethod::Post,
             headers,
             body,
             Duration::from_secs(15),

@@ -4,6 +4,7 @@
 
 ### English
 
+- Wake-word dataset can upload labelled and unlabelled recordings to a WebDAV directory, manually or automatically. The panel shows pending uploads and the last result. Optionally delete each local clip once storage confirms the upload.
 - Wake-word dataset remembers whether collection is on after a plugin or speaker restart. Muting the microphone pauses recording until you unmute it.
 - Wi-Fi settings show the Mini 3’s network and IP address. On firmware that allows saving networks, the panel can try a new network and restore the saved profiles if the connection fails. Mini 3 and ESP32-S3 both show how to reopen the panel after switching.
 - The installer selects a dedicated experimental package for Yandex Station Mini 3 Pro. During a voice request Goodwin drives the ring, logo and clock, then restores their prior appearance.
@@ -41,6 +42,7 @@
 
 ### Русский
 
+- Wake-word dataset выгружает записи с разметкой и без неё в каталог WebDAV вручную или автоматически. В панели видны очередь и результат последней отправки. Можно включить удаление локальной записи после подтверждения от хранилища.
 - Плагин Wake-word dataset запоминает, включён ли сбор записей, и восстанавливает этот выбор после перезапуска плагина или колонки. Отключение микрофона приостанавливает запись до его включения.
 - В настройках Wi-Fi видны сеть и IP-адрес Мини 3. Если прошивка разрешает сохранять сети, из панели можно подключиться к новой сети. При ошибке колонка возвращается к сохранённым сетям. На Мини 3 и ESP32-S3 панель подсказывает, как открыть её после переключения.
 - Установщик выбирает отдельный экспериментальный пакет для Яндекс Станции Мини 3 Про. Во время голосового запроса Goodwin управляет кольцом, логотипом и часами, а после ответа восстанавливает их исходное состояние.

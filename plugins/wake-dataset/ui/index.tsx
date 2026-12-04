@@ -7,7 +7,7 @@ const copy = {
   en: {
     start: "Start collection", stop: "Stop collection",
     collecting: "Collection enabled", stopped: "Collection stopped",
-    hint: "Recordings stay on this device. The minimum score applies to dataset collection.",
+    hint: "The minimum score applies to dataset collection.",
     minimum: "Minimum score to save a clip", minimumHint: "Use 0 to keep every clip.", save: "Save",
     capacity: "Storage limit (MiB)", usage: (used: string, limit: string) => `${used} of ${limit} MiB used`,
     pending: "Unlabelled", positive: "Wake word heard", negative: "No wake word",
@@ -24,6 +24,11 @@ const copy = {
     clear: "Clear label", remove: "Delete", confirm: "Delete this recording?",
     removeAll: "Delete all", confirmAll: "Permanently delete all recordings, including labelled ones? Collection will stop.",
     recordingManagement: "Manage recordings",
+    upload: "External storage", uploadNow: "Upload recordings", uploadSettings: "Upload settings",
+    uploadQueue: (n: number) => `${n} recordings waiting to upload`, uploadRunning: "Uploading recordings…",
+    lastOk: "Last upload confirmed", lastFailed: "Last upload failed. The recording is still on the speaker.",
+    neverUploaded: "No upload confirmed yet", automatic: "Automatic upload is on",
+    configureUpload: "Set an upload directory to send recordings, including unlabelled clips.",
   },
   ru: {
     start: "Начать сбор", stop: "Остановить сбор",
@@ -45,6 +50,11 @@ const copy = {
     clear: "Снять метку", remove: "Удалить", confirm: "Удалить эту запись?",
     removeAll: "Удалить все", confirmAll: "Удалить все записи без возможности восстановления, включая размеченные? Сбор остановится.",
     recordingManagement: "Управление записями",
+    upload: "Внешнее хранилище", uploadNow: "Выгрузить записи", uploadSettings: "Настройки выгрузки",
+    uploadQueue: (n: number) => `Ожидают выгрузки · ${n}`, uploadRunning: "Выгружаем записи…",
+    lastOk: "Последняя выгрузка подтверждена", lastFailed: "Последняя выгрузка не удалась. Запись осталась на колонке.",
+    neverUploaded: "Подтверждённых выгрузок пока нет", automatic: "Автовыгрузка включена",
+    configureUpload: "Укажите каталог, чтобы выгружать записи, в том числе без разметки.",
   },
 };
 
@@ -69,6 +79,7 @@ interface Clip {
 }
 
 interface Status {
+  upload: { configured: boolean; automatic: boolean; pending: number; manual: boolean; lastOk: boolean | null };
   collecting: boolean;
   storageFailed: boolean;
   storageFull: boolean;
@@ -350,6 +361,24 @@ export default function DatasetPage({ language, request, protectDraft }: PluginC
         <Show when={full()}><InlineError>{clipsFull() ? text.clipsFull : canIncreaseStorage() ? text.full : text.maxed}</InlineError></Show>
         <Show when={status()?.storageFailed}><InlineError>{text.storage}</InlineError></Show>
       </gw-card>
+      <Show when={status()?.upload}>
+        {upload => <gw-card>
+          <div class="gw-stack">
+            <h2>{text.upload}</h2>
+            <p role="status">{text.uploadQueue(upload().pending)} · {upload().lastOk == null
+              ? text.neverUploaded : upload().lastOk ? text.lastOk : text.lastFailed}</p>
+            <Show when={!upload().configured}><p>{text.configureUpload}</p></Show>
+            <Show when={upload().automatic && upload().configured}><p>{text.automatic}</p></Show>
+            <div class="wake-dataset__labels">
+              <button type="button" class="gw-button" disabled={busy() || !upload().configured || !upload().pending || (upload().manual && upload().lastOk !== false)}
+                onClick={() => void change(() => request("/upload", "POST"))}>
+                {upload().pending > 0 && upload().manual && upload().lastOk !== false ? text.uploadRunning : text.uploadNow}
+              </button>
+              <a class="gw-button" href="/plugins/wake-dataset/settings">{text.uploadSettings}</a>
+            </div>
+          </div>
+        </gw-card>}
+      </Show>
       <div class="wake-dataset__toolbar">
         <label class="gw-field">
           <span class="gw-field-label">{text.filter}</span>

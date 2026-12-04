@@ -158,7 +158,34 @@ pub struct HttpRequest {
 pub enum HttpBody {
     Empty,
     Json,
-    Wave { fields: Vec<(String, String)> },
+    Wave {
+        fields: Vec<(String, String)>,
+    },
+    /// Replace a JSON object at the configured destination. The host checks
+    /// the snapshot so a concurrent settings edit cannot redirect a receipt.
+    PutJson {
+        base_url: String,
+    },
+}
+
+impl HttpRequest {
+    pub fn valid_endpoint(&self, base: &str) -> bool {
+        if let HttpBody::PutJson { base_url } = &self.body {
+            return !self.get
+                && base_url == base
+                && self.query.is_empty()
+                && matches!(self.path.as_slice(), [name] if name.strip_suffix(".json").is_some_and(|stem|
+                    (1..=64).contains(&stem.len()) && stem.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')));
+        }
+        (1..=8).contains(&self.path.len())
+            && self.path.iter().all(|part| {
+                !part.is_empty()
+                    && part.len() <= 64
+                    && part
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c))
+            })
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -171,6 +198,32 @@ pub struct HttpResponse {
 mod tests {
     use super::*;
     use crate::json_codec;
+
+    #[test]
+    fn put_objects_use_one_filename_and_the_configured_directory() {
+        let mut request = HttpRequest {
+            path: vec!["clip.json".into()],
+            get: false,
+            query: Vec::new(),
+            accept: None,
+            timeout_ms: 1000,
+            body: HttpBody::PutJson {
+                base_url: "https://store/clips".into(),
+            },
+        };
+        assert!(request.valid_endpoint("https://store/clips"));
+        assert!(!request.valid_endpoint("https://other/clips"));
+        for name in [
+            "../clip.json",
+            "sub/clip.json",
+            ".json",
+            "clip.json?new",
+            "file.wav",
+        ] {
+            request.path = vec![name.into()];
+            assert!(!request.valid_endpoint("https://store/clips"));
+        }
+    }
 
     #[test]
     fn storage_limit_is_an_additive_storage_request() {

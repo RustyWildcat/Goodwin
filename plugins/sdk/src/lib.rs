@@ -82,6 +82,15 @@ pub trait Plugin {
         Ok(HttpResponse::json(404, json!({"error": "not_found"})))
     }
 
+    /// Request a background call after this delay. Returning None preserves the current schedule.
+    fn take_tick_delay_ms(&mut self) -> Option<u64> {
+        None
+    }
+
+    fn tick(&mut self) -> Result<()> {
+        Ok(())
+    }
+
     fn supports_wake_events(&self) -> bool {
         false
     }
@@ -283,7 +292,11 @@ fn run_protocol(
         registration["wakeEvents"] = json!(true);
         registration["wakeSubscription"] = json!(plugin.wake_subscription());
     }
-    host.confirm_ready(&json!({"jsonrpc": "2.0", "id": init.id, "result": registration}))?;
+    let mut reply = json!({"jsonrpc": "2.0", "id": init.id, "result": registration});
+    if let Some(delay) = plugin.take_tick_delay_ms() {
+        reply["wakeAt"] = timer::countdown_time_ms().saturating_add(delay).into();
+    }
+    host.confirm_ready(&reply)?;
 
     for line in input {
         let line = line?;
@@ -300,6 +313,7 @@ fn run_protocol(
                     plugin.poll_timer(poll)?,
                 )?))
             }),
+            "tick" => plugin.tick().map(|()| Payload::Empty(())),
             "http" => dispatch(&request, |request| plugin.http(request).map(Payload::Http)),
             "tool" => request
                 .params()
@@ -382,6 +396,9 @@ fn run_protocol(
             result,
             error,
             wake_subscription,
+            wake_at: plugin
+                .take_tick_delay_ms()
+                .map(|delay| timer::countdown_time_ms().saturating_add(delay)),
         })?;
     }
     Ok(())

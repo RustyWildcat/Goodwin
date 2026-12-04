@@ -1,6 +1,11 @@
 mod collector;
 mod files;
 mod store;
+mod upload;
+
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "../../../shared/http_tls.rs"]
+mod http_tls;
 
 use std::{
     ops::Bound::{Excluded, Unbounded},
@@ -46,6 +51,8 @@ struct Dataset {
     collector: Collector,
     settings: CaptureSettings,
     settings_path: PathBuf,
+    capture_bytes: usize,
+    upload: upload::Upload,
     active: bool,
     session: u64,
     storage_failed: bool,
@@ -69,13 +76,16 @@ impl Dataset {
             (1..=MAX_STORAGE_MIB).contains(&settings.storage_mib),
             "Invalid wake dataset storage limit"
         );
-        store.set_storage_mib(settings.storage_mib, bytes.len());
+        let upload = upload::Upload::open(root, !store.clips.is_empty())?;
+        store.set_storage_mib(settings.storage_mib, bytes.len() + upload.reserved_bytes());
         let active = settings.collecting && !store.full();
         Ok(Self {
             store,
             collector: Collector::default(),
             settings,
             settings_path,
+            capture_bytes: bytes.len(),
+            upload,
             active,
             session: u64::from(active),
             storage_failed: false,
@@ -104,6 +114,7 @@ impl Dataset {
             "limit": LIMIT,
             "minimumScore": self.settings.minimum_score,
             "pending": pending,
+            "upload": self.upload.status(&self.store),
             "positive": positive,
             "negative": negative,
         })
@@ -156,10 +167,11 @@ impl Dataset {
         }
         if !enabled && self.active {
             self.active = false;
+            let was_empty = self.store.clips.is_empty();
             let result = self
                 .collector
                 .flush(&mut self.store, self.settings.minimum_score as f32);
-            self.record_result(result)?;
+            self.finish_capture(result, was_empty)?;
         }
         self.active = enabled;
         Ok(HttpResponse::json(200, self.status()))
@@ -214,9 +226,21 @@ impl Dataset {
     fn save_settings(&mut self, settings: CaptureSettings) -> Result<()> {
         let encoded = goodwin_plugin::json_codec::to_vec(&settings)?;
         files::write(&self.settings_path, &encoded, true)?;
-        self.store
-            .set_storage_mib(settings.storage_mib, encoded.len());
+        self.capture_bytes = encoded.len();
+        self.store.set_storage_mib(
+            settings.storage_mib,
+            self.capture_bytes + self.upload.reserved_bytes(),
+        );
         self.settings = settings;
+        Ok(())
+    }
+
+    fn refresh_upload_settings(&mut self) -> Result<()> {
+        self.upload.refresh()?;
+        self.store.set_storage_mib(
+            self.settings.storage_mib,
+            self.capture_bytes + self.upload.reserved_bytes(),
+        );
         Ok(())
     }
 
@@ -227,6 +251,13 @@ impl Dataset {
         self.store.remove_all()?;
         self.storage_failed = false;
         Ok(HttpResponse::empty(204))
+    }
+
+    fn finish_capture(&mut self, result: Result<()>, was_empty: bool) -> Result<()> {
+        if was_empty && !self.store.clips.is_empty() {
+            self.upload.delay_ms = Some(100);
+        }
+        self.record_result(result)
     }
 
     fn record_result(&mut self, result: Result<()>) -> Result<()> {
@@ -257,9 +288,23 @@ impl Plugin for Dataset {
                 {"method": "PUT", "path": "/clips/:id", "password_required": true},
                 {"method": "DELETE", "path": "/clips/:id", "password_required": true},
                 {"method": "PUT", "path": "/capture", "password_required": true},
+                {"method": "POST", "path": "/upload", "password_required": true},
                 {"method": "PUT", "path": "/capture-settings", "password_required": true},
             ],
         })
+    }
+
+    fn take_tick_delay_ms(&mut self) -> Option<u64> {
+        self.upload.delay_ms.take()
+    }
+
+    fn tick(&mut self) -> Result<()> {
+        let result = self.upload.tick(&mut self.store);
+        self.store.set_storage_mib(
+            self.settings.storage_mib,
+            self.capture_bytes + self.upload.reserved_bytes(),
+        );
+        result
     }
 
     fn supports_wake_events(&self) -> bool {
@@ -274,17 +319,27 @@ impl Plugin for Dataset {
         if !self.active || observation.subscription != self.session {
             return Ok(());
         }
+        let was_empty = self.store.clips.is_empty();
         let result = self.collector.observe(
             &mut self.store,
             observation.event,
             self.settings.minimum_score as f32,
         );
-        self.record_result(result)
+        self.finish_capture(result, was_empty)
     }
 
     fn http(&mut self, request: HttpRequest) -> Result<HttpResponse> {
         match (request.method.as_str(), request.path.as_str()) {
+            ("POST", "/upload") => {
+                self.refresh_upload_settings()?;
+                return Ok(if self.upload.start(&self.store) {
+                    HttpResponse::empty(202)
+                } else {
+                    HttpResponse::json(409, json!({"error": "upload_storage_required"}))
+                });
+            }
             ("GET", "/clips") => {
+                self.refresh_upload_settings()?;
                 return Ok(self
                     .list(request.query.as_deref().unwrap_or_default())
                     .map_or_else(invalid, |page| HttpResponse::json(200, page)));

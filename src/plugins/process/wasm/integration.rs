@@ -883,6 +883,134 @@ async fn named_connections_route_independently_and_persist_after_restart() {
 }
 
 #[tokio::test]
+async fn dataset_resumes_partial_uploads_without_the_panel_and_updates_labels_in_place() {
+    use axum::{extract::Path as RoutePath, http::StatusCode, routing::put};
+    use goodwin_plugin::settings::SettingsData;
+    use std::sync::atomic::AtomicUsize;
+
+    let (sent, mut received) = mpsc::channel(8);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let router = Router::new().route(
+        "/backup/{name}",
+        put(
+            move |RoutePath(name): RoutePath<String>, headers: HeaderMap, body: Bytes| {
+                let sent = sent.clone();
+                let attempt = calls.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    assert_eq!(headers["authorization"], "Bearer fixture");
+                    let object: Value = serde_json::from_slice(&body).unwrap();
+                    sent.send((name, object)).await.unwrap();
+                    // An asynchronous acceptance is not confirmation of storage.
+                    if attempt == 1 {
+                        StatusCode::ACCEPTED
+                    } else {
+                        StatusCode::CREATED
+                    }
+                }
+            },
+        ),
+    );
+    let (address, server) = crate::test_support::serve(router).await;
+    let root = tempfile::tempdir().unwrap();
+    let manifest = install(
+        root.path(),
+        serde_json::from_str(include_str!(
+            "../../../../plugins/wake-dataset/manifest.json"
+        ))
+        .unwrap(),
+        wasm!("wake-dataset"),
+    );
+    let data = tempfile::tempdir().unwrap();
+    let mut settings = SettingsData::default();
+    settings
+        .values
+        .insert("storage_url".into(), format!("{address}/backup").into());
+    settings
+        .values
+        .insert("delete_uploaded".into(), true.into());
+    settings
+        .secrets
+        .insert("storage_token".into(), "fixture".into());
+    settings.save(data.path()).unwrap();
+
+    let mut wav = goodwin_plugin::audio::wav_header(16_000, 1, 960)
+        .unwrap()
+        .to_vec();
+    wav.extend([0; 960]);
+    for (id, label) in [(1, "positive"), (2, "pending")] {
+        let dir = data.path().join("clips").join(label);
+        fs::create_dir_all(&dir).unwrap();
+        let mut bytes = json!({
+            "model":{"id":"fixture","wakeWord":"Go","kind":"micro","sha256":"abc"},
+            "capturedAtMs": id, "sampleRate":16000, "frameSamples":480,
+            "gain":1.0, "threshold":0.5, "scores":[0.6],
+        })
+        .to_string()
+        .into_bytes();
+        bytes.push(b'\n');
+        bytes.extend(&wav);
+        fs::write(dir.join(format!("{id}.clip")), bytes).unwrap();
+    }
+
+    let (dataset, _) = plugin(root.path(), data.path(), &manifest).await;
+    let start = json!({"method":"POST", "path":"/upload", "body":null});
+    let list = json!({"method":"GET", "path":"/clips", "body":null});
+    assert_eq!(
+        dataset.call("http", start.clone()).await.unwrap()["status"],
+        202
+    );
+    let mut next = async || {
+        timeout(Duration::from_secs(8), received.recv())
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let (_, first) = next().await;
+    let (name, second) = next().await;
+    assert_eq!(first["clip"]["label"], "positive");
+    assert_eq!(second["clip"]["label"], "pending");
+    assert_eq!(
+        STANDARD.decode(second["wav"].as_str().unwrap()).unwrap(),
+        wav
+    );
+    let page = dataset.call("http", list.clone()).await.unwrap();
+    assert_eq!(page["body"]["status"]["positive"], 0);
+    assert_eq!(page["body"]["status"]["upload"]["pending"], 1);
+    assert_eq!(page["body"]["status"]["upload"]["lastOk"], false);
+    dataset.stop().await;
+
+    settings.values.insert("auto_upload".into(), true.into());
+    settings
+        .values
+        .insert("delete_uploaded".into(), false.into());
+    settings.save(data.path()).unwrap();
+    let (dataset, _) = plugin(root.path(), data.path(), &manifest).await;
+    assert_eq!(next().await, (name.clone(), second));
+    let page = dataset.call("http", list.clone()).await.unwrap();
+    assert_eq!(page["body"]["status"]["upload"]["pending"], 0);
+    assert_eq!(page["body"]["status"]["upload"]["lastOk"], true);
+    dataset.stop().await;
+
+    let (dataset, _) = plugin(root.path(), data.path(), &manifest).await;
+    let page = dataset.call("http", list).await.unwrap();
+    assert_eq!(page["body"]["status"]["upload"]["pending"], 0);
+    assert_eq!(page["body"]["status"]["pending"], 1);
+    dataset
+        .call(
+            "http",
+            json!({"method":"PUT","path":"/clips/2","body":{"label":"negative"}}),
+        )
+        .await
+        .unwrap();
+    dataset.call("http", start).await.unwrap();
+    let (updated_name, updated) = next().await;
+    assert_eq!(updated_name, name);
+    assert_eq!(updated["clip"]["label"], "negative");
+    dataset.stop().await;
+    server.abort();
+}
+
+#[tokio::test]
 async fn wasm_dataset_captures_audio_and_reopens_saved_clips() {
     let root = tempfile::tempdir().unwrap();
     let manifest = install(

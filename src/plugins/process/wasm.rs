@@ -147,14 +147,7 @@ async fn serve(
             biased;
             _ = stopping.changed() => return Ok(()),
             poll = timer.wait(), if timer_alarms => Call::timer(poll)?,
-            _ = wait_for_deadline(deadline), if !timer_alarms => Call {
-                method: "tick",
-                params: RawValue::from_string("{}".to_owned())?,
-                connection: None,
-                response: None,
-                chunks: None,
-                limits: CallLimits::STANDARD,
-            },
+            _ = wait_for_deadline(deadline), if !timer_alarms => Call::tick()?,
             call = incoming.recv() => {
                 let Some(call) = call else { return Ok(()); };
                 call
@@ -236,19 +229,6 @@ async fn serve(
             }
             complete(call.response, result);
         }
-    }
-}
-
-fn now_ms() -> u64 {
-    goodwin_plugin::timer::countdown_time_ms()
-}
-
-async fn wait_for_deadline(deadline: Option<u64>) {
-    let Some(deadline) = deadline else {
-        return std::future::pending().await;
-    };
-    while let Some(delay) = deadline.checked_sub(now_ms()).filter(|&delay| delay != 0) {
-        tokio::time::sleep(Duration::from_millis(delay.min(5000))).await;
     }
 }
 

@@ -10,7 +10,7 @@ use goodwin_plugin::{
 };
 use url::Url;
 
-use super::super::super::http_client::{HttpCall, ProviderHttp};
+use super::super::super::http_client::{HttpCall, HttpMethod, ProviderHttp};
 
 thread_local! {
     // ESP-IDF connections stay on the calling task for the entire guest invocation.
@@ -91,17 +91,7 @@ pub(super) fn start(
         "The provider base URL must be HTTPS"
     );
     let mut url = Url::parse(base)?;
-    ensure!(
-        (1..=8).contains(&request.path.len())
-            && request.path.iter().all(|part| {
-                !part.is_empty()
-                    && part.len() <= 64
-                    && part
-                        .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || b"-_".contains(&byte))
-            }),
-        "Invalid provider endpoint"
-    );
+    ensure!(request.valid_endpoint(base), "Invalid provider endpoint");
     url.path_segments_mut()
         .map_err(|_| goodwin_error::report!("Invalid provider API base URL"))?
         .pop_if_empty()
@@ -133,9 +123,18 @@ pub(super) fn start(
     let mut prefix = String::new();
     let mut suffix = String::new();
     let content_type;
+    let method = if matches!(request.body, HttpBody::PutJson { .. }) {
+        HttpMethod::Put
+    } else if request.get {
+        HttpMethod::Get
+    } else {
+        HttpMethod::Post
+    };
     match request.body {
         HttpBody::Empty => ensure!(input.is_empty(), "Unexpected HTTP request body"),
-        HttpBody::Json => headers.push(("Content-Type", "application/json")),
+        HttpBody::Json | HttpBody::PutJson { .. } => {
+            headers.push(("Content-Type", "application/json"))
+        }
         HttpBody::Wave { fields } => {
             ensure!(input.len() <= MAX_RECORDING_BYTES, "Recording is too large");
             let mut salt = [0; 8];
@@ -177,7 +176,7 @@ pub(super) fn start(
     let timeout = remaining.min(Duration::from_millis(request.timeout_ms.clamp(1, 15_000)));
     let peer = call
         .request
-        .filter(|_| !request.get && !input.is_empty())
+        .filter(|_| method == HttpMethod::Post && !input.is_empty())
         .map(|turn| Peer {
             turn: turn.id,
             base: base.to_owned(),
@@ -189,7 +188,7 @@ pub(super) fn start(
     let (connection, status) = ProviderHttp::start(
         previous,
         url.as_str(),
-        request.get,
+        method,
         &headers,
         &[prefix.as_bytes(), input, suffix.as_bytes()],
         timeout,
