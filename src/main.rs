@@ -25,6 +25,9 @@ mod network;
 #[cfg(not(target_os = "espidf"))]
 mod panel;
 mod panel_core;
+#[cfg(not(target_os = "espidf"))]
+#[path = "../shared/panel_http.rs"]
+mod panel_http;
 mod password;
 #[cfg(not(target_os = "espidf"))]
 mod persistence;

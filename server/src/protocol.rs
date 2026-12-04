@@ -1,7 +1,13 @@
 use std::{collections::HashSet, path::Path, sync::Arc, time::Duration};
 
-use futures_util::{SinkExt, StreamExt};
+use axum::extract::ws::{Message, WebSocket as Socket};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use futures_util::StreamExt;
 use goodwin_error::{Context, Result, bail, ensure};
+use hyper_util::{
+    rt::{TokioIo, TokioTimer},
+    service::TowerToHyperService,
+};
 use rustls::{
     ServerConfig,
     pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
@@ -9,31 +15,43 @@ use rustls::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::{
-    net::{TcpListener, TcpStream},
+    net::TcpListener,
     sync::Semaphore,
     time::{Instant, timeout, timeout_at},
 };
-use tokio_rustls::{TlsAcceptor, server::TlsStream};
-use tokio_tungstenite::{
-    WebSocketStream, accept_async_with_config,
-    tungstenite::{Message, protocol::WebSocketConfig},
-};
+use tokio_rustls::TlsAcceptor;
 
 use crate::directory::{Directory, LEASE_SECONDS, Session, now};
 
-const FRAME_BYTES: usize = 32 * 1024;
+pub(super) const FRAME_BYTES: usize = 32 * 1024;
 const HANDSHAKE: Duration = Duration::from_secs(8);
 const LEASE: Duration = Duration::from_secs(LEASE_SECONDS as u64);
-type Socket = WebSocketStream<TlsStream<TcpStream>>;
 
-pub fn tls(cert: &Path, key: &Path) -> Result<TlsAcceptor> {
+pub struct Identity {
+    acceptor: TlsAcceptor,
+    trust_pem: Arc<str>,
+}
+
+pub fn tls(cert: &Path, key: &Path) -> Result<Identity> {
     let certs = CertificateDer::pem_file_iter(cert)?.collect::<Result<Vec<_>, _>>()?;
+    // Export only the last public certificate in the configured TLS chain.
+    let anchor = certs.last().context("Missing server certificate")?;
+    let encoded = STANDARD.encode(anchor.as_ref());
+    let mut pem = String::from("-----BEGIN CERTIFICATE-----\n");
+    for line in encoded.as_bytes().chunks(64) {
+        pem.push_str(std::str::from_utf8(line)?);
+        pem.push('\n');
+    }
+    pem.push_str("-----END CERTIFICATE-----\n");
     let config =
         ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
             .with_safe_default_protocol_versions()?
             .with_no_client_auth()
             .with_single_cert(certs, PrivateKeyDer::from_pem_file(key)?)?;
-    Ok(TlsAcceptor::from(Arc::new(config)))
+    Ok(Identity {
+        acceptor: TlsAcceptor::from(Arc::new(config)),
+        trust_pem: pem.into(),
+    })
 }
 
 #[derive(Deserialize)]
@@ -124,28 +142,36 @@ fn snapshot(revision: i64, plugins: &[Package], actions: &[Action]) -> Result<St
     )?)
 }
 
-pub async fn serve(listener: TcpListener, tls: TlsAcceptor, dir: Directory) -> Result<()> {
+pub async fn serve(listener: TcpListener, identity: Identity, dir: Directory) -> Result<()> {
     let _server_lock = dir.start_server()?;
     let slots = Arc::new(Semaphore::new(64));
     println!(
         "Goodwin Server listening on wss://{}",
         listener.local_addr()?
     );
+    let router = crate::panel::router(dir, identity.trust_pem);
     loop {
-        let (tcp, _) = listener.accept().await?;
+        let (tcp, peer) = listener.accept().await?;
         let Ok(slot) = slots.clone().try_acquire_owned() else {
             continue;
         };
-        let dir = dir.clone();
-        let tls = tls.clone();
+        let service = TowerToHyperService::new(router.clone().layer(axum::Extension(peer)));
+        let tls = identity.acceptor.clone();
         tokio::spawn(async move {
             let _slot = slot;
-            let _ = connection(tcp, tls, dir).await;
+            if let Ok(Ok(stream)) = timeout(HANDSHAKE, tls.accept(tcp)).await {
+                let _ = hyper::server::conn::http1::Builder::new()
+                    .timer(TokioTimer::new())
+                    .header_read_timeout(HANDSHAKE)
+                    .serve_connection(TokioIo::new(stream), service)
+                    .with_upgrades()
+                    .await;
+            }
         });
     }
 }
 
-async fn database<T: Send + 'static>(
+pub(super) async fn database<T: Send + 'static>(
     dir: &Directory,
     work: impl FnOnce(Directory) -> Result<T> + Send + 'static,
 ) -> Result<T> {
@@ -168,20 +194,8 @@ async fn read(socket: &mut Socket) -> Result<String> {
     }
 }
 
-async fn connection(tcp: TcpStream, tls: TlsAcceptor, dir: Directory) -> Result<()> {
-    let (mut socket, first) = timeout(HANDSHAKE, async {
-        let tls_stream = tls.accept(tcp).await?;
-        let config = WebSocketConfig::default()
-            .max_message_size(Some(FRAME_BYTES))
-            .max_frame_size(Some(FRAME_BYTES))
-            .read_buffer_size(4096)
-            .write_buffer_size(4096)
-            .max_write_buffer_size(2 * FRAME_BYTES);
-        let mut socket = accept_async_with_config(tls_stream, Some(config)).await?;
-        let first = serde_json::from_str(&read(&mut socket).await?)?;
-        Ok::<_, goodwin_error::Error>((socket, first))
-    })
-    .await??;
+pub(super) async fn connection(mut socket: Socket, dir: Directory) -> Result<()> {
+    let first = serde_json::from_str(&timeout(HANDSHAKE, read(&mut socket)).await??)?;
     let session = match first {
         FirstFrame::Pair { home_id, invite } => {
             let result = database(&dir, move |db| db.enroll(home_id, &invite)).await?;

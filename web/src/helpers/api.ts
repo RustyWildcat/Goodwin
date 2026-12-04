@@ -1,7 +1,15 @@
 import type { Stage } from "./words";
 
 export type Capability = "transcription" | "chat" | "speech";
+export type NodeCapabilities = DeviceCapabilities | {
+  role: "server";
+  manage_homes: boolean;
+  panel_updates: "poll";
+};
+
 export interface DeviceCapabilities {
+  role?: "speaker";
+  home_server_pairing?: boolean;
   activation?: string[];
   platform: string;
   device: string;

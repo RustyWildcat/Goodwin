@@ -9,6 +9,7 @@ import { pluginSettingsPath } from "../../helpers/plugins";
 import { AssistantForm } from "./components/AssistantForm";
 import { AssistantLanguagesForm } from "./components/AssistantLanguagesForm";
 import { BuiltinProviderForm } from "./components/BuiltinProviderForm";
+import { HomeServerPairing } from "./components/HomeServerPairing";
 import { WifiForm } from "./components/WifiForm";
 import { CoreUpdate } from "./components/CoreUpdate";
 import { FirmwareUpdate } from "./components/FirmwareUpdate";
@@ -28,9 +29,8 @@ export function SettingsPage() {
   const panel = usePanel();
   const route = useLocation();
   const pending = () => panel.pending() || !panel.reachable();
-  const sections = () => panel.builtinProvider()
-    ? settingsSections
-    : settingsSections.filter(section => section.id !== "network");
+  const sections = () => settingsSections.filter(section => (section.id !== "network" || panel.builtinProvider())
+    && (section.id !== "home-server" || panel.canPair()));
   const active = createMemo(() => {
     const path = route.pathname.replace(/\/$/, "");
     return sections().find(section => settingsSectionPath(section.id) === path);
@@ -133,6 +133,7 @@ export function SettingsPage() {
               pending={pending() || (panel.builtinProvider() && !!panel.snapshot()?.active && panel.snapshot()?.active?.stage !== "awaiting_speech")}
               save={panel.saveSettings} />
           </Show>}
+          {section.id === "home-server" && <Show when={active()?.id === "home-server"}><HomeServerPairing /></Show>}
           {section.id === "network" && <Show when={active()?.id === "network"}><WifiForm /></Show>}
           {section.id === "diagnostics" && <Show when={active()?.id === "diagnostics"}>
             <Show when={panel.snapshot()}>{state => <Show when={panel.builtinProvider()} fallback={

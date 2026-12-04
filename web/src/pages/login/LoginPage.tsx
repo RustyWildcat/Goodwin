@@ -17,6 +17,7 @@ export function LoginPage() {
   createEffect(title, text => { document.title = `${text} · Goodwin`; });
 
   async function enter(settingUp: boolean) {
+    if (panel.server()) return;
     if (panel.builtinProvider()) {
       const wifi = await api<WifiStatus>("network").catch(() => undefined);
       if (wifi?.status === "setup") void navigate(settingsSectionPath("network"), { replace: true });
@@ -41,9 +42,9 @@ export function LoginPage() {
     </label>
     <Show when={panel.access()?.protected} fallback={<p role="status">{panel.status()}</p>}>
       <h1>{title()}</h1>
-      <p class={styles.note}>{setup() ? panel.t().setupAccount : panel.t().account}</p>
+      <p class={styles.note}>{panel.server() ? panel.t().homeControl.ownerAccess : setup() ? panel.t().setupAccount : panel.t().account}</p>
       <Show when={setup()} fallback={<PanelPasswordForm mode="login" onSuccess={() => enter(false)} />}>
-        <PanelPasswordForm mode="setup" onSuccess={() => enter(true)} onSkip={skipPassword} />
+        <PanelPasswordForm mode="setup" onSuccess={() => enter(true)} onSkip={panel.server() ? undefined : skipPassword} />
       </Show>
     </Show>
     </div>

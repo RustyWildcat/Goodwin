@@ -100,7 +100,7 @@ async fn saved_pairing_republishes_current_inventory_after_disconnect_and_stops_
             assert_eq!(fs::metadata(dir.path().join(FILE)).unwrap().permissions().mode() & 0o077, 0);
         }
         let plugins = Plugins::new(dir.path(), Player::new());
-        let worker = tokio::spawn(run(dir.path().into(), plugins.clone()));
+        let worker = tokio::spawn(run(dir.path().into(), plugins.clone(), Default::default()));
         let (mut peer, packages) = inventory(&server).await;
         assert_eq!(packages, json!([]));
         assert_eq!(read(&mut peer).await["type"], "ping");
@@ -137,5 +137,35 @@ async fn untrusted_server_cannot_redeem_an_invitation_or_replace_an_enrollment()
     assert_eq!(
         fs::read_to_string(dir.path().join(FILE)).unwrap(),
         "old enrollment"
+    );
+}
+
+#[tokio::test]
+async fn rejected_invitation_preserves_the_saved_binding_and_running_worker() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::new().await;
+    fs::write(dir.path().join(FILE), "previous binding").unwrap();
+    let connection = HomeConnection::default();
+    let reload = connection.reload.subscribe();
+    let reject = async {
+        let mut peer = server.client().await;
+        assert_eq!(read(&mut peer).await["type"], "pair");
+        send(&mut peer, json!({"type":"error","code":"unauthorized"})).await;
+    };
+    let (result, ()) = tokio::join!(
+        connection.enroll(
+            dir.path(),
+            &server.url,
+            "home",
+            server.ca.clone(),
+            "expired"
+        ),
+        reject
+    );
+    assert!(result.is_err());
+    assert!(!reload.has_changed().unwrap());
+    assert_eq!(
+        fs::read_to_string(dir.path().join(FILE)).unwrap(),
+        "previous binding"
     );
 }

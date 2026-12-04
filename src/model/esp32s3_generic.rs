@@ -27,6 +27,8 @@ pub(crate) const FIRMWARE_TAG: &[u8] = if cfg!(feature = "esp-emulator") {
 
 pub(crate) fn capabilities() -> Capabilities<&'static str> {
     Capabilities {
+        role: "speaker",
+        home_server_pairing: false,
         platform: "espidf",
         device: "esp32s3-generic",
         activation: &[

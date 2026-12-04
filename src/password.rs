@@ -6,6 +6,7 @@ use phc::{Output, PasswordHash, Salt};
 use crate::panel_core::{random_bytes, valid_password_length};
 
 #[cfg(target_os = "espidf")]
+#[path = "password/espidf.rs"]
 mod espidf;
 
 const SALT_LENGTH: usize = 16;

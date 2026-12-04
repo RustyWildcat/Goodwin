@@ -10,7 +10,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, pa
 use serde_json::{Value, json};
 
 pub const LEASE_SECONDS: i64 = 30;
-const INVITE_SECONDS: i64 = 300;
+pub(super) const INVITE_SECONDS: i64 = 300;
 
 #[derive(Clone)]
 pub struct Directory(PathBuf);
@@ -34,7 +34,7 @@ pub fn now() -> Result<i64> {
         .try_into()?)
 }
 
-fn token() -> Result<String> {
+pub(super) fn token() -> Result<String> {
     let mut bytes = [0; 32];
     getrandom::fill(&mut bytes)?;
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
@@ -60,7 +60,7 @@ impl Directory {
         Ok(db)
     }
 
-    fn db(&self) -> Result<Connection> {
+    pub(super) fn db(&self) -> Result<Connection> {
         self.open(OpenFlags::SQLITE_OPEN_READ_WRITE)
     }
 
@@ -97,6 +97,7 @@ impl Directory {
             }
             tx.commit()?;
         }
+        db.execute_batch(include_str!("panel_schema.sql"))?;
         Ok(())
     }
 
@@ -113,11 +114,22 @@ impl Directory {
     }
 
     pub fn add_home(&self, label: &str) -> Result<String> {
+        self.add_home_for(label, 1)
+    }
+
+    pub(super) fn add_home_for(&self, label: &str, owner: i64) -> Result<String> {
         let id = token()?;
-        self.db()?.execute(
+        let mut db = self.db()?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
             "INSERT INTO homes VALUES (?1, ?2)",
             params![id, name(label)?],
         )?;
+        tx.execute(
+            "INSERT INTO memberships(home,user_id) SELECT ?1,id FROM users WHERE id=?2",
+            params![id, owner],
+        )?;
+        tx.commit()?;
         Ok(id)
     }
 
@@ -157,6 +169,16 @@ impl Directory {
         label: &str,
         panel_url: Option<&str>,
     ) -> Result<String> {
+        Ok(self.issue_invitation(home, room, label, panel_url)?.0)
+    }
+
+    pub(super) fn issue_invitation(
+        &self,
+        home: &str,
+        room: &str,
+        label: &str,
+        panel_url: Option<&str>,
+    ) -> Result<(String, i64)> {
         let code = token()?;
         let mut db = self.db()?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -173,7 +195,7 @@ impl Directory {
             ],
         )?;
         tx.commit()?;
-        Ok(code)
+        Ok((code, time + INVITE_SECONDS))
     }
 
     pub fn enroll(&self, home: String, code: &str) -> Result<Option<Enrollment>> {
@@ -315,7 +337,7 @@ impl Directory {
     }
 }
 
-fn named_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
+pub(super) fn named_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
     Ok(json!({"id":row.get::<_,String>(0)?, "name":row.get::<_,String>(1)?}))
 }
 

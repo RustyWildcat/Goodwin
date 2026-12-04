@@ -14,6 +14,8 @@ pub(crate) fn microphone() -> goodwin_error::Result<Capture> {
 
 pub(crate) fn capabilities() -> Capabilities<Runtime> {
     Capabilities {
+        role: "speaker",
+        home_server_pairing: true,
         platform: "linux",
         device: "mini3",
         activation: &["wake_word", "manual"],

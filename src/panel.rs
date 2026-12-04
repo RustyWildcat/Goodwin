@@ -2,6 +2,7 @@ mod assets;
 mod auth;
 mod diagnostics;
 mod events;
+mod home_server;
 mod json_body;
 mod plugin_routes;
 mod updates;
@@ -61,6 +62,10 @@ pub fn router(app: Arc<App>) -> Router {
     };
     let protected = Router::new()
         .route("/api/state", get(snapshot))
+        .route(
+            "/api/home-server",
+            get(home_server::status).post(home_server::pair),
+        )
         .route("/api/diagnostics/resources", get(diagnostics::resources))
         .route("/api/diagnostics/metrics", get(diagnostics::metrics))
         .route("/api/diagnostics/logs", get(diagnostics::logs))

@@ -4,6 +4,8 @@
 
 ### English
 
+- Pair Mini 3 from the server and speaker web panels. Owners can create a room and invitation, see the connected speaker and its plugins, and revoke access without restarting either service.
+
 - Mini 3 can pair with a trusted home server using `goodwin pair-server`. It reconnects after restart and reports its installed plugins.
 - Goodwin speakers advertise their panel on the local network. Goodwin Server can discover speakers for enrollment and keeps a stable panel address when their IP changes.
 
@@ -14,6 +16,8 @@
 - GPT Live, ElevenLabs Live, Qwen Omni Realtime and Gemini Live now use WASM packages on Mini 3. Goodwin handles their WebSocket connections, keys and VPN routing. Update Goodwin first, then upload each replacement package to keep your existing settings.
 
 ### Русский
+
+- Мини 3 можно привязать через веб-панели сервера и колонки. Владелец может создать комнату и приглашение, увидеть подключённую колонку и её плагины и отозвать доступ без перезапуска служб.
 
 - Мини 3 можно подключить к доверенному домашнему серверу через `goodwin pair-server`. После перезапуска колонка восстанавливает соединение и передаёт список установленных плагинов.
 - Колонки Goodwin объявляют свою панель в локальной сети. Goodwin Server находит их при добавлении и сохраняет постоянный адрес панели при смене IP.

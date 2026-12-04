@@ -11,6 +11,7 @@ export function StationPage() {
   const panel = usePanel();
   const showSetup = () => panel.assistantNeedsSetup() && !panel.setupDismissed();
   const destinations = () => settingsSections.filter(section => section.id !== "assistant" && section.id !== "panel"
+    && (section.id !== "home-server" || panel.canPair())
     && (section.id !== "network" || panel.builtinProvider()));
   return <>
     <PageHeader title={panel.t().station} />

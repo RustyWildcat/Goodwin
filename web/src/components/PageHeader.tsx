@@ -12,6 +12,7 @@ export function PageHeader(props: ParentProps<{ title: string; showRequestStatus
 
   return <header class={styles.header}>
     <h1 id="panel-page-title" tabindex={-1}>{props.title}</h1>
+    <Show when={!panel.server()}>
     <span class={styles.status} role="status" data-paused={String(!panel.wakeReady())}
       data-local-status={props.showRequestStatus === false && panel.reachable() ? "" : undefined}>
       <i aria-hidden="true" /><span>{panel.status()}</span>
@@ -39,5 +40,6 @@ export function PageHeader(props: ParentProps<{ title: string; showRequestStatus
         </Show>
       </div>
     </div>
+    </Show>
   </header>;
 }

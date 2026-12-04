@@ -4,7 +4,7 @@ The headless Rust binary hosts multiple homes in one SQLite database. Each home 
 
 ## Run locally
 
-Build with `cargo build --locked --release -p goodwin-server`. Run the commands below as the account that owns the server data. Access to the data directory grants local administration of all homes. Use a private directory (0700 on Linux) and protect the TLS private key.
+Build the embedded panel with `npm ci --prefix web` and `npm run build --prefix web`, then build the server with `cargo build --locked --release -p goodwin-server`. Run the commands below as the account that owns the server data. Access to the data directory grants local administration of all homes. Use a private directory (0700 on Linux) and protect the TLS private key.
 
 ```sh
 server=./target/release/goodwin-server
@@ -19,6 +19,19 @@ kitchen=$("$server" room "$dir" "$home" "Kitchen")
 ```
 
 Supply a PEM certificate chain for the server hostname and its matching private key. Provision the trusted CA or server certificate on the client through a trusted channel before enrollment. Bind a LAN address for physical clients. The printed invitation expires after five minutes and can enroll one Station in the designated room. Transfer it privately. The administrator can use `homes`, `rooms`, `devices`, `move` and `revoke` while the server runs. Run `goodwin-server --help` for arguments.
+
+## Pair from the two web panels
+
+1. Open the server’s HTTPS address using the hostname on its TLS certificate. The speaker must be able to reach that address. On first use, set the owner password on a trusted network. When upgrading a directory that already contains CLI-created homes, complete the initial password setup over loopback on the server. Subsequent sign-ins work over the LAN.
+2. Select or create a home and room. Enter a speaker name and select **Create invitation**. Copy the invitation before the displayed expiry time. For a self-signed server, expand **Server certificate** on this authenticated page and copy the PEM as well.
+3. Sign in to the speaker panel and open **Station → Home server** (also available under **Settings**). Paste the invitation, check the displayed WSS address and choose **Trust and connect**. For a private CA, supply the trusted CA or the self-signed server certificate in the PEM field. An empty field uses public roots. Both modes verify the hostname.
+4. The speaker connects immediately. In the server panel the selected room shows the speaker, its connection state and its last plugin inventory. **Revoke access** invalidates its credential and lease. The speaker notices revocation on its next heartbeat and reconnect attempt.
+
+The HTTPS panel and the WSS protocol share a port. Sessions use a secure HTTP-only cookie and the home routes check the authenticated owner’s membership. The JSON endpoints for clients are `GET /api/homes`, `GET /api/homes/{home}`, and `POST /api/homes/{home}/rooms`, `/invitations` and `/devices/{device}/revoke`. Creating a home or room takes `{"name":"…"}`. Invitations take `{"room":"<room ID>","name":"…"}` and return the invitation, Unix expiry time in seconds and a PEM certificate. The panel session belongs to the server. Each speaker stores its own device credential.
+
+### Browser acceptance test
+
+Build the panel and both debug binaries, install Python packages `playwright` and `cryptography`, and run `python server/tests/panel_pairing.py` with Chrome installed. Use `--bin-dir` to select another build directory. The test starts both services on loopback with temporary data and a TLS identity, copies the invitation and certificate through the browser, checks the plugin inventory, exercises certificate and invitation errors, restarts the services and revokes access.
 
 ## Find a speaker on the LAN
 

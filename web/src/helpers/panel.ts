@@ -1,5 +1,5 @@
 import { createContext, createEffect, createSignal, onSettled, useContext } from "solid-js";
-import { ApiError, api, apiOperation, type Access, type DeviceCapabilities, type Message, type Settings, type Snapshot } from "./api";
+import { ApiError, api, apiOperation, type Access, type NodeCapabilities, type Message, type Settings, type Snapshot } from "./api";
 import { initialLanguage, words, type Language } from "./words";
 import { createProviderReadiness, voiceCapabilities, wakeReady } from "./readiness";
 import { readPinnedPlugins } from "./plugins";
@@ -8,7 +8,15 @@ export function createPanel() {
   const [pinnedPlugins, setPinnedPlugins] = createSignal(readPinnedPlugins());
   const [language, setLanguage] = createSignal<Language>(initialLanguage());
   const [access, setAccess] = createSignal<Access>();
-  const [device, setDevice] = createSignal<DeviceCapabilities>();
+  const [node, setNode] = createSignal<NodeCapabilities>();
+  const device = () => {
+    const current = node();
+    return current?.role === "server" ? undefined : current;
+  };
+  const serverProfile = () => {
+    const current = node();
+    return current?.role === "server" ? current : undefined;
+  };
   const [snapshot, setSnapshot] = createSignal<Snapshot>();
   const [chatDraft, setChatDraft] = createSignal<Message>();
   const [draftMessage, setDraftMessage] = createSignal("");
@@ -24,6 +32,7 @@ export function createPanel() {
   const t = () => words[language()];
   const providerReadiness = createProviderReadiness(snapshot, reachable);
   const builtinProvider = () => device()?.provider_configuration === "builtin";
+  const server = () => !!serverProfile();
   const passwordTimeout = () => builtinProvider() ? 150_000 : 10_000;
   const stageIssue = (stage: Parameters<typeof providerReadiness.stageIssue>[0]) =>
     builtinProvider()
@@ -34,7 +43,7 @@ export function createPanel() {
   let profileRefresh = 0;
   let retryDelay = 1000;
   let generation = 0;
-  let updates: DeviceCapabilities["panel_updates"] | undefined;
+  let updates: NodeCapabilities["panel_updates"] | undefined;
 
   function updateAccess(state: Access) {
     setAccess(state);
@@ -109,9 +118,9 @@ export function createPanel() {
   }
 
   async function detectProfile(current: number, connecting: boolean) {
-    let profile: DeviceCapabilities | undefined;
+    let profile: NodeCapabilities | undefined;
     try {
-      profile = await api<DeviceCapabilities>("capabilities");
+      profile = await api<NodeCapabilities>("capabilities");
     } catch (reason) {
       if (generation !== current) return;
       if (!(reason instanceof ApiError && reason.code === "not_found")) {
@@ -122,7 +131,7 @@ export function createPanel() {
     }
     if (generation !== current) return;
     const mode = profile?.panel_updates ?? "events";
-    setDevice(profile);
+    setNode(profile);
     const changed = mode !== updates;
     updates = mode;
     if (connecting) startUpdates(current);
@@ -133,13 +142,13 @@ export function createPanel() {
   async function poll(current: number, refreshAccess = false) {
     try {
       let authorized = access()?.authorized;
-      if (refreshAccess || !authorized) {
+      if (refreshAccess || !authorized || server()) {
         const next = await api<Access>("access");
         if (generation !== current) return;
         authorized = next.authorized;
         updateAccess(next);
       }
-      if (authorized) {
+      if (authorized && !server()) {
         const next = await api<Snapshot>("state");
         if (generation !== current) return;
         setSnapshot(next);
@@ -155,7 +164,7 @@ export function createPanel() {
         return;
       }
     }
-    if (generation === current) retry = window.setTimeout(() => void poll(current), 1000);
+    if (generation === current) retry = window.setTimeout(() => void poll(current), server() ? 5000 : 1000);
   }
 
   onSettled(() => {
@@ -242,6 +251,8 @@ export function createPanel() {
       setPinnedPlugins(next);
       try { localStorage.setItem("goodwin-pinned-plugins", JSON.stringify(next)); } catch { /* Keep this session's choice. */ }
     },
+    server, manageHomes: () => serverProfile()?.manage_homes === true,
+    canPair: () => device()?.home_server_pairing === true,
     stageIssue, updateProviderSettings: providerReadiness.updateProviderSettings, builtinProvider,
     pluginPackages: () => device()?.plugin_packages ?? !builtinProvider(),
     hasWakeRuntime: () => Boolean(device()?.wake_runtimes.length),

@@ -157,6 +157,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
 dependencies = [
  "axum-core",
+ "base64 0.22.1",
  "bytes",
  "form_urlencoded",
  "futures-util",
@@ -175,8 +176,10 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "serde_urlencoded",
+ "sha1",
  "sync_wrapper",
  "tokio",
+ "tokio-tungstenite 0.29.0",
  "tower",
  "tower-layer",
  "tower-service",
@@ -201,6 +204,12 @@ dependencies = [
  "tower-service",
  "tracing",
 ]
+
+[[package]]
+name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
 name = "base64"
@@ -1231,7 +1240,7 @@ name = "goodwin"
 version = "0.8.0"
 dependencies = [
  "axum",
- "base64",
+ "base64 0.23.1",
  "blake2",
  "embuild",
  "esp-idf-svc",
@@ -1263,7 +1272,7 @@ dependencies = [
  "time",
  "tokio",
  "tokio-rustls",
- "tokio-tungstenite",
+ "tokio-tungstenite 0.28.0",
  "tract-onnx",
  "url",
  "wasmparser",
@@ -1288,7 +1297,7 @@ version = "0.1.0"
 name = "goodwin-gemini-live"
 version = "0.2.0"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "goodwin-error",
  "goodwin-plugin",
  "goodwin-realtime",
@@ -1328,7 +1337,7 @@ name = "goodwin-openai-compatible"
 version = "0.3.1"
 dependencies = [
  "axum",
- "base64",
+ "base64 0.23.1",
  "goodwin-error",
  "goodwin-plugin",
  "reqwest",
@@ -1364,7 +1373,7 @@ dependencies = [
 name = "goodwin-realtime"
 version = "0.1.0"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "goodwin-error",
  "goodwin-plugin",
  "serde_json",
@@ -1374,10 +1383,16 @@ dependencies = [
 name = "goodwin-server"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "base64 0.23.1",
  "futures-util",
  "getrandom 0.4.3",
  "goodwin-error",
+ "hotpath",
+ "hyper",
+ "hyper-util",
  "mdns-sd",
+ "phc",
  "rcgen",
  "ring",
  "rusqlite",
@@ -1387,7 +1402,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-rustls",
- "tokio-tungstenite",
+ "tokio-tungstenite 0.28.0",
 ]
 
 [[package]]
@@ -1395,7 +1410,7 @@ name = "goodwin-spotify"
 version = "0.2.4"
 dependencies = [
  "axum",
- "base64",
+ "base64 0.23.1",
  "futures-util",
  "goodwin-error",
  "goodwin-plugin",
@@ -1405,7 +1420,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
- "tokio-tungstenite",
+ "tokio-tungstenite 0.28.0",
  "url",
  "webpki-roots 1.0.12",
 ]
@@ -1427,7 +1442,7 @@ dependencies = [
 name = "goodwin-vpn"
 version = "0.1.0"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "flate2",
  "goodwin-error",
  "goodwin-plugin",
@@ -1447,7 +1462,7 @@ dependencies = [
 name = "goodwin-wake-dataset"
 version = "0.1.2"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "goodwin-error",
  "goodwin-plugin",
  "serde",
@@ -1681,7 +1696,7 @@ version = "0.1.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ddc03d96684f9226b8a787cdb71488417b53ab5ea8fdb1dac946cb9431cc8bff"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "bytes",
  "futures-channel",
  "futures-util",
@@ -2490,7 +2505,7 @@ version = "4.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d354a98a3d1251555de99e8fdd8afda05573c31b82f59063a7b0a29b5527f120"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "serde_core",
 ]
 
@@ -2905,7 +2920,7 @@ version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "bytes",
  "futures-channel",
  "futures-core",
@@ -3744,8 +3759,20 @@ dependencies = [
  "rustls-pki-types",
  "tokio",
  "tokio-rustls",
- "tungstenite",
+ "tungstenite 0.28.0",
  "webpki-roots 0.26.11",
+]
+
+[[package]]
+name = "tokio-tungstenite"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f72a05e828585856dacd553fba484c242c46e391fb0e58917c942ee9202915c"
+dependencies = [
+ "futures-util",
+ "log",
+ "tokio",
+ "tungstenite 0.29.0",
 ]
 
 [[package]]
@@ -4064,6 +4091,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tungstenite"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c01152af293afb9c7c2a57e4b559c5620b421f6d133261c60dd2d0cdb38e6b8"
+dependencies = [
+ "bytes",
+ "data-encoding",
+ "http",
+ "httparse",
+ "log",
+ "rand 0.9.5",
+ "sha1",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4129,7 +4172,7 @@ version = "3.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ac5cecf619ca81f66a96482db09687c9f7465af65f4300a8c30cca05bd5a59d"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "log",
  "percent-encoding",
  "rustls",
@@ -4145,7 +4188,7 @@ version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "622dce33c252115466d83f63e9744a18f12b4406aae51a01c15ad8fcf1185eb3"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "http",
  "httparse",
  "log",

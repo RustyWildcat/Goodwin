@@ -1,3 +1,14 @@
+mod panel;
+#[path = "../../shared/panel_http.rs"]
+mod panel_http;
+#[path = "../../src/password.rs"]
+mod password;
+mod panel_core {
+    include!("../../shared/password_inputs.rs");
+    include!("../../shared/panel_origin.rs");
+    include!("../../shared/panel_assets.rs");
+}
+
 mod directory;
 mod discovery;
 mod protocol;

@@ -1,6 +1,6 @@
 use std::{env, fs, net::SocketAddr, path::PathBuf};
 mod discovery;
-mod home_server;
+pub(crate) mod home_server;
 
 use goodwin_error::{Context, Result, bail, ensure};
 use goodwin_plugin::provider::{Capability, MAX_RECORDING_BYTES};
@@ -184,7 +184,13 @@ async fn serve(dir: PathBuf, address: SocketAddr) -> Result<()> {
     let app = App::new(dir, config, Player::new(), gain);
     let listener = tokio::net::TcpListener::bind(address).await?;
     app.plugins.restore().await;
-    let home_connection = tokio::spawn(home_server::run(app.dir.clone(), app.plugins.clone()));
+    let home_app = app.clone();
+    let home_connection = tokio::spawn(async move {
+        home_app
+            .home_connection
+            .supervise(home_app.dir.clone(), home_app.plugins.clone())
+            .await;
+    });
     let address = listener.local_addr()?;
     let advertisement = discovery::advertise(&app.dir, address).unwrap_or_else(|error| {
         log::warn!("Speaker discovery unavailable: {error:#}");

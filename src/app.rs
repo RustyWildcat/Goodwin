@@ -119,6 +119,7 @@ pub struct App {
     pub player: Player,
     pub(crate) indicators: Indicators,
     pub plugins: Plugins,
+    pub(crate) home_connection: crate::platform::linux::home_server::HomeConnection,
     pub(crate) default_microphone_gain: f32,
     pub(crate) wake_models: WakeModels,
 }
@@ -183,6 +184,7 @@ impl App {
             player,
             indicators: Indicators::new(),
             plugins,
+            home_connection: Default::default(),
             default_microphone_gain,
             wake_models,
         })

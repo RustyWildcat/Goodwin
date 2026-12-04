@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, onSettled, Show, type ParentPro
 import { createDraftProtection, DraftProtectionContext } from "../helpers/drafts";
 import { createPanel, PanelContext, usePanel } from "../helpers/panel";
 import { pluginLandingPage, pluginPagePath } from "../helpers/plugins";
+import { ServerHomes } from "../pages/server/ServerHomes";
 import { LoginPage } from "../pages/login/LoginPage";
 import { pluginsPath } from "../router";
 import { settingsPath, settingsSectionPath } from "../pages/settings/sections";
@@ -38,6 +39,10 @@ function PanelShell(props: ParentProps) {
       links.push({ href, title, icon, primary, current: path === href ? "page" : containsPage ? "location" : undefined });
     }
 
+    if (panel.server()) {
+      if (panel.manageHomes()) link("/", t.homeControl.homes, "house", true);
+      return links;
+    }
     link("/", t.now.title, "house", true);
     for (const id of panel.pinnedPlugins()) {
       const plugin = panel.snapshot()?.plugins.find(item => item.id === id);
@@ -88,7 +93,7 @@ function PanelShell(props: ParentProps) {
           <nav class={styles.navigation} aria-label={panel.t().nav}><NavigationLinks items={items()} /></nav>
         </aside>
       </Show>
-      <main ref={main} id="panel-content" class={styles.main} tabindex={-1}>{props.children}</main>
+      <main ref={main} id="panel-content" class={styles.main} tabindex={-1}><Show when={panel.server()} fallback={props.children}><Show when={panel.manageHomes()}><ServerHomes /></Show></Show></main>
       <Show when={mobile()}>
         <MobileNavigation items={items()} pathname={pathname()} onSignOut={signOut} />
       </Show>
@@ -141,7 +146,7 @@ function PanelOptions(props: { onSignOut: () => void }) {
       <Icon name="settings" />
     </Button>
     <div id="panel-menu" class={styles.menu} hidden={!menuOpen()}>
-      <a class={styles.menuItem} href={settingsSectionPath("panel")} onClick={closeMenu}>{panel.t().panelPreferencesDescription}</a>
+      <Show when={!panel.server()}><a class={styles.menuItem} href={settingsSectionPath("panel")} onClick={closeMenu}>{panel.t().panelPreferencesDescription}</a></Show>
       <Show when={panel.access()?.protected}>
         <Button class={styles.menuItem} variant="quiet" type="button" disabled={panel.pending()} onClick={() => {
           dismissMenu();

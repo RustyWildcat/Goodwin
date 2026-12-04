@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::{
     net::TcpStream,
+    sync::{Mutex, watch},
     time::{sleep, timeout},
 };
 use tokio_rustls::{TlsConnector, client::TlsStream};
@@ -59,6 +60,9 @@ impl Endpoint {
             "Expected wss://hostname[:port]/"
         );
         let mut roots = RootCertStore::empty();
+        if ca.is_empty() {
+            roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        }
         for cert in CertificateDer::pem_slice_iter(ca.as_bytes()) {
             roots.add(cert?)?;
         }
@@ -83,7 +87,8 @@ impl Endpoint {
             let tls = self
                 .tls
                 .connect(ServerName::try_from(host.to_owned())?, tcp)
-                .await?;
+                .await
+                .context("home_server_tls")?;
             let config = WebSocketConfig::default()
                 .max_message_size(Some(MAX_FRAME))
                 .max_frame_size(Some(MAX_FRAME))
@@ -125,7 +130,7 @@ pub(super) async fn pair(
         !home.is_empty() && !invite.is_empty(),
         "Enter a home ID and invitation"
     );
-    let endpoint = Endpoint::new(url, &ca)?;
+    let endpoint = Endpoint::new(url, &ca).context("home_server_trust")?;
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
     let mut socket = endpoint.connect().await?;
     let reply = exchange(
@@ -158,32 +163,102 @@ pub(super) async fn pair(
     Ok(())
 }
 
-pub(super) async fn run(dir: PathBuf, plugins: Plugins) {
+#[derive(Default)]
+pub(crate) struct HomeConnection {
+    pairing: Mutex<()>,
+    reload: watch::Sender<()>,
+    status: watch::Sender<LinkStatus>,
+}
+
+#[derive(Default, Clone, Serialize)]
+pub(crate) struct LinkStatus {
+    url: Option<String>,
+    home: Option<String>,
+    state: LinkState,
+}
+
+#[derive(Default, Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum LinkState {
+    #[default]
+    Unpaired,
+    Connecting,
+    Online,
+    Offline,
+    Revoked,
+    Invalid,
+}
+
+impl HomeConnection {
+    pub(crate) fn status(&self) -> LinkStatus {
+        self.status.borrow().clone()
+    }
+
+    pub(crate) async fn enroll(
+        &self,
+        dir: &Path,
+        url: &str,
+        home: &str,
+        ca: String,
+        code: &str,
+    ) -> Result<()> {
+        let _lock = self.pairing.lock().await;
+        pair(dir, url, home, ca, code).await?;
+        self.reload.send_replace(());
+        Ok(())
+    }
+
+    pub(crate) async fn supervise(&self, dir: PathBuf, plugins: Plugins) {
+        let mut reload = self.reload.subscribe();
+        loop {
+            tokio::select! {
+                biased;
+                _ = reload.changed() => {}
+                () = run(dir.clone(), plugins.clone(), self.status.clone()) => {
+                    // With no binding or a revoked credential, wait for a successful pairing.
+                    let _ = reload.changed().await;
+                }
+            }
+        }
+    }
+}
+
+async fn run(dir: PathBuf, plugins: Plugins, status: watch::Sender<LinkStatus>) {
     let file = match fs::File::open(dir.join(FILE)) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return,
         Err(_) => {
+            status.send_modify(|s| s.state = LinkState::Invalid);
             log::warn!("Could not open home server enrollment");
             return;
         }
     };
     let Ok(enrollment) = serde_json::from_reader::<_, Enrollment>(file) else {
+        status.send_modify(|s| s.state = LinkState::Invalid);
         log::warn!("Unreadable home server enrollment");
         return;
     };
+    status.send_replace(LinkStatus {
+        url: Some(enrollment.url.clone()),
+        home: Some(enrollment.home.clone()),
+        state: LinkState::Connecting,
+    });
     let Ok(endpoint) = Endpoint::new(&enrollment.url, &enrollment.ca) else {
+        status.send_modify(|s| s.state = LinkState::Invalid);
         log::warn!("Invalid home server address or trust configuration");
         return;
     };
     let mut delay = Duration::from_secs(1);
     loop {
-        if session(&endpoint, &enrollment, &plugins, &mut delay)
+        if session(&endpoint, &enrollment, &plugins, &mut delay, &status)
             .await
             .is_ok()
         {
+            status.send_modify(|s| s.state = LinkState::Revoked);
             log::warn!("Home server rejected the Station credential. Pair again to resume.");
             return;
         }
+        status.send_modify(|s| s.state = LinkState::Offline);
         log::debug!("Home server disconnected. Retrying in {}s", delay.as_secs());
         sleep(delay).await;
         delay = (delay * 2).min(Duration::from_secs(60));
@@ -196,6 +271,7 @@ async fn session(
     enrollment: &Enrollment,
     plugins: &Plugins,
     delay: &mut Duration,
+    status: &watch::Sender<LinkStatus>,
 ) -> Result<()> {
     let mut socket = endpoint.connect().await?;
     let welcome = exchange(
@@ -246,6 +322,7 @@ async fn session(
                     && ack["applied"] == true,
                 "Inventory rejected"
             );
+            status.send_modify(|s| s.state = LinkState::Online);
             previous = Some(packages);
             *delay = Duration::from_secs(1);
         }
