@@ -4,7 +4,7 @@
 
 ### English
 
-- The [Station compatibility matrix](guides/station-compatibility.md) lists the available package, tested firmware, audio routes and results on emulated and physical devices.
+- The [Station compatibility matrix](guides/station-compatibility.md) lists the available package, kernel architectures, audio routes and results on emulated and physical devices.
 - Goodwin Server can run transcription, chat and speech synthesis for paired Stations using each home's OpenAI-compatible connections and models. Replies support streaming PCM, and stopping speech leaves concurrent text requests running.
 - Paired Stations can send voice requests to a configured home server PCM worker. Each speaker plays its own reply and can interrupt it locally while conversations in other rooms continue.
 - Goodwin Server gives each Companion phone a revocable sign-in. Users can select a home they belong to and list its rooms and speakers. Administrators can remove a phone's access while other devices stay signed in.
@@ -35,7 +35,7 @@
 
 ### Русский
 
-- В [матрице совместимости Станций](guides/station-compatibility.md) указаны доступный пакет, проверенные прошивки, аудиоустройства и результаты запусков в эмуляторе и на физических устройствах.
+- В [матрице совместимости Станций](guides/station-compatibility.md) указаны доступный пакет, архитектуры ядра, аудиоустройства и результаты запусков в эмуляторе и на физических устройствах.
 - Goodwin Server может распознавать речь, генерировать и озвучивать ответы для привязанных колонок. У каждого дома свои подключения и модели для трёх этапов. Поддерживается потоковый звук, а прерывание голосового ответа сохраняет параллельный текстовый запрос.
 - Привязанные Станции могут отправлять голосовые запросы обработчику PCM на домашнем сервере. Каждая колонка воспроизводит свой ответ. Его можно перебить голосом, пока в другой комнате продолжается разговор.
 - В Goodwin Server у каждого телефона Companion появился отдельный доступ. Пользователь может выбрать доступный ему дом и получить список его комнат и колонок. Администратор может отозвать доступ одного телефона, сохранив сеансы на других устройствах.
