@@ -12,10 +12,28 @@ export interface PluginContext {
   setNowActive?: (active: boolean) => void;
 }
 
-interface Module {
+export interface PluginModule {
   default?: Component<PluginContext>;
   NowCard?: Component<PluginContext>;
   mount?: (container: HTMLElement, context: PluginContext) => void | (() => void);
+}
+
+type PluginLoader = typeof loadPlugin;
+let companionLoader: PluginLoader | undefined;
+
+export function useCompanionPlugins(loader: PluginLoader) {
+  companionLoader = loader;
+}
+
+export function mountPluginModule(module: PluginModule, container: HTMLElement, context: PluginContext,
+  failed: () => void, view: "page" | "now") {
+  const Page = view === "now" ? module.NowCard : module.default;
+  if (view === "page" && typeof module.mount === "function") return module.mount(container, context);
+  if (typeof Page === "function") return render(() => createComponent(Errored, {
+    fallback: () => { failed(); return null; },
+    get children() { return createComponent(Page, context); },
+  }), container);
+  failed();
 }
 
 export function pluginPagePath(id: string, path: string) {
@@ -39,30 +57,31 @@ export function pluginSettingsPath(id: string) {
   return `/plugins/${id}/settings`;
 }
 
-export function loadPlugin(plugin: Plugin, container: HTMLElement, context: PluginContext, failed: () => void, view: "page" | "now" = "page") {
+export function loadPlugin(plugin: Plugin, container: HTMLElement, context: PluginContext, failed: () => void, view: "page" | "now" = "page", options?: { ready: () => void; attempt: number }) {
+  if (companionLoader) return companionLoader(plugin, container, context, failed, view, options);
   const base = `/plugin-assets/${plugin.id}/${plugin.revision}/`;
   const web = plugin.web!;
   let mounted: void | (() => void);
   let stopped = false;
-  const styles = web.styles.map(path => {
+  let broken = false;
+  const reportFailure = () => {
+    broken = true;
+    if (!stopped) failed();
+  };
+  const styles = (web.styles ?? []).map(path => {
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = base + path;
     document.head.append(link);
     return link;
   });
-  void import(/* @vite-ignore */ base + web.entry).then((module: Module) => {
+  const entry = new URL(base + web.entry, location.origin);
+  if (options?.attempt) entry.searchParams.set("retry", String(options.attempt));
+  void import(/* @vite-ignore */ entry.href).then((module: PluginModule) => {
     if (stopped) return;
-    const Page = view === "now" ? module.NowCard : module.default;
-    if (view === "page" && typeof module.mount === "function") mounted = module.mount(container, context);
-    else if (typeof Page === "function") mounted = render(() => createComponent(Errored, {
-      fallback: () => { failed(); return null; },
-      get children() { return createComponent(Page, context); },
-    }), container);
-    else failed();
-  }).catch(() => {
-    if (!stopped) failed();
-  });
+    mounted = mountPluginModule(module, container, context, reportFailure, view);
+    if (!stopped && !broken) options?.ready();
+  }).catch(reportFailure);
 
   return () => {
     stopped = true;

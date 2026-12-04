@@ -1,0 +1,23 @@
+:host { display: block; min-width: 0; }
+article {
+  box-sizing: border-box;
+  width: min(89%, 540px);
+  padding: 12px 14px;
+  background: var(--gw-color-paper);
+  border: 1px solid var(--gw-color-border);
+  border-radius: var(--gw-radius);
+  color: var(--gw-color-text);
+  overflow-wrap: anywhere;
+}
+:host([from="user"]) article {
+  margin-inline-start: auto;
+  background: var(--gw-color-pressed);
+  border-color: transparent;
+}
+header {
+  margin-bottom: 4px;
+  font-size: .8125rem;
+  line-height: 1.25rem;
+  color: var(--gw-color-muted);
+}
+.body { white-space: pre-wrap; line-height: 1.5; }

@@ -1,3 +1,4 @@
+import { createActionConfirmation } from "../../../web/src/components/ui-kit/confirmAction";
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import type { PluginContext } from "../../../web/src/helpers/plugins";
 import { words } from "./words";
@@ -22,6 +23,7 @@ const hasControl = (value: string) => /\p{Cc}/u.test(value.trim());
 
 export default function MemoryPage({ language, request, protectDraft }: PluginContext) {
   const t = words[language];
+  const confirmAction = createActionConfirmation();
   const [subject, setSubject] = createSignal<Subject>("user");
   const [profile, setProfile] = createSignal<Profile>();
   const [draft, setDraft] = createSignal<Draft | null>(null);
@@ -62,8 +64,8 @@ export default function MemoryPage({ language, request, protectDraft }: PluginCo
   onCleanup(() => { active = false; document.removeEventListener("visibilitychange", visible); release(); });
   void refresh("user");
 
-  function choose(owner: Subject) {
-    if (subject() === owner || busy() || (dirty() && !window.confirm(t.discard))) return;
+  async function choose(owner: Subject) {
+    if (subject() === owner || busy() || (dirty() && !await confirmAction(t.discard, language === "ru" ? "Отбросить изменения" : "Discard changes", t.cancel))) return;
     setSubject(owner); setDraft(null); setProfile(undefined); setError(""); setNotice(""); setLoadError(false);
     void refresh(owner);
   }
@@ -117,15 +119,12 @@ export default function MemoryPage({ language, request, protectDraft }: PluginCo
   }
 
   return <section class="memory-page">
-    <div class="memory-toolbar">
-      <div class="memory-profiles" role="group" aria-label={t.profiles}>
-        <For each={["user", "assistant"] as Subject[]}>{owner =>
-          <button type="button" aria-pressed={subject() === owner ? "true" : "false"} disabled={busy()} onClick={() => choose(owner)}>{t[owner]}</button>
-        }</For>
-      </div>
-      <button type="button" ref={el => { addButton = el; }} class="gw-button" data-variant="primary"
-        disabled={!profile() || busy() || !!draft() || full()} onClick={e => edit(null, e.currentTarget)}>{t.add}</button>
-    </div>
+    <gw-field class="gw-field"><label for="memory-profile" class="gw-field-label">{t.profiles}</label>
+      <select id="memory-profile" class="gw-control" disabled={busy()} value={subject()} onChange={event => {
+        choose(event.currentTarget.value === "assistant" ? "assistant" : "user");
+        event.currentTarget.value = subject();
+      }}><option value="user">{t.user}</option><option value="assistant">{t.assistant}</option></select>
+    </gw-field>
 
     <Show when={draft()}>{d => <form class="memory-editor" onSubmit={submit}>
       <h2>{d().original ? t.editFact : t.newFact}</h2>
@@ -158,18 +157,20 @@ export default function MemoryPage({ language, request, protectDraft }: PluginCo
     <Show when={loadError()}><p role="alert" class="gw-inline-error">{t.unavailable}</p></Show>
     <Show when={!draft() && error()}><p role="alert" class="gw-inline-error">{error()}</p></Show>
     <Show when={profile()}>{p => <Show when={p().facts.length} fallback={
-      <p class="gw-empty-state">{subject() === "user" ? t.emptyUser : t.emptyAssistant}</p>
+      <gw-empty-state class="gw-empty-state">{subject() === "user" ? t.emptyUser : t.emptyAssistant}</gw-empty-state>
     }>
       <ul class="memory-list"><For each={p().facts} keyed={f => f.key}>{f => <li>
         <div class="memory-record"><p>{f().fact}</p><Show when={f().topics}><small>{f().topics}</small></Show></div>
         <div class="memory-actions">
           <button type="button" class="gw-button" data-variant="quiet" disabled={!!draft() || busy()} onClick={e => edit(f(), e.currentTarget)}>{t.edit}</button>
-          <button type="button" class="gw-button memory-delete" data-variant="quiet" disabled={!!draft() || busy()} onClick={() => {
+          <button type="button" class="gw-button memory-delete" data-variant="quiet" disabled={!!draft() || busy()} onClick={async () => {
             const fact = f();
-            if (window.confirm(t.confirmDelete(fact.fact))) void change("DELETE", fact.key, { previous: fact });
+            if (await confirmAction(t.confirmDelete(fact.fact), t.remove, t.cancel)) void change("DELETE", fact.key, { previous: fact });
           }}>{t.remove}</button>
         </div>
       </li>}</For></ul>
     </Show>}</Show>
+    <Show when={!draft()}><button type="button" ref={el => { addButton = el; }} class="gw-button memory-add" data-variant="primary"
+      disabled={!profile() || busy() || full()} onClick={e => edit(null, e.currentTarget)}>{t.add}</button></Show>
   </section>;
 }

@@ -20,7 +20,4 @@
   font-weight: 610;
 }
 
-.hint, .saved, .error { font-size: .86rem; font-weight: 450; }
-.hint { color: var(--muted); }
-.saved { color: var(--accent); }
-.error { color: var(--danger); }
+.hint { color: var(--muted); font-size: .86rem; font-weight: 450; }

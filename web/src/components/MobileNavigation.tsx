@@ -15,7 +15,7 @@ export interface NavigationItem {
 export function NavigationLinks(props: { items: NavigationItem[] }) {
   return <For each={props.items} keyed={item => item.href}>{item =>
     <a href={item().href} aria-current={item().current}>
-      <Icon name={item().icon} /><span>{item().title}</span>
+      <Icon name={item().icon} /><span>{item().title}</span><gw-nav-marker aria-hidden="true" />
     </a>
   }</For>;
 }
@@ -34,12 +34,13 @@ export function MobileNavigation(props: { items: NavigationItem[]; pathname: str
       <button type="button" aria-haspopup="dialog" aria-controls="mobile-menu" aria-expanded={open() ? "true" : "false"}
         aria-current={secondary().some(item => item.current) ? "location" : undefined}
         onClick={() => { sheet.showModal(); setOpen(true); }}>
-        <Icon name="menu" /><span>{panel.t().menuButton}</span>
+        <Icon name="menu" /><span>{panel.t().menuButton}</span><gw-nav-marker aria-hidden="true" />
       </button>
     </nav>
     <dialog id="mobile-menu" ref={sheet} class={styles.sheet} aria-labelledby="mobile-menu-title"
       onClose={() => setOpen(false)} onClick={event => { if (event.target === sheet) sheet.close(); }}>
       <div class={styles.sheetContent}>
+        <gw-sheet-handle aria-hidden="true" />
         <header class={styles.sheetHeader}>
           <h2 id="mobile-menu-title"><SymbolMark />{panel.t().menuButton}</h2>
           <button type="button" aria-label={panel.t().close} onClick={() => sheet.close()}><Icon name="close" /></button>

@@ -115,8 +115,10 @@ export default function VpnPage(ctx: PluginContext) {
   }
   void update("GET");
   return <section class="gw-stack">
-    <p role="status">{active() === undefined ? (busy() ? words.loading : "") : unreachable() ? words.unreachable : active() ? words.enabled : words.disabled}</p>
-    <Show when={pending()}><p role="status">{checking() ? words.checking : words.pending}</p></Show>
+    <Show when={active() !== undefined || busy()}><gw-status class="gw-status" role="status" tone={active() === undefined ? "pending" : unreachable() ? "error" : active() ? "success" : "neutral"}>
+      {active() === undefined ? words.loading : unreachable() ? words.unreachable : active() ? words.enabled : words.disabled}
+    </gw-status></Show>
+    <Show when={pending()}><gw-status class="gw-status" tone="pending" role="status">{checking() ? words.checking : words.pending}</gw-status></Show>
     <Show when={error()}><InlineError>{error()}</InlineError></Show>
     <Show when={active() === undefined && !busy()}>
       <button class="gw-button" type="button" onClick={() => void update("GET")}>{words.retry}</button>

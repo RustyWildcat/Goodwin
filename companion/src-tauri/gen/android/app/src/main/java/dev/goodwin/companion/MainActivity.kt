@@ -1,0 +1,38 @@
+package dev.goodwin.companion
+
+import android.net.Uri
+import android.os.Bundle
+import android.view.View
+import android.webkit.WebView
+import androidx.activity.enableEdgeToEdge
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+
+class MainActivity : TauriActivity() {
+  override fun onWebViewHistoryChanged(webView: WebView) {
+    super.onWebViewHistoryChanged(webView)
+    val page = Uri.parse(webView.url ?: return)
+    if (page.host == "tauri.localhost" && page.path == "/" && webView.canGoBack()) {
+      // Returning to profiles ends the previous device's navigation history.
+      webView.clearHistory()
+    }
+  }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    enableEdgeToEdge()
+    super.onCreate(savedInstanceState)
+
+    val content = findViewById<View>(android.R.id.content)
+    val safeArea = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+    ViewCompat.setOnApplyWindowInsetsListener(content) { view, windowInsets ->
+      val insets = windowInsets.getInsets(safeArea)
+      view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+      // The WebView still needs keyboard insets, even though the container handles the safe area.
+      WindowInsetsCompat.Builder(windowInsets)
+        .setInsets(safeArea, Insets.NONE)
+        .build()
+    }
+    ViewCompat.requestApplyInsets(content)
+  }
+}

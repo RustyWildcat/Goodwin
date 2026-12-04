@@ -1,8 +1,10 @@
 import { createMemo, createSignal, onSettled, Show } from "solid-js";
 import { Button } from "../../../components/ui-kit/Button";
 import { Field } from "../../../components/ui-kit/Field";
-import { InlineError } from "../../../components/ui-kit/Feedback";
+import { InlineError, StatusIndicator } from "../../../components/ui-kit/Feedback";
+import { Disclosure } from "../../../components/ui-kit/Disclosure";
 import { api, ApiError } from "../../../helpers/api";
+import { takeCompanionInvitation } from "../../../helpers/companion-panel";
 import { usePanel } from "../../../helpers/panel";
 import { errorLabel } from "../../../helpers/words";
 import { settingsSectionPath } from "../sections";
@@ -24,11 +26,44 @@ export function HomeServerPairing() {
   const panel = usePanel();
   const t = () => panel.t().homeControl;
   const [status, setStatus] = createSignal<Status>();
+  const [unreachable, setUnreachable] = createSignal(false);
   const [raw, setRaw] = createSignal("");
   const [ca, setCa] = createSignal("");
   const [error, setError] = createSignal("");
   const [pending, setPending] = createSignal(false);
+  const [received, setReceived] = createSignal(false);
   const invitation = createMemo(() => parseInvitation(raw()));
+
+  onSettled(() => {
+    const companion = takeCompanionInvitation();
+    if (companion) {
+      setRaw(JSON.stringify(companion.invitation)); setCa(companion.certificate); setReceived(true);
+      return;
+    }
+    const sender = window.opener;
+    const params = new URLSearchParams(location.hash.slice(1));
+    const token = params.get("transfer");
+    const origin = params.get("from");
+    if (!sender || !token || !/^[a-f0-9]{32}$/.test(token) || !origin) return;
+    try {
+      const peer = new URL(origin);
+      if (!["http:", "https:"].includes(peer.protocol) || peer.origin !== origin) return;
+    } catch { return; }
+    const receive = (event: MessageEvent) => {
+      if (event.source !== sender || event.origin !== origin || event.data?.transfer !== token) return;
+      const issued = event.data.issued;
+      const body = JSON.stringify(issued?.invitation);
+      if (!body || !parseInvitation(body) || typeof issued.certificate !== "string" ||
+          !Number.isSafeInteger(issued.expires) || Date.now() >= issued.expires * 1000) return;
+      setRaw(body); setCa(issued.certificate); setReceived(true);
+      window.removeEventListener("message", receive);
+      window.opener = null;
+      history.replaceState(history.state, "", location.pathname + location.search);
+    };
+    window.addEventListener("message", receive);
+    sender.postMessage({ ready: token }, origin);
+    return () => window.removeEventListener("message", receive);
+  });
 
   onSettled(() => {
     let live = true;
@@ -36,9 +71,9 @@ export function HomeServerPairing() {
     async function refresh() {
       try {
         const next = await api<Status>("home-server");
-        if (live) setStatus(next);
+        if (live) { setUnreachable(false); setStatus(next); }
       } catch {
-        if (live) setStatus(undefined);
+        if (live) setUnreachable(true);
       } finally {
         if (live) timer = window.setTimeout(refresh, 1500);
       }
@@ -63,9 +98,15 @@ export function HomeServerPairing() {
     } finally { setPending(false); }
   }
 
-  return <section>
-    <p role="status">{status() ? t()[status()!.state] : panel.t().connecting} {status()?.url}</p>
+  return <section class="gw-stack">
+    <gw-surface class="gw-card" tone={unreachable() ? "error" : "subtle"}>
+      <div role="status"><StatusIndicator tone={unreachable() ? "error" : status()?.state === "online" ? "success" : !status() || status()?.state === "connecting" ? "pending" : "neutral"}>
+        {unreachable() ? panel.t().disconnected : status() ? t()[status()!.state] : panel.t().connecting}
+      </StatusIndicator></div>
+      <Show when={status()?.url}><gw-text kind="code">{status()?.url}</gw-text></Show>
+    </gw-surface>
     <Show when={panel.access()?.protected} fallback={<a href={settingsSectionPath("panel")}>{panel.t().errors.home_server_password}</a>}>
+      <Disclosure title={t().invitation} open={received() || undefined}>
       <form class="gw-stack" onSubmit={event => void connect(event)}>
         <Field label={t().invitation} error={raw() && !invitation() ? panel.t().errors.home_server_invite : undefined}>
           {attrs => <textarea {...attrs} name="invitation" rows={3} value={raw()} disabled={pending()}
@@ -81,6 +122,7 @@ export function HomeServerPairing() {
         </>}</Show>
         <Show when={error()}><InlineError>{errorLabel(panel.t(), error())}</InlineError></Show>
       </form>
+      </Disclosure>
     </Show>
   </section>;
 }

@@ -1,7 +1,7 @@
 import { createEffect, createUniqueId } from "solid-js";
 import { Button } from "./Button";
 import { InlineError } from "./Feedback";
-import styles from "./ConfirmDialog.module.css";
+import "./ConfirmDialog.css";
 
 export function ConfirmDialog(props: {
   open: boolean;
@@ -38,7 +38,7 @@ export function ConfirmDialog(props: {
     props.onClose?.();
   }
 
-  return <dialog ref={dialog} class={styles.dialog} aria-label={props.title} aria-describedby={descriptionId}
+  return <dialog ref={dialog} class="gw-confirm-dialog" aria-label={props.title} aria-describedby={descriptionId}
     onClose={closed} onKeyDown={event => {
       if (props.busy && event.key === "Escape") event.preventDefault();
     }} onCancel={event => {
@@ -48,9 +48,9 @@ export function ConfirmDialog(props: {
     <h2>{props.title}</h2>
     <p id={descriptionId}>{props.description}</p>
     {props.error && <InlineError>{props.error}</InlineError>}
-    <div class={styles.actions}>
+    <div class="gw-confirm-actions">
       <Button ref={cancelButton} type="button" autofocus disabled={props.busy} onClick={props.onCancel}>{props.cancel}</Button>
-      <Button type="button" variant="primary" class={styles.danger} disabled={props.disabled || props.busy}
+      <Button type="button" variant="danger" aria-busy={props.busy ? "true" : undefined} disabled={props.disabled || props.busy}
         onClick={props.onConfirm}>{props.confirm}</Button>
     </div>
   </dialog>;

@@ -1,0 +1,14 @@
+:host { display: inline-block; width: 18px; height: 18px; vertical-align: middle; }
+i { position: relative; display: block; width: 100%; height: 100%; }
+i::before, i::after { position: absolute; content: ""; }
+i::before { inset: 1px 2px; background: currentColor; clip-path: polygon(8% 0, 100% 50%, 8% 100%); }
+:host([command="pause"]) i::before { clip-path: none; background: linear-gradient(90deg, currentColor 34%, transparent 34% 66%, currentColor 66%); }
+:host([command^="skip_"]) i::after { top: 2px; right: 0; bottom: 2px; width: 2px; background: currentColor; }
+:host([command="skip_prev"]) i { transform: rotate(180deg); }
+:host([state="busy"]) i { transform: none; }
+:host([state="busy"]) i::before { content: none; }
+:host([state="busy"]) i::after { inset: 0; width: auto; background: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  :host([state="busy"]) i::after { animation: spin 700ms linear infinite; }
+  @keyframes spin { to { transform: rotate(1turn); } }
+}

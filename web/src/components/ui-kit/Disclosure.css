@@ -1,6 +1,6 @@
-.gw-disclosure { min-width: 0; }
+:is(.gw-disclosure, gw-disclosure > details) { min-width: 0; }
 
-.gw-disclosure > summary {
+:is(.gw-disclosure, gw-disclosure > details) > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -16,8 +16,8 @@
   overflow-wrap: anywhere;
 }
 
-.gw-disclosure > summary::-webkit-details-marker { display: none; }
-.gw-disclosure > summary::after {
+:is(.gw-disclosure, gw-disclosure > details) > summary::-webkit-details-marker { display: none; }
+:is(.gw-disclosure, gw-disclosure > details) > summary::after {
   content: "";
   flex: 0 0 8px;
   height: 8px;
@@ -27,11 +27,11 @@
   transform: rotate(45deg);
 }
 
-.gw-disclosure[open] > summary::after { transform: rotate(225deg); }
-.gw-disclosure > summary:active { background: var(--gw-color-pressed); }
+:is(.gw-disclosure, gw-disclosure > details)[open] > summary::after { transform: rotate(225deg); }
+:is(.gw-disclosure, gw-disclosure > details) > summary:active { background: var(--gw-color-pressed); }
 
 @media (hover: hover) and (pointer: fine) {
-  .gw-disclosure > summary:hover { background: var(--gw-color-hover); }
+  :is(.gw-disclosure, gw-disclosure > details) > summary:hover { background: var(--gw-color-hover); }
 }
 
 .gw-disclosure-label { display: grid; min-width: 0; gap: 2px; }

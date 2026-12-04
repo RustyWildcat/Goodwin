@@ -5,10 +5,12 @@ import { createProviderReadiness, voiceCapabilities, wakeReady } from "./readine
 import { readPinnedPlugins } from "./plugins";
 import { clearCatalogCache } from "./catalogs";
 
-export function createPanel() {
+export function createPanel(options: { profilesOnly?: boolean } = {}) {
   const [pinnedPlugins, setPinnedPlugins] = createSignal(readPinnedPlugins());
-  const [language, setLanguage] = createSignal<Language>(initialLanguage());
+  const [language, setLanguage] = createSignal<Language>(options.profilesOnly ? "ru" : initialLanguage());
   const [access, setAccess] = createSignal<Access>();
+  const [accessNotice, setAccessNotice] = createSignal<"created" | "expired">();
+  const [passwordChanged, setPasswordChanged] = createSignal(false);
   const [node, setNode] = createSignal<NodeCapabilities>();
   const device = () => {
     const current = node();
@@ -47,6 +49,8 @@ export function createPanel() {
   let updates: NodeCapabilities["panel_updates"] | undefined;
 
   function updateAccess(state: Access) {
+    if (access()?.authorized && !state.authorized && !state.setup_required) setAccessNotice("expired");
+    else if (state.authorized && accessNotice() === "expired") setAccessNotice(undefined);
     setAccess(state);
     if (!state.authorized) {
       clearCatalogCache();
@@ -102,7 +106,6 @@ export function createPanel() {
       if (events !== source) return;
       const next = JSON.parse(event.data) as Snapshot;
       applySnapshot(next);
-      setChatDraft(next.chat_draft);
     });
     source.addEventListener("chat_delta", (event: MessageEvent<string>) => {
       if (events !== source) return;
@@ -114,6 +117,7 @@ export function createPanel() {
   }
 
   function applySnapshot(next: Snapshot) {
+    setChatDraft(next.chat_draft);
     setSnapshot(previous => previous && JSON.stringify(previous.plugins) === JSON.stringify(next.plugins)
       ? { ...next, plugins: previous.plugins }
       : next);
@@ -174,6 +178,7 @@ export function createPanel() {
   }
 
   onSettled(() => {
+    if (options.profilesOnly) return;
     connect();
     const recheckAccess = () => { if (access()?.authorized === false || !reachable()) connect(true); };
     const restorePage = (event: PageTransitionEvent) => { if (event.persisted) connect(true); };
@@ -250,14 +255,22 @@ export function createPanel() {
   }
 
   return {
-    access, snapshot, chatDraft, draftMessage, setDraftMessage, reachable, pending, error, language, t, status, changeLanguage, clearError,
+    access, accessNotice, dismissAccessNotice: () => setAccessNotice(undefined),
+    passwordChanged, clearPasswordChange: () => setPasswordChanged(false),
+    snapshot, chatDraft, draftMessage, setDraftMessage, reachable, pending, error, language, t, status, changeLanguage, clearError,
     pinnedPlugins, togglePluginPin(id: string) {
       const pins = pinnedPlugins();
       const next = pins.includes(id) ? pins.filter(pin => pin !== id) : [...pins, id];
       setPinnedPlugins(next);
       try { localStorage.setItem("goodwin-pinned-plugins", JSON.stringify(next)); } catch { /* Keep this session's choice. */ }
     },
-    device, server, manageHomes: () => serverProfile()?.manage_homes === true,
+    device, server,
+    deviceLabel: () => {
+      const model = device()?.device;
+      const names: Record<string, string> = t().stationModels;
+      return model ? names[model] ?? model : t().station;
+    },
+    manageHomes: () => serverProfile()?.manage_homes === true,
     canPair: () => device()?.home_server_pairing === true,
     hasWifiSettings: () => device()?.wifi_settings ?? device()?.platform === "espidf",
     stageIssue, updateProviderSettings: providerReadiness.updateProviderSettings, builtinProvider,
@@ -288,9 +301,12 @@ export function createPanel() {
       }
     }, { voiceCancel: true }),
     setMicrophoneMuted: (muted: boolean) => action(() => api("settings/microphone", "PUT", { muted }), { microphone: true }),
-    setupPassword: (password: string, confirmation: string, mode: "setup" | "enable") =>
-      action(() => apiOperation<void>(mode === "setup" ? "setup" : "access/password", "POST", { password, confirmation }, passwordTimeout(), "auth/result"),
-        { recheckAccess: true }),
+    setupPassword: (password: string, confirmation: string, mode: "setup" | "enable" | "change") =>
+      action(async () => {
+        await apiOperation<void>(mode === "setup" ? "setup" : "access/password", mode === "change" ? "PUT" : "POST", { password, confirmation }, passwordTimeout(), "auth/result");
+        if (mode === "setup") setAccessNotice("created");
+        if (mode === "change") setPasswordChanged(true);
+      }, { recheckAccess: true }),
     openAccess: (onError?: (code: string) => void) =>
       action(() => api("access/open", "POST", {}), { recheckAccess: true, onError }),
     login: (password: string) => action(() => apiOperation<void>("login", "POST", { password }, passwordTimeout(), "auth/result"),
@@ -298,6 +314,8 @@ export function createPanel() {
     logout: () => action(async () => {
       await api("logout", "POST", {});
       updateAccess({ protected: true, authorized: false, setup_required: false });
+      setAccessNotice(undefined);
+      setPasswordChanged(false);
     }, { recheckAccess: true }),
     send: (message: string) => action(() => api("chat", "POST", { message })),
     testChat: (message: string) => action(() => api("chat", "POST", { message, test: true })),

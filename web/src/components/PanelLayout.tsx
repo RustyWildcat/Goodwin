@@ -17,9 +17,12 @@ import styles from "./PanelLayout.module.css";
 
 export function PanelLayout(props: ParentProps) {
   const panel = createPanel();
+  const location = useLocation();
   return <PanelContext value={panel}>
-    <Show when={panel.access()?.authorized} fallback={<LoginPage />}>
+    <Show when={location.pathname.replace(/\/$/, "") !== "/profiles"} fallback={props.children}>
+    <Show when={panel.access()?.authorized && panel.accessNotice() !== "created"} fallback={<LoginPage />}>
       <PanelShell>{props.children}</PanelShell>
+    </Show>
     </Show>
   </PanelContext>;
 }
@@ -41,9 +44,10 @@ function PanelShell(props: ParentProps) {
 
     if (panel.server()) {
       if (panel.manageHomes()) link("/", t.homeControl.homes, "house", true);
+      link("/profiles", t.profiles.title, "server");
       return links;
     }
-    link("/", t.now.title, "house", true);
+    link("/", t.now.title, "house", true, path === "/chat");
     for (const id of panel.pinnedPlugins()) {
       const plugin = panel.snapshot()?.plugins.find(item => item.id === id);
       const page = plugin && pluginLandingPage(plugin);
@@ -52,19 +56,22 @@ function PanelShell(props: ParentProps) {
     const preferences = settingsSectionPath("panel");
     if (panel.builtinProvider()) {
       link(assistantPath, t.embedded.provider, "sparkles");
+      link("/voice", t.voicePage, "mic");
       link(settingsSectionPath("network"), t.wifi, "wifi", true);
       link(settingsSectionPath("activation"), t.activation, "mic");
       link(settingsSectionPath("diagnostics"), t.diagnostics, "activity");
       if (mobile()) link(settingsSectionPath("update"), t.coreUpdate, "download");
     } else {
-      const stationSection = path === setupPath || path.startsWith(`${settingsPath}/`) && path !== assistantPath && path !== preferences;
-      link(stationPath, t.station, "activity", true, stationSection);
+      const stationSection = path === setupPath || path === "/voice";
+      link(stationPath, t.station, "speaker", true, stationSection);
       link(assistantPath, t.assistant, "sparkles");
     }
     if (panel.pluginPackages()) {
       const pluginSection = path.startsWith(`${pluginsPath}/`) && !links.some(item => item.href === path);
       link(pluginsPath, t.plugins.title, "plugin", false, pluginSection);
     }
+    link(settingsPath, t.settings, "settings", false, path.startsWith(`${settingsPath}/`) && !links.some(item => item.href === path));
+    link("/profiles", t.profiles.title, "server");
     if (mobile()) link(preferences, t.panelPreferencesDescription, "settings");
     return links;
   });
@@ -76,7 +83,10 @@ function PanelShell(props: ParentProps) {
     compactLayout.addEventListener("change", resize);
     return () => compactLayout.removeEventListener("change", resize);
   });
-  createEffect(() => route.pathname, () => panel.clearError());
+  createEffect(() => route.pathname, path => {
+    panel.clearError();
+    if (path.replace(/\/$/, "") !== settingsSectionPath("panel")) panel.clearPasswordChange();
+  });
 
   return <DraftProtectionContext value={drafts}>
     <div class={[styles.shell, mobile() && styles.compact]}>

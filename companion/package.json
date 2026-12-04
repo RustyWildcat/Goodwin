@@ -1,0 +1,16 @@
+{
+  "name": "goodwin-companion",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:ui": "npm --prefix ../web run build:companion",
+    "test:ui": "node --test tests/launcher.test.mjs",
+    "tauri": "tauri",
+    "android:build": "tauri android build --debug --apk --target aarch64"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "playwright-core": "^1.65.2"
+  }
+}

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import solid from "@solidjs/vite-plugin";
 import { defineConfig } from "vite";
 import { compression, defineAlgorithm } from "vite-plugin-compression2";
@@ -9,6 +10,16 @@ const runtimeName = "plugin-runtime-v1";
 export default defineConfig({
   plugins: [
     solid(),
+    {
+      name: "goodwin-font-licenses",
+      async transform(source, id) {
+        if (!id.replaceAll("\\", "/").endsWith("/src/style.css")) return;
+        const fonts = ["IBM-Plex-Mono", "Inter"];
+        const notices = await Promise.all(fonts.map(name =>
+          readFile(new URL(`../guides/design/reference/fonts/${name}-LICENSE.txt`, import.meta.url), "utf8")));
+        return "/*! @license\n" + notices.join("\n\n") + "\n*/\n" + source;
+      },
+    },
     compression({
       algorithms: [defineAlgorithm("gzip", { level: 9 })],
       include: /./,

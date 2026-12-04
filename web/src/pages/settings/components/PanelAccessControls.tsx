@@ -8,6 +8,7 @@ import { errorLabel } from "../../../helpers/words";
 export function PanelAccessControls() {
   const panel = usePanel();
   const [creating, setCreating] = createSignal(false);
+  const [changing, setChanging] = createSignal(false);
   const [confirming, setConfirming] = createSignal(false);
   const [disableError, setDisableError] = createSignal("");
   const pending = () => panel.pending() || !panel.reachable();
@@ -19,7 +20,10 @@ export function PanelAccessControls() {
 
   async function disablePassword() {
     setDisableError("");
-    if (await panel.openAccess(setDisableError)) setConfirming(false);
+    if (await panel.openAccess(setDisableError)) {
+      panel.clearPasswordChange();
+      setConfirming(false);
+    }
   }
 
   return <Show when={panel.access()?.protected} fallback={<div class="gw-stack">
@@ -31,7 +35,15 @@ export function PanelAccessControls() {
       <Button type="button" disabled={pending()} onClick={() => setCreating(false)}>{panel.t().cancel}</Button>
     </Show>
   </div>}>
-    <p>{panel.t().passwordAccess}</p>
+    <gw-surface tone="selected" class="gw-card"><gw-text kind="caption">{panel.t().panelAccess}</gw-text><p>{panel.t().passwordAccess}</p></gw-surface>
+    <Show when={changing()} fallback={<Button type="button" variant="primary" disabled={pending()} onClick={() => {
+      panel.clearError(); panel.clearPasswordChange(); setChanging(true);
+    }}>{panel.t().changePassword}</Button>}>
+      <p>{panel.t().passwordRotationHint}</p>
+      <PanelPasswordForm mode="change" onSuccess={() => { setChanging(false); }} />
+      <Button type="button" disabled={pending()} onClick={() => { panel.clearError(); setChanging(false); }}>{panel.t().cancel}</Button>
+    </Show>
+    <Show when={panel.passwordChanged()}><span role="status">{panel.t().saved}</span></Show>
     <Button type="button" disabled={pending()} onClick={() => { setDisableError(""); setConfirming(true); }}>
       {panel.t().disablePassword}
     </Button>

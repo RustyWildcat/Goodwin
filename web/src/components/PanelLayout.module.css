@@ -125,7 +125,7 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  padding: 3px max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+  gap: 4px; padding: 6px max(16px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   border-top: 1px solid var(--edge);
   background: var(--paper);
 }
@@ -159,8 +159,11 @@
   border-radius: 20px;
 }
 
-.bottomBar [aria-current] { color: var(--accent); font-weight: 700; }
-.bottomBar [aria-current] svg { background: var(--active); stroke-width: 2; }
+.bottomBar [aria-current] { color: var(--accent); background: var(--active); font-weight: 650; }
+.shell nav gw-nav-marker { display: none; }
+.bottomBar :is(a, button) { position: relative; }
+.shell .bottomBar [aria-current] gw-nav-marker { display: block; position: absolute; inset: auto auto 0; justify-self: center; }
+.bottomBar [aria-current] svg { stroke-width: 2; }
 .bottomBar :is(a, button):active { background: var(--active-soft); }
 .bottomBar :focus-visible { outline-offset: -2px; }
 
@@ -179,11 +182,11 @@
   color: var(--text);
 }
 
-.sheet::backdrop { background: rgb(18 35 27 / 38%); }
+.sheet::backdrop { background: var(--gw-dialog-scrim); }
 
 .sheetContent {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   max-height: calc(100dvh - max(12px, env(safe-area-inset-top)));
   padding: 8px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }

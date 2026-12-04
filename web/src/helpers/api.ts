@@ -9,6 +9,7 @@ export type NodeCapabilities = DeviceCapabilities | {
 
 export interface DeviceCapabilities {
   role?: "speaker";
+  version?: string;
   home_server_pairing?: boolean;
   wifi_settings?: boolean;
   activation?: string[];

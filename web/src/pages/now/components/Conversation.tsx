@@ -1,30 +1,26 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { SymbolMark } from "../../../components/Brand";
+import { Icon } from "../../../components/icons";
 import { Button } from "../../../components/ui-kit/Button";
 import { InlineError, StatusIndicator } from "../../../components/ui-kit/Feedback";
-import { Icon } from "../../../components/icons";
 import type { Message, Snapshot, SystemMessage } from "../../../helpers/api";
 import { SystemEvent } from "../SystemEvent";
 import { errorLabel, type Words } from "../../../helpers/words";
 import { EmptyConversation } from "./EmptyConversation";
 import styles from "./Conversation.module.css";
 
-function ThreadMessage(props: { entry: Message; t: Words; progress?: string; streaming: boolean }) {
-  return <article class={styles.message} data-from={props.entry.role} aria-busy={props.streaming ? "true" : "false"}>
-    <Show when={props.entry.role === "assistant"}><SymbolMark class={styles.messageMark} /></Show>
-    <div class={styles.messageContent}>
-      <div class={styles.messageMeta}>{props.entry.role === "assistant" ? "Goodwin" : props.t.you}</div>
-      <p data-streaming={props.streaming ? "true" : undefined}>{props.entry.text}</p>
-      <Show when={props.progress || props.entry.error}>
-        <div class={styles.messageFeedback}>
-          <Show when={props.progress}><StatusIndicator tone="pending">{props.progress}</StatusIndicator></Show>
-          <Show when={props.entry.error}>
-            {code => <InlineError announce={false}>{errorLabel(props.t, code())}</InlineError>}
-          </Show>
-        </div>
-      </Show>
-    </div>
-  </article>;
+function ThreadMessage(props: { entry: Message; t: Words; progress?: string; streaming: boolean; voice?: boolean }) {
+  return <gw-message class={styles.message} from={props.entry.role} aria-busy={props.streaming ? "true" : "false"}>
+    <span slot="author">{props.entry.role === "assistant" ? "Goodwin" : props.voice ? props.t.voiceAuthor : props.t.you}</span>
+    <p data-streaming={props.streaming ? "true" : undefined}>{props.entry.text}<Show when={props.streaming}><gw-caret aria-hidden="true" /></Show></p>
+    <Show when={props.progress || props.entry.error}>
+      <div slot="feedback" class={styles.messageFeedback}>
+        <Show when={props.progress}><StatusIndicator tone="pending">{props.progress}</StatusIndicator></Show>
+        <Show when={props.entry.error}>
+          {code => <InlineError announce={false}>{errorLabel(props.t, code())}</InlineError>}
+        </Show>
+      </div>
+    </Show>
+  </gw-message>;
 }
 
 export function Conversation(props: {
@@ -104,7 +100,10 @@ export function Conversation(props: {
     <div class={styles.threadArea}>
       <div class={styles.threadScroll} ref={scroll} tabindex={0} onScroll={trackScroll}>
         <div class={styles.thread} role="log" aria-label={props.t.chatHistory} aria-relevant="additions">
-          <Show when={!lastVisible()}><EmptyConversation t={props.t} snapshot={props.snapshot}
+          <Show when={!lastVisible() && !props.snapshot}>
+            <p class={styles.emptyChat} role="status">{props.reachable ? props.t.connecting : props.t.disconnected}</p>
+          </Show>
+          <Show when={!lastVisible() && props.snapshot}><EmptyConversation t={props.t} snapshot={props.snapshot}
             showExamples={Boolean(props.snapshot) && !props.disabled && !props.setupRequired && !props.draft}
             choose={text => { props.editDraft(text); composer.focus(); }}
             wakeReady={props.wakeReady} setupRequired={props.setupRequired && Boolean(props.snapshot) && props.reachable} /></Show>
@@ -112,9 +111,9 @@ export function Conversation(props: {
               const message = () => { const item = entry(); return "role" in item ? item : undefined; };
               const event = () => entry() as SystemMessage;
               return <Show when={message()} fallback={<>
-                <Show when={event().transcript}>{text => <ThreadMessage t={props.t} streaming={false}
+                <Show when={event().transcript}>{text => <ThreadMessage t={props.t} streaming={false} voice
                   entry={{ id: event().id, role: "user", text: text() }} />}</Show>
-                <div hidden={!props.showSystem}><SystemEvent event={event()} /></div>
+                <SystemEvent event={event()} showDetails={props.showSystem} />
               </>}>{item =>
                 <ThreadMessage entry={item()} t={props.t} streaming={props.draftReply?.id === item().id}
                   progress={request()?.message_id === item().id ? progress() : undefined} />
@@ -144,19 +143,19 @@ export function Conversation(props: {
         </div>
       </Show>
       <form class={styles.compose} onSubmit={(event) => { event.preventDefault(); void send(); }}>
-        <textarea ref={composer} rows={1} maxlength={2000} aria-label={props.t.draft} placeholder={props.t.draft} value={props.draft}
+        <textarea ref={composer} rows={1} maxlength={2000} placeholder={props.t.homeControl.message} value={props.draft}
+          aria-label={props.t.homeControl.message}
           aria-describedby={props.setupRequired && props.snapshot && props.reachable ? "chat-setup-hint" : undefined}
           onInput={(event) => props.editDraft(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); void send(); }
           }} />
-        <button type="submit" class={styles.send} aria-label={props.t.send} title={props.t.send}
+        <Button type="submit" variant="primary" class={styles.send} aria-busy={sending() ? "true" : "false"}
+          aria-label={props.t.send} title={props.t.send}
           disabled={props.disabled || props.setupRequired || sending() || !props.draft.trim()}>
-          <span><Icon name="send" size={17} /></span>
-        </button>
+          <Show when={!sending()}><Icon name="send" size={20} /></Show>
+        </Button>
       </form>
     </div>
   </section>;
 }
-
-

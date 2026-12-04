@@ -62,7 +62,8 @@ export function DialogueForm(props: {
             onInput={event => { setSeconds(event.currentTarget.value); setSaved(false); }} />}
         </Field>
       </Show>
-      <SaveActions labels={props.t} dirty={dirty()} saved={saved() && !dirty()} saving={props.pending && dirty()}
+      <SaveActions onCancel={() => { setMode(undefined); setSeconds(undefined); setSaved(false); }}
+        labels={props.t} dirty={dirty()} saved={saved() && !dirty()} saving={props.pending && dirty()}
         disabled={props.pending || !valid() || !dirty()} />
     </form>
   </section>;

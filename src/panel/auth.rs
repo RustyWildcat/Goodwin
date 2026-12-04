@@ -225,6 +225,21 @@ pub(super) async fn enable_password(
     set_password(panel, setup, Access::Open).await
 }
 
+pub(super) async fn change_password(
+    State(panel): State<Panel>,
+    headers: HeaderMap,
+    Json(setup): Json<SetupPassword>,
+) -> Response {
+    let previous = panel.app.configuration().access();
+    let Access::Password { hash } = &previous else {
+        return problem(StatusCode::CONFLICT, "setup_required");
+    };
+    if !has_session(&panel, &headers, hash).await {
+        return problem(StatusCode::UNAUTHORIZED, "login_required");
+    }
+    set_password(panel, setup, previous).await
+}
+
 async fn set_password(panel: Panel, setup: SetupPassword, previous: Access) -> Response {
     if panel.app.configuration().access() != previous {
         return problem(StatusCode::CONFLICT, "setup_complete");

@@ -36,8 +36,8 @@ use crate::{
 };
 
 use auth::{
-    Auth, access, enable_password, login, logout, open_access, require_owner, require_same_origin,
-    response_headers, setup_password,
+    Auth, access, change_password, enable_password, login, logout, open_access, require_owner,
+    require_same_origin, response_headers, setup_password,
 };
 use json_body::{Json, JsonDocument};
 use plugin_routes::{
@@ -91,6 +91,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/wake-models/result", post(wake_models::install_result))
         .route("/api/chat", post(chat))
         .route("/api/chat/clear", post(clear))
+        .route(
+            "/api/discovery/speakers",
+            get(crate::speaker_browser::nearby),
+        )
         .route("/api/test", post(test))
         .route("/api/test/speaker", post(test_speaker))
         .route("/api/voice/cancel", post(cancel_voice))
@@ -133,7 +137,10 @@ pub fn router(app: Arc<App>) -> Router {
         )
         .route("/api/access", get(access))
         .route("/api/access/open", post(open_access))
-        .route("/api/access/password", post(enable_password))
+        .route(
+            "/api/access/password",
+            post(enable_password).put(change_password),
+        )
         .route("/api/events", get(events::subscribe))
         .route("/api/setup", post(setup_password))
         .route("/api/login", post(login))

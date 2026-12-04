@@ -18,3 +18,9 @@
 .metric dt { color: var(--muted); font-size: .8rem; }
 .metric dd { font-size: 1.08rem; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .metric meter { display: block; width: 100%; height: 9px; margin-top: 4px; accent-color: var(--accent); }
+.version { margin: 6px 0; }
+.version .metric { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+@media (max-width: 599px) {
+  .metrics { grid-template-columns: minmax(0, 1fr); margin: 0; }
+  .metric { background: var(--gw-color-paper); }
+}

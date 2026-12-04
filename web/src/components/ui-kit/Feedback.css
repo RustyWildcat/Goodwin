@@ -13,6 +13,7 @@
 .gw-status::before {
   content: "";
   flex: 0 0 6px;
+  inline-size: 6px;
   height: 6px;
   border-radius: 50%;
   background: currentColor;
@@ -33,7 +34,30 @@
   background: var(--gw-color-danger-surface);
 }
 
+.gw-status[data-prominent] {
+  gap: 8px;
+  padding: 0;
+  background: transparent;
+  font-size: 1rem;
+}
+
+.gw-status[data-prominent]::before {
+  display: grid;
+  place-items: center;
+  flex-basis: 24px;
+  inline-size: 24px;
+  height: 24px;
+  background: var(--gw-color-paper);
+  font-size: .85rem;
+}
+
+.gw-status[data-prominent][data-tone="success"]::before { content: "✓" / ""; }
+.gw-status[data-prominent][data-tone="pending"]::before { content: "…" / ""; }
+.gw-status[data-prominent][data-tone="error"]::before { content: "!" / ""; }
+.gw-status[data-prominent][data-tone="neutral"]::before { content: "–" / ""; }
+
 .gw-inline-error {
+  display: block;
   padding: 8px 12px;
   border-inline-start: 2px solid var(--gw-color-danger);
   border-radius: var(--gw-control-radius);
@@ -42,6 +66,7 @@
 }
 
 .gw-empty-state {
+  display: block;
   padding: 14px 16px;
   border: 1px dashed var(--gw-color-border);
   border-radius: var(--gw-radius);

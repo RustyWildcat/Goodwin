@@ -6,7 +6,7 @@ import { usePanel } from "../../helpers/panel";
 import { errorLabel } from "../../helpers/words";
 import styles from "./SystemEvent.module.css";
 
-export function SystemEvent(props: { event: SystemMessage }) {
+export function SystemEvent(props: { event: SystemMessage; showDetails: boolean }) {
   const panel = usePanel();
   const t = () => panel.t().now;
   const [editing, setEditing] = createSignal(false);
@@ -45,8 +45,8 @@ export function SystemEvent(props: { event: SystemMessage }) {
       setNotice(errorLabel(panel.t(), error instanceof ApiError ? error.code : "internal"));
     } finally { setBusy(false); }
   }
-  return <div class={styles.event} data-failed={props.event.error || actions().some(action => action.failed) ? "true" : undefined}>
-    <details class={styles.log}>
+  return <div hidden={!props.showDetails && !correctable()} class={styles.event} data-failed={props.event.error || actions().some(action => action.failed) ? "true" : undefined}>
+    <details hidden={!props.showDetails} class={styles.log}>
       <summary><Icon name="activity" size={15} /><strong>{t().system}</strong><span>{summary()}</span><Icon name="chevronDown" size={14} /></summary>
       <ol>
         <For each={props.event.timings}>{timing => <li><span>{panel.t().timingStages[timing.stage]}</span>
@@ -59,7 +59,7 @@ export function SystemEvent(props: { event: SystemMessage }) {
         <Show when={props.event.error}>{error => <li>{errorLabel(panel.t(), error())}</li>}</Show>
       </ol>
     </details>
-    <Show when={pairing()}><a href="/plugins/spotify">{panel.t().plugins.open} Spotify →</a></Show>
+    <Show when={props.showDetails && pairing()}><a href="/plugins/spotify">{panel.t().plugins.open} Spotify →</a></Show>
     <Show when={correctable()}>
       <Show when={editing()} fallback={<button type="button" class={styles.edit} disabled={!panel.reachable() || !!panel.snapshot()?.active}
         onClick={() => { setText(last()?.transcript ?? props.event.transcript ?? ""); setEditing(true); }}>{t().edit}</button>}>

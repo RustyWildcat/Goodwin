@@ -6,6 +6,7 @@ import { Disclosure } from "../../../components/ui-kit/Disclosure";
 import { Field } from "../../../components/ui-kit/Field";
 import { Switch } from "../../../components/ui-kit/Switch";
 import type { Capability, ModelCatalog, ModelParameters, Plugin } from "../../../helpers/api";
+import { pluginSettingsPath } from "../../../helpers/plugins";
 import { createCatalogList } from "../../../helpers/catalogs";
 import { publicOpenRouterCatalog } from "../../../helpers/openrouter";
 import type { Language, Words } from "../../../helpers/words";
@@ -55,6 +56,8 @@ export function PipelineStageForm(props: {
     });
     return entries;
   });
+  const connectionPlugin = () => props.plugins.find(plugin => plugin.status === "ready" && plugin.connection_settings &&
+    (plugin.id === props.draft.provider || plugin.connections?.some(connection => connection.providerId === props.draft.provider)));
   const current = () => providers().find(plugin => plugin.id === props.draft.provider);
   const list = createCatalogList<ModelCatalog["models"][number], ModelCatalog>();
   const { catalog, loading } = list;
@@ -154,9 +157,9 @@ export function PipelineStageForm(props: {
             </>}
           </Field>
           <Field id="speech-speed" label={props.t.speechSpeed} hint={props.t.speechSpeedHint} valueLabel={speedLabel()}>
-            {control => <input {...control} type="range" min={speechSpeed.min} max={speechSpeed.max}
+            {control => <gw-slider><input {...control} type="range" min={speechSpeed.min} max={speechSpeed.max}
               step={speechSpeed.step} value={speed()} aria-valuetext={speedLabel()}
-              onInput={event => props.change({ speed: event.currentTarget.valueAsNumber })} />}
+              onInput={event => props.change({ speed: event.currentTarget.valueAsNumber })} /></gw-slider>}
           </Field>
         </Show>
         <Disclosure title={props.t.modelParameters}>
@@ -190,6 +193,9 @@ export function PipelineStageForm(props: {
           </Show>
         </Disclosure>
       </Show>
+      <Show when={connectionPlugin()}>{plugin =>
+        <a class="gw-button" href={pluginSettingsPath(plugin().id)}>{props.t.firstRun.manageProviders}</a>
+      }</Show>
       <Show when={props.capability === "speech"}>
         <Switch label={props.t.speechStreaming}
           hint={streamingAvailable() ? props.t.speechStreamingHint : props.t.speechStreamingUnavailable}

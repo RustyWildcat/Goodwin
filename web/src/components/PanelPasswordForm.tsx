@@ -6,7 +6,7 @@ import { Field } from "./ui-kit/Field";
 import { InlineError } from "./ui-kit/Feedback";
 
 export function PanelPasswordForm(props: {
-  mode: "login" | "setup" | "enable";
+  mode: "login" | "setup" | "enable" | "change";
   onSuccess?: () => void | Promise<void>;
   onSkip?: () => void | Promise<void>;
 }) {
@@ -67,7 +67,7 @@ export function PanelPasswordForm(props: {
       </Field>
     </Show>
     <Button variant="primary" type="submit" disabled={panel.pending()}>
-      {panel.pending() ? panel.t().saving : create() ? panel.t().createPassword : panel.t().login}
+      {panel.pending() ? panel.t().saving : props.mode === "change" ? panel.t().changePassword : create() ? panel.t().createPassword : panel.t().login}
     </Button>
     <Show when={props.onSkip}>
       <Button type="button" disabled={panel.pending()} onClick={() => {

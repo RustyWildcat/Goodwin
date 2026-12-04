@@ -34,7 +34,7 @@ export function AssistantLanguagesForm(props: {
     }
   }
 
-  return <Disclosure title={props.t.assistantLanguages}>
+  return <Disclosure title={props.t.assistantLanguages} open>
     <form class="gw-stack" onSubmit={event => { event.preventDefault(); void save(); }}>
       <For each={["transcription", "reply"] as const}>{field =>
         <Field label={field === "reply" ? props.t.replyLanguage : props.t.transcriptionLanguage}
@@ -47,7 +47,8 @@ export function AssistantLanguagesForm(props: {
             }} />}
         </Field>
       }</For>
-      <SaveActions labels={props.t} dirty={dirty()} saving={props.pending && dirty()} saved={saved() && !dirty()}
+      <SaveActions onCancel={() => { setDraft({}); setSaved(false); }}
+        labels={props.t} dirty={dirty()} saving={props.pending && dirty()} saved={saved() && !dirty()}
         disabled={props.pending || !dirty()} />
     </form>
   </Disclosure>;

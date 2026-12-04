@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
+import { SpeakerIdentity } from "../../components/SpeakerIdentity";
 import { PageHeader } from "../../components/PageHeader";
 import { usePanel } from "../../helpers/panel";
 import { PluginCard } from "./PluginCard";
@@ -30,8 +31,8 @@ export function NowPage() {
           <a class={styles.setup} href={panel.builtinProvider() ? "/settings/assistant" : "/setup"}>{panel.t().now.install} →</a>
         </Show>
         <div class={styles.workspace}>
-          <MiniChat />
-          <Show when={cards().length}>
+          <div class={styles.stationIdentity}><SpeakerIdentity showStatus /></div>
+          <Show when={cards().length} fallback={<Show when={!panel.builtinProvider()}><p class={styles.noCards}>{panel.t().now.noCards}</p></Show>}>
             <div class={styles.rack} ref={node => {
               rack = node;
               const afterInteraction = () => requestAnimationFrame(refreshOrder);
@@ -45,6 +46,7 @@ export function NowPage() {
               </div>
             </div>
           </Show>
+          <MiniChat />
         </div>
         <Show when={!panel.builtinProvider() || panel.hasWakeRuntime()}>
           <a class={styles.link} href="/settings/activation#wake-probe-title">{panel.t().now.probe} →</a>

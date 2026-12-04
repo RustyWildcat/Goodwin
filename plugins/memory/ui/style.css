@@ -1,15 +1,13 @@
 .memory-page { width: min(100%, var(--gw-page-content-width, 760px)); margin-inline: auto; }
-.memory-toolbar, .memory-list-head, .memory-list li, .memory-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--gw-space-2); }
-.memory-toolbar, .memory-list-head, .memory-list li { justify-content: space-between; }
-.memory-profiles { display: inline-flex; padding: 3px; border: 1px solid var(--gw-color-border); border-radius: var(--gw-radius); background: var(--gw-color-surface); }
-.memory-profiles button { min-height: 44px; padding: 6px 14px; border: 1px solid transparent; border-radius: calc(var(--gw-radius) - 3px); background: transparent; color: var(--gw-color-muted); font: inherit; cursor: pointer; }
-.memory-profiles button[aria-pressed="true"] { background: var(--gw-color-paper); border-color: var(--gw-color-border); color: var(--gw-color-text); font-weight: 600; }
+.memory-list-head, .memory-list li, .memory-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--gw-space-2); }
+.memory-list-head, .memory-list li { justify-content: space-between; }
+.memory-add { width: 100%; margin-top: var(--gw-space-3); }
 .memory-page button { min-height: 44px; }
 .memory-editor { display: grid; gap: var(--gw-space-3); margin-top: var(--gw-space-4); padding: var(--gw-space-4); background: var(--gw-color-paper); border: 1px solid var(--gw-color-border); border-radius: var(--gw-radius); }
 .memory-editor h2 { margin: 0; font-size: 1.06rem; }
 .memory-list-head { color: var(--gw-color-muted); font-size: .88rem; margin-top: var(--gw-space-3); }
 .memory-list { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--gw-color-border); }
-.memory-list li { padding-block: var(--gw-space-3); border-bottom: 1px solid var(--gw-color-border); }
+.memory-list li { padding: var(--gw-space-3); border: 1px solid var(--gw-color-border); border-radius: var(--gw-radius); background: var(--gw-color-paper); }
 .memory-record { flex: 1 1 230px; min-width: 0; }
 .memory-record p { margin: 0; }
 .memory-record, .memory-conflict { overflow-wrap: anywhere; }

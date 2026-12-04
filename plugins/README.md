@@ -169,13 +169,37 @@ The component receives `pageId`, `language`, `request(path, method, body)` for y
 
 The panel also supplies `protectDraft(dirty)`. Register when a form becomes dirty, pass a function that returns whether its draft is unsaved, and call the returned cleanup after saving, discarding, or unmounting the draft.
 
-The panel provides `gw-button` with `variant="primary"` and `disabled`, `gw-card`, the `.gw-row` and `.gw-stack` utilities, and `--gw-color-*`, `--gw-space-*`, and `--gw-radius` CSS variables.
+The panel registers its UI kit before mounting a plugin. A plain JavaScript plugin can create elements with the DOM APIs or use the following HTML. The tags inherit the active panel's semantic colors, spacing and font.
 
-Use `.gw-button` on a native button and set `data-variant="primary"` for the primary action or `data-variant="quiet"` for a low-emphasis action. Set `type="submit"` on the native button for forms. The `gw-button` element continues to act as a regular action button.
+```html
+<gw-field>
+  <label for="timer-name" class="gw-field-label">Timer name</label>
+  <input id="timer-name" name="name" aria-describedby="timer-hint">
+  <small id="timer-hint" class="gw-field-hint">Optional</small>
+</gw-field>
+<label><gw-switch><input type="checkbox" role="switch" name="sound"></gw-switch> Play sound</label>
+<gw-button variant="primary">Start timer</gw-button>
+<gw-status tone="pending">Waiting for a speaker</gw-status>
+<gw-message from="assistant"><span slot="author">Goodwin</span>Timer started.</gw-message>
+```
 
-Use `.gw-field` to group a label and control, `.gw-field-label` for the label text, and `.gw-control` on a text or number input, select, textarea, or range. Use `.gw-field-hint` and `.gw-field-error` for text linked by `aria-describedby` and mark invalid controls with `aria-invalid="true"`. For an on/off control, use a native `button type="button"` with `.gw-switch`, `role="switch"`, an accessible name, and `aria-checked`. Add a decorative `.gw-switch-track` span inside the button.
+| Element | Plugin usage |
+| --- | --- |
+| `gw-button` | Action with a text or icon slot. Choose `primary`, `secondary`, `quiet`, `danger` or `icon`. Set `disabled` or `busy` while the action is unavailable. Give icon actions an accessible name with `aria-label`. Set `type="submit"` or `type="reset"` for form actions. A submitter can supply a `name` and `value`. A disabled parent fieldset also disables the button. |
+| `gw-field`, `gw-switch` | Group native labelled inputs, textareas and selects. Controls retain focus, validation, form submission and keyboard operation. Link hints and field errors with `aria-describedby` and set `aria-invalid` on an invalid control. Switches use a 48 × 28 track. Set `density="compact"` for the 44 × 26 track used in chat. Both keep a 48-pixel touch target on touchscreens. |
+| `gw-save-actions` | Group Save, Cancel and a live save status in that order. Plugins own their draft values and persistence. |
+| `gw-slider` | Wrap a native labelled `<input type="range">`. Its min, max, step, value, keyboard controls and form events remain available. |
+| `gw-indicator`, `gw-caret`, `gw-amplitude` | A status dot (neutral, active, pending or error), streaming caret, or audio level bars. An empty amplitude element shows the standard waveform. For measured levels, supply child spans with a `--gw-amplitude` percentage. Provide a text equivalent for meaningful status. |
+| `gw-nav-marker`, `gw-track`, `gw-fill`, `gw-thumb` | Individual navigation and range graphics from OpenPencil. Set the fill width to its actual percentage. The thumb accepts `kind="slider"` or `kind="switch"`. For an interactive slider use the native range control in `gw-slider`. |
+| `gw-disclosure` | Wrap a native `<details><summary>…</summary>…</details>` for keyboard-accessible expansion. |
+| `gw-sheet-handle`, `gw-scrim` | Sheet grip and dimming surface. The default scrim is 32 percent opaque. Use `opacity="28"` for the lighter version. Native dialogs use `--gw-dialog-scrim` on the backdrop. |
+| `gw-icon`, `gw-mark` | Render a named panel icon or the Goodwin mark. Icon names come from [the panel icon set](../web/src/components/icons.tsx). Size the icon with `size` and mark decorative artwork with `aria-hidden="true"`. |
+| `gw-playback-icon`, `gw-record-cover` | Put the playback icon inside a labelled native button. Set `command` to `play`, `pause`, `skip_prev` or `skip_next`. Set `state="busy"` while awaiting acknowledgement. The progress ring respects reduced motion. A record cover supplies a 42-pixel placeholder and accepts a child album image. |
+| `gw-status`, `gw-inline-error`, `gw-empty-state` | Use readable text for feedback. Status tones are `neutral`, `pending`, `success` and `error`. Add `data-prominent` for a standalone status with a larger symbol. Put changing status in a persistent live region and use `role="alert"` for a new error. |
+| `gw-card`, `gw-surface`, `gw-divider` | Cards, tinted surfaces and a semantic separator. A surface supports `card`, `canvas`, `subtle`, `selected`, `hover`, `primary`, `primary-hover`, `primary-pressed`, `pending`, `error` and `danger` tones. Its `border` can be `none`, `divider`, `control` or `accent`. |
+| `gw-text`, `gw-message` | Text roles include `large-title`, `title`, `section`, `body`, `emphasis`, `label`, `action`, `caption` and `code`. Use `align="center"` for centered labels. For a library instance with its own metrics, set `metrics="custom"` and the CSS properties `--gw-type-size`, `--gw-type-leading` and `--gw-type-weight`. Use native headings for document structure. Messages have a `from` attribute (`user` or `assistant`) and optional `author` and `feedback` slots. |
 
-Use `.gw-status` with `data-tone="pending"`, `"success"`, or `"error"` and a readable status label. Use `.gw-inline-error` for error text and `.gw-empty-state` for a confirmed empty result. To announce changes, put loading or empty text in a persistent `role="status"` region and use `role="alert"` for newly reported errors.
+Existing plugins can use the native control classes, the `.gw-row` and `.gw-stack` layout utilities and the `--gw-color-*`, `--gw-space-*` and `--gw-radius` variables.
 
 Use `.gw-disclosure` on a native `details` element with a `summary` to group collapsible content. Use `.gw-save-actions` around the native submit button and a `.gw-save-status` element with `role="status"` for progress and save results.
 
@@ -188,12 +212,14 @@ Scope your plugin styles to your page. The web module runs on the panel's origin
 Add `"now": "standard"` to the manifest's `web` object and export a named Solid component alongside the default page. Goodwin discovers cards from ready installed packages and uses each package's title and main page link for its header. A standard card takes one column. Use `"wide"` for content that needs two columns on larger screens. Both sizes use one column on phones. The panel owns placement and spacing.
 
 ```tsx
-export function NowCard({ language, navigate }: PluginContext) {
-  return <button type="button" onClick={() => navigate("")}>
+export function NowCard({ language }: PluginContext) {
+  return <a class="gw-button" data-variant="quiet" data-gw-card-action="" href="/plugins/schedule">
     {language === "ru" ? "Открыть расписание" : "Open schedule"}
-  </button>;
+  </a>;
 }
 ```
+
+Use `data-gw-card-action` on a link to the same main page as the card heading. Desktop shows the named action and phones link the heading to that page. Other links and controls remain available at every width.
 
 The card receives the same scoped request, navigation, language and draft APIs as the full page. Put the most useful state and one frequent action in the card. Keep secondary controls on the full page or behind a disclosure. Scope card styles to a plugin-specific class and release subscriptions and timers on unmount. The panel reloads the card when its package revision or language changes. Omitting `web.now` leaves the plugin available through its usual pages.
 

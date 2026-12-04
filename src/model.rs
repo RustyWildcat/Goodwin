@@ -48,6 +48,7 @@ const LINUX_MODEL: station::LinuxModel = if cfg!(goodwin_model = "lite") {
 #[derive(serde::Serialize)]
 pub(crate) struct Capabilities<R: 'static> {
     pub role: &'static str,
+    pub version: &'static str,
     pub home_server_pairing: bool,
     pub wifi_settings: bool,
     pub platform: &'static str,

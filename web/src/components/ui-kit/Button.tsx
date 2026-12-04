@@ -1,7 +1,7 @@
 import type { ComponentProps } from "@solidjs/web";
 import { omit } from "solid-js";
 
-type Variant = "primary" | "secondary" | "quiet";
+type Variant = "primary" | "secondary" | "quiet" | "danger" | "icon";
 
 export function Button(props: ComponentProps<"button"> & { variant?: Variant }) {
   const attributes = omit(props, "class", "variant");

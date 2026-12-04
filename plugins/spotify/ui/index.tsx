@@ -8,13 +8,14 @@ export { NowCard } from "./NowCard";
 
 const copy = {
   ru: {
+    player: "Плеер", device: "Устройство", album: "Альбом", trackLabel: "Трек", artistLabel: "Исполнитель",
     loading: "Подключаемся к плееру…", connect: "Подключить Spotify к колонке",
     wifi: "Откройте Spotify на телефоне или компьютере в той же сети Wi-Fi и включите любой трек.",
     choose: (name: string) => `В списке устройств воспроизведения выберите ${name}.`,
     generic: "ваш приёмник Soloist", paired: "Колонка сохранит привязку. После этого можно просить Гудвина включать музыку голосом.",
     offline: "Не удалось получить состояние Soloist. Проверьте, запущен ли плеер и верно ли указан его адрес в настройках Spotify.",
     invalid: "Проверьте адрес WebSocket в настройках Spotify.", retry: "Проверить снова",
-    playing: "Сейчас играет", paused: "На паузе", buffering: "Буферизация", idle: "Воспроизведение остановлено",
+    playing: "Сейчас играет", paused: "На паузе", buffering: "Буферизация", bufferingHint: "Загружаем трек…", idle: "Воспроизведение остановлено",
     inactive: "Музыка на этой колонке сейчас не играет", unknown: "Без названия",
     progress: "Позиция в треке", queue: "Очередь", history: "История",
     emptyQueue: "В очереди пока нет треков.", emptyHistory: "В этой очереди ещё нет предыдущих треков.",
@@ -22,13 +23,14 @@ const copy = {
     actionError: "Плеер не подтвердил команду.", help: "Как подключить колонку",
   },
   en: {
+    player: "Player", device: "Device", album: "Album", trackLabel: "Track", artistLabel: "Artist",
     loading: "Connecting to the player…", connect: "Connect Spotify to the speaker",
     wifi: "Open Spotify on a phone or computer on the same Wi-Fi network and play a track.",
     choose: (name: string) => `In the device picker, select ${name}.`,
     generic: "your Soloist receiver", paired: "The speaker will remember the pairing. You can then ask Goodwin to play music by voice.",
     offline: "Could not read the Soloist player. Check that it is running and that the receiver address is correct in Spotify settings.",
     invalid: "Check the WebSocket address in Spotify settings.", retry: "Check again",
-    playing: "Now playing", paused: "Paused", buffering: "Buffering", idle: "Playback stopped",
+    playing: "Now playing", paused: "Paused", buffering: "Buffering", bufferingHint: "Loading the track…", idle: "Playback stopped",
     inactive: "This speaker is not currently playing", unknown: "Untitled",
     progress: "Track position", queue: "Queue", history: "History",
     emptyQueue: "There are no upcoming tracks.", emptyHistory: "No previous tracks in this queue yet.",
@@ -49,13 +51,6 @@ type Snapshot = { connection: "pairing"; device: string | null } |
 function time(ms: number) {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
-function Sleeve(props: { artwork?: string | null; request: PluginContext["request"] }) {
-  return <div class="spotify-sleeve" aria-hidden="true">
-    <span class="spotify-vinyl" />
-    <CoverArt artwork={props.artwork} request={props.request} />
-  </div>;
 }
 
 export default function SpotifyPage({ language, request }: PluginContext) {
@@ -145,34 +140,39 @@ export default function SpotifyPage({ language, request }: PluginContext) {
       <button class="gw-button" type="button" onClick={() => void refresh()}>{t.retry}</button></div></gw-card>}>
       <Show when={snapshot()} fallback={<StatusIndicator tone="pending">{t.loading}</StatusIndicator>}>
         <Show when={ready()} fallback={<section class="spotify-setup">
-          <header class="spotify-setup-head"><Sleeve request={request} /><div><span class="spotify-device">{device()}</span><h2>{t.connect}</h2></div></header>
-          {instructions()}
+          <Show when={device()}>{name => <gw-surface class="spotify-device-card"><gw-text kind="caption">{t.device}</gw-text><strong>{name()}</strong></gw-surface>}</Show>
+          <gw-surface class="spotify-pairing-card"><h2>{t.connect}</h2>{instructions()}</gw-surface>
         </section>}>
-          <section class="spotify-player">
-            <Sleeve artwork={player()?.artwork ?? (player()?.status === "buffering" ? undefined : null)} request={request} />
+          <gw-surface class="spotify-player" role="region" aria-label={t.player}>
+            <h2 class="spotify-heading">{t.player}</h2>
+            <gw-record-cover class="spotify-sleeve" aria-hidden="true"><CoverArt artwork={player()?.artwork ?? (player()?.status === "buffering" ? undefined : null)} request={request} /></gw-record-cover>
             <div class="spotify-info">
-              <header class="spotify-caption"><h2>{statusText()}</h2><span class="spotify-device">{device()}</span></header>
+              <Show when={device()}><p class="spotify-device"><gw-text class="spotify-field-label" kind="caption">{t.device}</gw-text><span>{device()}</span></p></Show>
               <Show when={track()}>{item => <>
                 <Show when={item().title || item().uri || t.unknown} keyed>
-                  {title => <h3><TrackTitle title={title} /></h3>}
+                  {title => <h3><gw-text class="spotify-field-label" kind="caption">{t.trackLabel}</gw-text><TrackTitle title={title} /></h3>}
                 </Show>
-                <Show when={item().artists.length}><p class="spotify-artist">{item().artists.join(", ")}</p></Show>
-                <Show when={item().album}><p class="spotify-album">{item().album}</p></Show>
+                <Show when={item().artists.length}><p class="spotify-artist"><gw-text class="spotify-field-label" kind="caption">{t.artistLabel}</gw-text>{item().artists.join(", ")}</p></Show>
+                <Show when={item().album}><p class="spotify-album"><gw-text class="spotify-field-label" kind="caption">{t.album}</gw-text><span>{item().album}</span></p></Show>
               </>}</Show>
-              <Show when={player()?.active === false}><p class="spotify-album">{t.inactive}</p></Show>
+              <Show when={player()?.active === false}><p>{t.inactive}</p></Show>
             </div>
             <div class="spotify-transport">
+              <div role="status"><Show when={player()?.status === "buffering"} fallback={
+                <StatusIndicator tone={player()?.status === "playing" ? "success" : "neutral"}>{statusText()}</StatusIndicator>
+              }><gw-surface class="spotify-buffering" tone="pending"><StatusIndicator tone="pending" prominent>{t.buffering}</StatusIndicator>
+                <span>{t.bufferingHint}</span></gw-surface></Show></div>
               <Show when={track()?.duration && player()?.position != null}>
                 <div class="spotify-progress"><span>{time(position())}</span>
                   <progress aria-label={t.progress} value={position()} max={track()!.duration!} />
                   <span>{time(track()!.duration!)}</span></div>
               </Show>
-              <PlaybackControls language={language} controls={player()?.controls} status={player()?.status}
+              <PlaybackControls labelled language={language} controls={player()?.controls} status={player()?.status}
                 pending={pending()} onCommand={command => void control(command)} />
               <Show when={commandError()}><p class="spotify-control-error" role="alert">{t.actionError}</p></Show>
             </div>
-          </section>
-          <section class="spotify-list">
+          </gw-surface>
+          <gw-surface class="spotify-list" role="region" aria-label={history() ? t.history : t.queue}>
             <div class="spotify-switch">
               <button type="button" aria-pressed={history() ? "false" : "true"} onClick={() => setHistory(false)}>{t.queue}<span>{ready()?.upcoming.length}</span></button>
               <button type="button" aria-pressed={history() ? "true" : "false"} onClick={() => setHistory(true)}>{t.history}<span>{ready()?.previous.length}</span></button>
@@ -188,7 +188,7 @@ export default function SpotifyPage({ language, request }: PluginContext) {
                 </li>}</For>
               </ol>
             </Show>
-          </section>
+          </gw-surface>
           <details><summary>{t.help}</summary>{instructions()}</details>
         </Show>
       </Show>

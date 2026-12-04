@@ -404,9 +404,16 @@ fn handle(mut request: Request<&mut EspHttpConnection<'_>>, panel: &Arc<Panel>) 
             drop(credentials);
             return send_session(request, Ok(session_cookie("", 0)));
         }
-        (Method::Post, "/api/setup" | "/api/access/password") => {
+        (Method::Post, "/api/setup" | "/api/access/password")
+        | (Method::Put, "/api/access/password") => {
+            let change = method == Method::Put;
+            if change && !access.authorized {
+                return problem(request, 401, "login_required");
+            }
             let allowed = if path == "/api/setup" {
                 access.setup_required
+            } else if change {
+                access.protected && !access.setup_required
             } else {
                 !access.protected
             };
@@ -424,7 +431,10 @@ fn handle(mut request: Request<&mut EspHttpConnection<'_>>, panel: &Arc<Panel>) 
             }
             return send_ticket(
                 request,
-                password_jobs::submit(panel, Operation::Setup(data.password, access)),
+                password_jobs::submit(
+                    panel,
+                    Operation::Setup(data.password, access, if change { token } else { None }),
+                ),
             );
         }
         (Method::Post, "/api/login") => {

@@ -1,4 +1,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
+import { assistantStagePath } from "../../../helpers/readiness";
+import { Icon } from "../../../components/icons";
 import { Field } from "../../../components/ui-kit/Field";
 import { SaveActions } from "../../../components/ui-kit/SaveActions";
 import type { Capability, PipelineStage, Snapshot, Settings } from "../../../helpers/api";
@@ -46,6 +48,7 @@ export function AssistantForm(props: {
   pending: boolean;
   error: string;
   focusStage?: Capability;
+  onlyStage?: Capability;
   builtin?: boolean;
   save: (settings: Settings) => Promise<boolean>;
 }) {
@@ -95,9 +98,9 @@ export function AssistantForm(props: {
   }
 
   return <section aria-labelledby="assistant-title">
-    <h2 id="assistant-title">{props.t.modelsAndVoice}</h2>
+    <h2 id="assistant-title" hidden={!!props.onlyStage}>{props.t.modelsAndVoice}</h2>
     <form class={styles.form} onSubmit={event => { event.preventDefault(); void save(); }}>
-      <Show when={!props.builtin} fallback={<p class={styles.note}>{props.t.pipeline}</p>}>
+      <Show when={!props.onlyStage}><Show when={!props.builtin} fallback={<p class={styles.note}>{props.t.pipeline}</p>}>
         <Field label={props.t.voiceEngine}>{control => <select {...control} value={draft().engine} disabled={props.pending || saving()}
           onChange={event => {
             const engine = event.currentTarget.value as Settings["assistant"]["engine"];
@@ -110,8 +113,8 @@ export function AssistantForm(props: {
           <option value="pipeline">{props.t.pipeline}</option>
           <option value="realtime">{props.t.realtimeVoice}</option>
         </select>}</Field>
-      </Show>
-      <Show when={live()}>
+      </Show></Show>
+      <Show when={live() && !props.onlyStage}>
         <fieldset class={styles.stageFields} disabled={props.pending || saving()}>
           <Field label={props.t.modelProvider} hint={props.t.realtimeConnection}>{control =>
             <select {...control} required value={draft().realtime.provider} onChange={e => updateLive(realtimeDefaults(e.currentTarget.value))}>
@@ -126,18 +129,24 @@ export function AssistantForm(props: {
         <p class={styles.note}>{props.t.liveTextChat}</p>
       </Show>
       <fieldset class={styles.stages} disabled={props.pending || saving()} aria-labelledby="assistant-title">
-        <For each={live() ? ["chat"] as const : capabilities}>{capability =>
-          <PipelineStageForm capability={capability} draft={draft()[capability]} plugins={props.snapshot.plugins}
+        <For each={props.onlyStage ? [props.onlyStage] : live() ? ["chat"] as const : capabilities}>{capability =>
+          <Show when={props.builtin || props.onlyStage || draft().engine !== savedSettings().engine} fallback={
+            <a class={styles.stageLink} href={assistantStagePath(capability)}>
+              <span><strong>{props.t.stageTitles[capability]}</strong><small>{draft()[capability].model || props.t.defaultModel}</small></span>
+              <Icon name="chevronRight" size={18} />
+            </a>
+          }><PipelineStageForm capability={capability} draft={draft()[capability]} plugins={props.snapshot.plugins}
             builtin={props.builtin}
             t={props.t} language={props.language}
             focusOnOpen={props.focusStage === capability}
             change={changes => {
               setDraft(previous => ({ ...previous, [capability]: { ...previous[capability], ...changes } }));
               setSaved(false);
-            }} />
+            }} /></Show>
         }</For>
       </fieldset>
-      <SaveActions labels={props.t} dirty={dirty()} saving={saving()} saved={saved() && !props.error}
+      <SaveActions onCancel={() => { setDraft(savedSettings()); setSaved(false); }}
+        labels={props.t} dirty={dirty()} saving={saving()} saved={saved() && !props.error}
         disabled={props.pending || !dirty()} />
     </form>
   </section>;

@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "build:companion": "tsc --noEmit && vite build --config vite.companion.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.0",

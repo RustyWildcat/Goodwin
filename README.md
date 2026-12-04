@@ -11,6 +11,7 @@ Ask why sunsets look red on Earth, then follow up with **“What about on Mars?�
 
 ## Try Goodwin
 
+- **On your phone** — Select a speaker or home server in Companion to open its web panel and plugin pages inside the app. [Build Goodwin Companion](companion/README.md)
 - **On a Mini 3** — You'll need a prepared Station with root access over network ADB. Run the installer from Windows, Linux or macOS, then set a panel password and connect a provider. [Set up your Station](guides/mini-3.md#desktop-installer)
 - **On an ESP32-S3** — Build a speaker with an N16R8 board, an I²S microphone and an amplifier. Activate it by voice or with a push-to-talk button. [Wiring and firmware](firmware/esp32s3/README.md)
 - **On your computer** — Start the web panel on localhost to explore the interface or develop a plugin. [Run the panel locally](guides/development.md#run-the-panel-on-your-computer)

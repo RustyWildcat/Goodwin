@@ -144,10 +144,9 @@ function PluginSettingsPage() {
   const message = () => error() === "plugin_not_found" ? words().settingsMissing : errorLabel(panel.t(), error());
 
   return <>
-    <PageHeader title={plugin()?.title[panel.language()] ?? panel.t().settings} />
+    <PageHeader context={{ href: "/plugins", label: panel.t().plugins.title }} title={plugin()?.title[panel.language()] ?? panel.t().settings} />
     <section class={["gw-page", styles.body]} aria-label={panel.t().settings}>
       <div class="gw-row">
-        <a class={styles.link} href="/plugins">{words().back}</a>
         <a class={styles.link} href={setupPath}>{panel.t().firstRun.checkWork}</a>
       </div>
       <Show when={plugin()?.status === "error"}>
@@ -212,7 +211,8 @@ function PluginSettingsPage() {
               }}</For>
             </fieldset>
           </Disclosure>
-          <SaveActions labels={panel.t()} dirty={dirty()} saving={busy()} saved={saved()} />
+          <SaveActions onCancel={() => { if (snapshot()) populate(snapshot()!); setSaved(false); setError(""); }}
+        labels={panel.t()} dirty={dirty()} saving={busy()} saved={saved()} />
           <Show when={error()}><InlineError>{message()}</InlineError></Show>
         </form>}
       </Show>

@@ -92,11 +92,12 @@ export function CoreUpdate(props: { t: Words; passwordProtected: boolean }) {
     <Show when={status()} fallback={<Show when={!connectionError()}>
       <StatusIndicator tone="pending">{t().coreUpdateLoading}</StatusIndicator>
     </Show>}>{current => <>
-      <p class={styles.version}>{t().coreUpdateInstalled} <strong>{current().version}</strong></p>
+      <gw-surface class={styles.version}><gw-text kind="caption">{t().coreUpdateInstalled}</gw-text>
+        <strong><gw-text kind="code">{current().version}</gw-text></strong></gw-surface>
       <Show when={current().supported} fallback={<p class={styles.note}>{t().errors.core_update_unsupported}</p>}>
         <Show when={props.passwordProtected} fallback={<p class={styles.note}>{t().errors.core_update_password_required}</p>}>
           <div class={styles.actions}>
-            <Button type="button" disabled={!ready()} onClick={() => void check()}>
+            <Button type="button" variant={release()?.available ? "secondary" : "primary"} disabled={!ready()} onClick={() => void check()}>
               {action() === "check" ? t().coreUpdateChecking : t().coreUpdateCheck}
             </Button>
             <Show when={release()?.available ? release() : undefined}>{next =>

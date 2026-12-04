@@ -1,3 +1,4 @@
+import { createActionConfirmation } from "../../../web/src/components/ui-kit/confirmAction";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { EmptyState, InlineError, StatusIndicator } from "../../../web/src/components/ui-kit/Feedback";
 import type { PluginContext } from "../../../web/src/helpers/plugins";
@@ -102,6 +103,7 @@ interface Page {
 
 export default function DatasetPage({ language, request, protectDraft }: PluginContext) {
   const text = copy[language];
+  const confirmAction = createActionConfirmation();
   const decimal = new Intl.NumberFormat(language, { maximumFractionDigits: 4 });
   const date = new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "medium" });
   const [status, setStatus] = createSignal<Status>();
@@ -243,14 +245,14 @@ export default function DatasetPage({ language, request, protectDraft }: PluginC
     void change(() => request(`/clips/${id}`, "PUT", { label }));
   }
 
-  function remove(id: number) {
-    if (!window.confirm(text.confirm)) return;
+  async function remove(id: number) {
+    if (!await confirmAction(text.confirm, text.remove, language === "ru" ? "Отмена" : "Cancel")) return;
     stopAudio();
     void change(() => request(`/clips/${id}`, "DELETE"));
   }
 
-  function removeAll() {
-    if (!window.confirm(text.confirmAll)) return;
+  async function removeAll() {
+    if (!await confirmAction(text.confirmAll, text.removeAll, language === "ru" ? "Отмена" : "Cancel")) return;
     stopAudio();
     void change(async () => {
       await request("/clips", "DELETE");
