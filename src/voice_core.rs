@@ -246,7 +246,11 @@ pub(crate) const RECORDING_LIMIT: usize = CAPTURE_HZ as usize * 16;
 
 #[cfg(any(test, target_os = "espidf"))]
 pub(crate) fn speaker_slot(sample: i32, percent: u8) -> [u8; 4] {
-    ((sample * i32::from(percent) / 100) << 16).to_le_bytes()
+    (i32::from(speaker_sample(sample as i16, percent)) << 16).to_le_bytes()
+}
+
+pub(crate) fn speaker_sample(sample: i16, percent: u8) -> i16 {
+    (i32::from(sample) * i32::from(percent) / 100) as i16
 }
 
 pub(crate) fn timer_signal_pcm(sample_rate: u32) -> Vec<u8> {

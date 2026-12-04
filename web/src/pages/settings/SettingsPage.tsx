@@ -18,6 +18,7 @@ import { SystemResources } from "./components/SystemResources";
 import { WakeWordSettings } from "./components/WakeWordSettings";
 import { WakeProbe } from "./components/WakeProbe";
 import { MicrophoneGainForm } from "./components/MicrophoneGainForm";
+import { SpeakerVolumeForm } from "./components/SpeakerVolumeForm";
 import { DialogueForm } from "./components/DialogueForm";
 import { PanelAccessControls } from "./components/PanelAccessControls";
 import { SystemPromptForm } from "./components/SystemPromptForm";
@@ -96,6 +97,9 @@ export function SettingsPage() {
               {panel.t().diagnostics}<Icon name="arrowRight" size={17} />
             </a>
           </>}</Show>}
+          {section.id === "sound" && <Show when={active()?.id === "sound" && panel.snapshot()}>{state =>
+            <SpeakerVolumeForm percent={state().speaker_volume} pending={pending()} busy={!!state().active} />
+          }</Show>}
           {section.id === "assistant" && <Show when={panel.builtinProvider()} fallback={
             <Show when={assistantVisited() ? panel.snapshot() : undefined}>{state => <>
             <div class={["gw-row", styles.providerLinks]}>

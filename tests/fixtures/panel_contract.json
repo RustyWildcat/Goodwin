@@ -1,6 +1,27 @@
 [
   {
     "method": "PUT",
+    "path": "/api/settings/speaker-volume",
+    "body": { "percent": 0 },
+    "status": 204,
+    "response": null
+  },
+  {
+    "method": "PUT",
+    "path": "/api/settings/speaker-volume",
+    "body": { "percent": 7 },
+    "status": 204,
+    "response": null
+  },
+  {
+    "method": "PUT",
+    "path": "/api/settings/speaker-volume",
+    "body": { "percent": 101 },
+    "status": 400,
+    "response": { "error": "invalid_settings" }
+  },
+  {
+    "method": "PUT",
     "path": "/api/settings/microphone",
     "body": { "muted": true },
     "status": 204,

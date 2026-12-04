@@ -37,7 +37,7 @@ driven. Keep them isolated from ground and from any other amplifier.
 With the amplifier powered, a high SD/EN input selects the left channel.
 Goodwin sends identical samples to both channels.
 
-Open **Settings → Diagnostics → Play a test tone** to check the amplifier with
+Open **Settings → Sound → Play a test tone** to check the amplifier with
 a local signal, including before configuring a provider or microphone.
 The **Speaker volume** slider on the same page sets the PCM amplitude for
 replies, alarms and the test tone. Save to apply the setting during playback

@@ -51,7 +51,7 @@ struct Events {
     panel: Panel,
     headers: HeaderMap,
     runtime: watch::Receiver<()>,
-    config: watch::Receiver<()>,
+    config: watch::Receiver<u8>,
     plugins: watch::Receiver<()>,
     chat: watch::Receiver<()>,
     shutdown: watch::Receiver<bool>,

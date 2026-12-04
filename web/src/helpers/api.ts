@@ -150,7 +150,7 @@ export interface SystemMessage extends Report {
 }
 
 export interface Snapshot {
-  speaker_volume?: number;
+  speaker_volume: number;
   system_events?: SystemMessage[];
   last_probe?: Report | null;
   provider_ready?: boolean;

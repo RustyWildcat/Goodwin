@@ -128,6 +128,7 @@ pub struct App {
 
 #[derive(Serialize)]
 pub struct Snapshot {
+    speaker_volume: u8,
     system_events: ConversationEvents,
     last_probe: Option<Report>,
     settings: Settings,
@@ -171,9 +172,10 @@ impl App {
         player: Player,
         default_microphone_gain: f32,
     ) -> Arc<Self> {
-        let plugins = Plugins::new(&dir, player.clone());
         let (microphone_mute, _) = watch::channel(config.settings.microphone_muted);
         let config = ConfigStore::new(&dir, config);
+        let player = player.with_volume(config.changes());
+        let plugins = Plugins::new(&dir, player.clone());
         let wake_models = WakeModels::new(&dir);
         Arc::new(Self {
             dir,
@@ -263,6 +265,7 @@ impl App {
             system_prompt,
         } = request;
         Snapshot {
+            speaker_volume: settings.speaker_volume,
             settings,
             system_prompt,
             microphone: runtime.microphone,

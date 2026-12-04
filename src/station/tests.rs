@@ -146,6 +146,120 @@ async fn wait_for(mut check: impl FnMut() -> bool) {
 }
 
 #[tokio::test]
+async fn speaker_test_timer_and_buffered_speech_use_the_saved_volume() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = Config {
+        access: Access::Open,
+        settings: Settings::default(),
+        system_prompt: String::new(),
+    };
+    let sink = TestSink::default();
+    let player = || Player::recording_to(sink.clone());
+    let original = config.settings.clone();
+    config.settings.speaker_volume = 7;
+    config.save(dir.path(), true).unwrap();
+    let app = App::new(
+        dir.path().into(),
+        Config::load(dir.path()).unwrap(),
+        player(),
+        DEFAULT_MICROPHONE_GAIN,
+    );
+    let (url, server) = serve(panel::router(app.clone())).await;
+    let client = reqwest::Client::new();
+    let alarm = super::timer_signal();
+    let speech = include_bytes!("../../assets/no-speech-ru.wav");
+    for level in [7, 0, 100] {
+        if level != 7 {
+            client
+                .put(format!("{url}/api/settings/speaker-volume"))
+                .json(&json!({"percent": level}))
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap();
+        }
+        app.configuration()
+            .update_settings(original.clone())
+            .unwrap();
+        let response = client
+            .post(format!("{url}/api/test/speaker"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        app.player.play(&alarm).await.unwrap();
+        app.player
+            .play_speech(speech, &app.indicators)
+            .await
+            .unwrap();
+        let recorded = std::mem::take(&mut *sink.lock().unwrap());
+        assert_eq!(recorded.len(), 3);
+        for (output, source) in recorded.iter().zip([alarm.as_slice(), &alarm, speech]) {
+            let range = crate::wav::pcm16_layout(source).unwrap().data;
+            assert_eq!(output[..range.start], source[..range.start]);
+            assert_eq!(output[range.end..], source[range.end..]);
+            let samples = |pair: &[u8; 2]| i32::from(i16::from_le_bytes(*pair));
+            let expected = source[range.clone()]
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|s| samples(s) * level / 100);
+            assert!(
+                output[range]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(samples)
+                    .eq(expected)
+            );
+        }
+    }
+    server.abort();
+}
+
+#[tokio::test]
+async fn streamed_speech_picks_up_volume_changes_between_chunks() {
+    use crate::wav::PcmAudio;
+    struct MuteStream(Option<tokio::sync::watch::Sender<u8>>);
+    impl super::PcmStream for MuteStream {
+        async fn next_pcm(&mut self) -> goodwin_error::Result<Option<PcmAudio>> {
+            Ok(self.0.take().map(|volume| {
+                volume.send_replace(0);
+                audio()
+            }))
+        }
+    }
+    fn audio() -> PcmAudio {
+        PcmAudio {
+            data: [20_000_i16, -20_000]
+                .into_iter()
+                .flat_map(i16::to_le_bytes)
+                .collect(),
+            sample_rate: 24_000,
+            channels: 2,
+        }
+    }
+    let sink = TestSink::default();
+    let (volume, level) = tokio::sync::watch::channel(5);
+    Player::recording_to(sink.clone())
+        .with_volume(level)
+        .play_stream(
+            audio(),
+            &mut MuteStream(Some(volume)),
+            &super::Indicators::new(),
+            None,
+        )
+        .await
+        .unwrap();
+    let quiet: Vec<_> = [1000_i16, -1000]
+        .into_iter()
+        .flat_map(i16::to_le_bytes)
+        .collect();
+    assert_eq!(*sink.lock().unwrap(), [quiet, vec![0; 4]]);
+}
+
+#[tokio::test]
 async fn one_wake_allows_multiple_questions_and_a_new_wake_starts_fresh() {
     use std::cell::Cell;
     let dir = tempfile::tempdir().unwrap();

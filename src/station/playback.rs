@@ -1,7 +1,11 @@
 use std::{sync::Arc, time::Duration};
 
 use goodwin_error::{Context, Result, ensure};
-use tokio::{io::AsyncWriteExt, time::timeout};
+use tokio::{
+    io::{AsyncWrite, AsyncWriteExt},
+    sync::watch,
+    time::timeout,
+};
 
 use crate::{
     app::Failure,
@@ -16,6 +20,7 @@ use crate::{model::Indicators, platform::linux::audio::Aplay};
 pub struct Player {
     output: Aplay,
     queue: Arc<tokio::sync::Mutex<()>>,
+    volume: watch::Receiver<u8>,
     #[cfg(test)]
     sink: Option<TestSink>,
 }
@@ -38,9 +43,15 @@ impl Player {
         Self {
             output: Aplay::from_env(),
             queue: Arc::default(),
+            volume: watch::channel(crate::config::default_speaker_volume()).1,
             #[cfg(test)]
             sink: None,
         }
+    }
+
+    pub(crate) fn with_volume(mut self, volume: watch::Receiver<u8>) -> Self {
+        self.volume = volume;
+        self
     }
 
     #[cfg(test)]
@@ -74,7 +85,9 @@ impl Player {
     async fn play_reserved(&self, wave: &[u8], speech: Option<&Indicators>) -> Result<()> {
         #[cfg(test)]
         if let Some(sink) = &self.sink {
-            sink.lock().unwrap().push(wave.to_vec());
+            let mut output = Vec::with_capacity(wave.len());
+            self.write_wave(&mut output, wave).await?;
+            sink.lock().unwrap().push(output);
             return Ok(());
         }
         let speech = speech
@@ -85,7 +98,7 @@ impl Player {
             if let Some((indicators, levels)) = speech {
                 indicators.speak(levels);
             }
-            input.write_all(wave).await?;
+            self.write_wave(&mut input, wave).await?;
             drop(input);
             let status = child.wait().await.context("Wait for aplay")?;
             ensure!(status.success(), "aplay failed: {status}");
@@ -93,6 +106,16 @@ impl Player {
         })
         .await
         .context("Playback timed out")?
+    }
+
+    async fn write_wave(&self, output: &mut (impl AsyncWrite + Unpin), wave: &[u8]) -> Result<()> {
+        let data = crate::wav::pcm16_layout(wave)
+            .context("Expected a PCM16 WAV file")?
+            .data;
+        output.write_all(&wave[..data.start]).await?;
+        self.write_pcm(output, &wave[data.clone()], None).await?;
+        output.write_all(&wave[data.end..]).await?;
+        Ok(())
     }
 
     pub(crate) async fn play_stream(
@@ -105,11 +128,14 @@ impl Player {
         let _turn = self.queue.lock().await;
         #[cfg(test)]
         if let Some(sink) = &self.sink {
-            write_pcm(&mut tokio::io::sink(), &first.data, monitor).await?;
-            sink.lock().unwrap().push(first.data);
-            while let Some(audio) = stream.next_pcm().await.map_err(Provider::failure)? {
-                write_pcm(&mut tokio::io::sink(), &audio.data, monitor).await?;
-                sink.lock().unwrap().push(audio.data);
+            let mut next = Some(first);
+            while let Some(audio) = next {
+                let mut output = Vec::with_capacity(audio.data.len());
+                self.write_pcm(&mut output, &audio.data, monitor)
+                    .await
+                    .map_err(playback_failure)?;
+                sink.lock().unwrap().push(output);
+                next = stream.next_pcm().await.map_err(Provider::failure)?;
             }
             if let Some(monitor) = monitor {
                 monitor.drain().await;
@@ -135,12 +161,16 @@ impl Player {
                 .map_err(playback_failure)?;
             let mut envelope = indicators.begin_stream(&first);
             let streamed = async {
-                write_pcm(&mut input, &first.data, monitor).await?;
+                self.write_pcm(&mut input, &first.data, monitor)
+                    .await
+                    .map_err(playback_failure)?;
                 while let Some(audio) = stream.next_pcm().await.map_err(Provider::failure)? {
                     if let Some(envelope) = &mut envelope {
                         indicators.append_levels(envelope.push(&audio.data));
                     }
-                    write_pcm(&mut input, &audio.data, monitor).await?;
+                    self.write_pcm(&mut input, &audio.data, monitor)
+                        .await
+                        .map_err(playback_failure)?;
                 }
                 Ok(())
             }
@@ -163,6 +193,45 @@ impl Player {
         .context("Playback timed out")
         .map_err(playback_failure)?
     }
+
+    async fn write_pcm(
+        &self,
+        output: &mut (impl AsyncWrite + Unpin),
+        data: &[u8],
+        monitor: Option<&PlaybackMonitor>,
+    ) -> Result<()> {
+        let mut scaled = [0; 4096];
+        let chunk_size = if monitor.is_some() { 960 } else { scaled.len() };
+        for chunk in data.chunks(chunk_size) {
+            if let Some(monitor) = monitor {
+                monitor.pace().await;
+            }
+            let percent = *self.volume.borrow();
+            let rendered = if percent == 100 {
+                chunk
+            } else {
+                let rendered = &mut scaled[..chunk.len()];
+                for (src, dst) in chunk
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .zip(rendered.as_chunks_mut::<2>().0)
+                {
+                    *dst = crate::voice_core::speaker_sample(i16::from_le_bytes(*src), percent)
+                        .to_le_bytes();
+                }
+                rendered
+            };
+            output
+                .write_all(rendered)
+                .await
+                .context("Write speaker PCM")?;
+            if let Some(monitor) = monitor {
+                monitor.written(rendered);
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(crate) struct ReservedAlarm<'a> {
@@ -174,31 +243,6 @@ impl ReservedAlarm<'_> {
     pub(crate) async fn play(self) -> Result<()> {
         self.player.play_reserved(&timer_signal(), None).await
     }
-}
-
-async fn write_pcm(
-    output: &mut (impl tokio::io::AsyncWrite + Unpin),
-    data: &[u8],
-    monitor: Option<&PlaybackMonitor>,
-) -> Result<(), Failure> {
-    if let Some(monitor) = monitor {
-        for chunk in data.chunks(960) {
-            monitor.pace().await;
-            output
-                .write_all(chunk)
-                .await
-                .context("Write speech PCM")
-                .map_err(playback_failure)?;
-            monitor.written(chunk);
-        }
-    } else {
-        output
-            .write_all(data)
-            .await
-            .context("Write speech PCM")
-            .map_err(playback_failure)?;
-    }
-    Ok(())
 }
 
 pub(crate) fn playback_failure(error: goodwin_error::Error) -> Failure {

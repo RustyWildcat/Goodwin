@@ -3,6 +3,7 @@ export const settingsPath = "/settings";
 export const settingsSections = [
   { id: "home-server", title: "homeServer", description: "homeServerDescription", icon: "house" },
   { id: "activation", title: "activation", description: "activationDescription", icon: "mic" },
+  { id: "sound", title: "sound", description: "soundDescription", icon: "audioLines" },
   { id: "assistant", title: "assistant", description: "assistantDescription", icon: "sparkles" },
   { id: "network", title: "wifi", description: "wifiDescription", icon: "wifi" },
   { id: "diagnostics", title: "diagnostics", description: "diagnosticsDescription", icon: "activity" },

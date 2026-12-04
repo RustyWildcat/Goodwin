@@ -13,6 +13,10 @@ use crate::assistant::AssistantSettings;
 
 pub(crate) const DEFAULT_MICROPHONE_GAIN: f32 = 4.0;
 
+pub(crate) const fn default_speaker_volume() -> u8 {
+    100
+}
+
 #[cfg(test)]
 mod tests;
 
@@ -58,6 +62,8 @@ pub struct Settings {
     pub sensitivity: f32,
     pub listening: bool,
     pub microphone_muted: bool,
+    #[serde(default = "default_speaker_volume")]
+    pub speaker_volume: u8,
     pub wake_gain: Option<f32>,
     pub transcription_gain: Option<f32>,
     #[serde(default)]
@@ -73,6 +79,7 @@ impl Default for Settings {
             sensitivity: 0.5,
             listening: true,
             microphone_muted: false,
+            speaker_volume: default_speaker_volume(),
             wake_gain: None,
             transcription_gain: None,
             dialogue: Default::default(),
@@ -84,6 +91,7 @@ impl Default for Settings {
 impl Settings {
     pub fn validate(&self) -> Result<()> {
         self.dialogue.validate()?;
+        ensure!(self.speaker_volume <= 100, "Invalid speaker volume");
         ensure!(
             (0.0..=1.0).contains(&self.sensitivity),
             "Invalid sensitivity"
@@ -156,20 +164,21 @@ pub(crate) struct ConfigStore {
     dir: PathBuf,
     current: Mutex<Config>,
     writer: Mutex<()>,
-    changes: watch::Sender<()>,
+    // Every commit wakes panel subscribers. Playback also reads the latest volume here.
+    changes: watch::Sender<u8>,
 }
 
 impl ConfigStore {
     pub(crate) fn new(dir: &Path, config: Config) -> Self {
         Self {
             dir: dir.to_owned(),
+            changes: watch::Sender::new(config.settings.speaker_volume),
             current: Mutex::new(config),
             writer: Mutex::new(()),
-            changes: watch::Sender::default(),
         }
     }
 
-    pub(crate) fn changes(&self) -> watch::Receiver<()> {
+    pub(crate) fn changes(&self) -> watch::Receiver<u8> {
         self.changes.subscribe()
     }
 
@@ -201,8 +210,7 @@ impl ConfigStore {
         }
         draft.access = access;
         draft.save(&self.dir, false)?;
-        *self.current() = draft;
-        self.changes.send_replace(());
+        self.publish(draft);
         Ok(true)
     }
 
@@ -228,6 +236,7 @@ impl ConfigStore {
         self.update(|draft| {
             draft.settings = Settings {
                 microphone_muted: draft.settings.microphone_muted,
+                speaker_volume: draft.settings.speaker_volume,
                 ..settings
             };
         })
@@ -235,6 +244,10 @@ impl ConfigStore {
 
     pub(crate) fn update_microphone_muted(&self, muted: bool) -> Result<()> {
         self.update(|draft| draft.settings.microphone_muted = muted)
+    }
+
+    pub(crate) fn update_speaker_volume(&self, percent: u8) -> Result<()> {
+        self.update(|draft| draft.settings.speaker_volume = percent)
     }
 
     pub(crate) fn update_system_prompt(&self, prompt: String) -> Result<()> {
@@ -246,8 +259,13 @@ impl ConfigStore {
         let mut draft = self.current().clone();
         change(&mut draft);
         draft.save(&self.dir, false)?;
-        *self.current() = draft;
-        self.changes.send_replace(());
+        self.publish(draft);
         Ok(())
+    }
+
+    fn publish(&self, config: Config) {
+        let volume = config.settings.speaker_volume;
+        *self.current() = config;
+        self.changes.send_replace(volume);
     }
 }

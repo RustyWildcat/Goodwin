@@ -15,6 +15,11 @@ pub(crate) struct UpdateMicrophone {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct UpdateSpeakerVolume {
+    pub percent: u8,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct UpdateSystemPrompt {
     pub system_prompt: String,
 }
@@ -321,6 +326,7 @@ pub(crate) const PAGE_PATHS: &[&str] = &[
     "/settings",
     "/settings/activation",
     "/settings/assistant",
+    "/settings/sound",
     "/settings/diagnostics",
     #[cfg(not(target_os = "espidf"))]
     "/settings/home-server",

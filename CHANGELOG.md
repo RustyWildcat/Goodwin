@@ -27,9 +27,8 @@
 - Developers can run a host test against an isolated Mini 3 guest in KUYASE on Linux and Windows.
 - Goodwin Companion for Android and iOS can control the speaker microphone, voice requests and supported volume settings. Server owners can select a home, manage rooms and set a timer for a paired speaker’s room from the app.
 - Fixed distorted ESP32-S3 speaker output at low volume by correcting the I²S transmit clock divider.
-- ESP32-S3 speaker volume can be set from 0 to 100% in Diagnostics. The setting also applies to the test tone and timer alarms and survives a restart.
+- The Sound page on Linux and ESP-IDF speakers sets the volume of speech, test tones and timer alarms from 0% (mute) to 100%. The level survives restarts and ESP-IDF upgrades keep the previously saved volume.
 - On ESP32-S3 boards with an RGB LED on GPIO48, colors show wake detection, recording, recognition, response generation, synthesis, playback and voice errors.
-- ESP32-S3 diagnostics can play a local test tone to check the amplifier and speaker wiring.
 - ESP32-S3 keeps the I²S clock running while the amplifier plays a reply. Streamed provider calls now reuse the cloud task, saving 28 KiB of internal stack memory.
 - Voice requests on ESP32-S3 take priority over model catalog downloads. Consecutive stages reuse the connection when the provider supports HTTP keep-alive.
 - Provider and wake-word model pickers page through cached catalogs. On ESP32-S3, the browser loads OpenRouter's public lists without an API key. The board fetches other catalogs in the background and returns up to 20 models per page.
@@ -72,9 +71,8 @@
 - На Linux и Windows можно запустить тест с компьютера на изолированной Мини 3 в эмуляторе КУЯСЭ.
 - В Goodwin Companion для Android и iOS можно управлять микрофоном, запускать и останавливать голосовые запросы и менять громкость на поддерживаемых колонках. Владелец сервера может выбрать дом, добавить комнату и поставить таймер в комнате привязанной колонки.
 - Исправлен хрип динамика ESP32-S3 на малой громкости: скорректирован делитель тактовой частоты передатчика I²S.
-- В диагностике ESP32-S3 можно установить громкость динамика от 0 до 100%. Настройка действует также на тестовый сигнал и таймеры и сохраняется после перезагрузки.
+- В разделе «Звук» на колонках с Linux и ESP-IDF можно настроить громкость речи, тестового сигнала и таймеров от 0% (без звука) до 100%. Колонка запоминает уровень после перезапуска, а при обновлении ESP-IDF сохраняет ранее выбранную громкость.
 - На ESP32-S3 с RGB-светодиодом на GPIO48 цвет показывает срабатывание вейк-слова, запись, распознавание, подготовку ответа, синтез, воспроизведение и ошибки голосового запроса.
-- В диагностике ESP32-S3 можно воспроизвести локальный сигнал для проверки подключения усилителя и динамика.
 - ESP32-S3 подаёт тактовый сигнал I²S на усилитель до конца воспроизведения ответа. Потоковые ответы провайдера обрабатываются в существующей задаче, что экономит 28 КиБ внутренней памяти под стек.
 - На ESP32-S3 голосовой запрос получает приоритет перед загрузкой каталога моделей. Последовательные этапы используют одно соединение, если провайдер поддерживает HTTP keep-alive.
 - Списки моделей провайдера и активации поддерживают постраничный просмотр и кэширование. В панели ESP32-S3 публичные списки OpenRouter загружает браузер без API-ключа. Остальные каталоги плата загружает в фоне и отдаёт до 20 моделей за запрос.
