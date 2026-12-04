@@ -5,7 +5,7 @@
 [![Latest release](guides/images/release-en.svg)](https://github.com/i7d3v3l0p3r/Goodwin/releases/latest)
 [![MIT license](guides/images/mit.svg)](LICENSE)
 
-Goodwin is an open-source voice assistant for the **Yandex Station Mini 3** and for speakers you build with an **ESP32-S3**. The speaker detects its wake word locally and answers out loud using the models you choose. The default wake word is “Гудвин” (Goodwin). On the Mini 3, Alice still answers to her own name. Experimental builds are available for the first-generation Station Lite and for the clock and clockless variants of the Lite 2 and Mini 2. [Check compatibility with your Station](guides/station-compatibility.md)
+Goodwin is an open-source voice assistant for the **Yandex Station Mini 3** and for speakers you build with an **ESP32-S3**. The speaker detects its wake word locally and answers out loud using the models you choose. The default wake word is “Гудвин” (Goodwin). On the Mini 3, Alice still answers to her own name. Experimental builds are available for the Mini 3 Pro, the first-generation Station Lite and both clock variants of the Lite 2 and Mini 2. [Check compatibility with your Station](guides/station-compatibility.md)
 
 Ask why sunsets look red on Earth, then follow up with **“What about on Mars?”** Goodwin remembers the earlier exchange, so you can keep talking without repeating the wake word.
 

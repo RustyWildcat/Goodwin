@@ -13,6 +13,7 @@ fn main() {
         ("CARGO_FEATURE_MODEL_MINI2", "mini2"),
         ("CARGO_FEATURE_MODEL_MINI2NC", "mini2nc"),
         ("CARGO_FEATURE_MODEL_MINI3", "mini3"),
+        ("CARGO_FEATURE_MODEL_MINI3PRO", "mini3pro"),
         ("CARGO_FEATURE_MODEL_ESP32S3_GENERIC", "esp32s3-generic"),
     ]
     .into_iter()
@@ -25,7 +26,7 @@ fn main() {
         "Select one model compatible with the platform"
     );
     println!(
-        "cargo:rustc-check-cfg=cfg(goodwin_model, values(\"native\", \"lite\", \"lite2\", \"lite2nc\", \"mini2\", \"mini2nc\", \"mini3\", \"esp32s3-generic\"))"
+        "cargo:rustc-check-cfg=cfg(goodwin_model, values(\"native\", \"lite\", \"lite2\", \"lite2nc\", \"mini2\", \"mini2nc\", \"mini3\", \"mini3pro\", \"esp32s3-generic\"))"
     );
     println!("cargo:rustc-cfg=goodwin_model=\"{model}\"");
     println!("cargo:rustc-env=GOODWIN_MODEL={model}");

@@ -7,7 +7,7 @@ on:
         description: Station board
         type: choice
         default: bergamot
-        options: [bergamot, yandexmini2, yandexmini2nc, yandexmicro, plum, plumnc]
+        options: [bergamot, pickle, yandexmini2, yandexmini2nc, yandexmicro, plum, plumnc]
   push:
     branches: [master]
 
@@ -50,6 +50,7 @@ jobs:
             'yandexmini2' { 'mini2' }
             'yandexmini2nc' { 'mini2nc' }
             'bergamot' { 'mini3' }
+            'pickle' { 'mini3pro' }
             default { throw "Unknown Station board: $env:BOARD" }
           }
           ./scripts/build-station.ps1 -StationProfile $profile

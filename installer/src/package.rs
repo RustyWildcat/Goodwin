@@ -318,12 +318,14 @@ mod tests {
     }
 
     #[test]
-    fn clock_and_clockless_packages_cannot_be_interchanged_even_with_the_same_cpu() {
+    fn packages_for_different_boards_cannot_be_interchanged_even_with_the_same_cpu() {
         for (board, other_board) in [
             ("yandexmini2", "yandexmini2nc"),
             ("yandexmini2nc", "yandexmini2"),
             ("plum", "plumnc"),
             ("plumnc", "plum"),
+            ("pickle", "bergamot"),
+            ("bergamot", "pickle"),
         ] {
             let profile = StationProfile::from_board(board).unwrap();
             let other = StationProfile::from_board(other_board).unwrap();

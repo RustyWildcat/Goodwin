@@ -9,6 +9,7 @@ pub(super) const MODEL: LinuxModel = LinuxModel {
         Hardware::sysfs_ring(
             leds,
             "mini2",
+            MODEL.ring_pixels,
             Some(ClockLayout {
                 prefix: "mini2:white:clock",
                 first_digit: 1,

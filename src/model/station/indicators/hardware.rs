@@ -11,11 +11,13 @@ mod sysfs_ring;
 use sysfs_ring::SysfsRing;
 
 type RingFrame = [u8; RING_PIXELS * 3];
+const LOGO_PIXELS: usize = 6;
 const CLOCK_READBACK: Duration = Duration::from_millis(80);
 const CLOCK_SETTLE: Duration = Duration::from_millis(40);
 
 pub(in crate::model) struct Hardware {
     ring: RingDevice,
+    logo: Option<PathBuf>,
     segments: Vec<Segment>,
 }
 
@@ -32,13 +34,35 @@ pub(in crate::model) struct ClockLayout {
 }
 
 impl Hardware {
+    pub(in crate::model) fn detect_framebuffer(
+        leds: &Path,
+        device: &str,
+        name: &str,
+        pixels: usize,
+    ) -> Option<PathBuf> {
+        let graphics = leds.parent()?.join("graphics").join(device);
+        for (attr, expected) in [
+            ("name", name.to_owned()),
+            ("virtual_size", format!("{pixels},1")),
+            ("bits_per_pixel", "24".to_owned()),
+            ("stride", (pixels * 3).to_string()),
+        ] {
+            if fs::read_to_string(graphics.join(attr)).ok()?.trim() != expected {
+                return None;
+            }
+        }
+        Some(Path::new("/dev").join(device))
+    }
+
     pub(in crate::model) fn framebuffer(
         framebuffer: PathBuf,
+        logo: Option<PathBuf>,
         leds: &Path,
         clock: ClockLayout,
     ) -> Self {
         Self {
             ring: RingDevice::Framebuffer(framebuffer),
+            logo,
             segments: clock_segments(leds, clock),
         }
     }
@@ -46,6 +70,7 @@ impl Hardware {
     pub(in crate::model) fn sysfs_ring(
         leds: &Path,
         prefix: &str,
+        pixels: usize,
         clock: Option<ClockLayout>,
     ) -> Option<Self> {
         let first = if leds.join(format!("{prefix}:red:ring0/brightness")).exists() {
@@ -53,7 +78,7 @@ impl Hardware {
         } else {
             1
         };
-        let channels = (first..first + RING_PIXELS)
+        let channels = (first..first + pixels)
             .flat_map(|pixel| {
                 ["blue", "green", "red"].map(|color| format!("{prefix}:{color}:ring{pixel}"))
             })
@@ -62,6 +87,7 @@ impl Hardware {
             .into_boxed_slice();
         Some(Self {
             ring: RingDevice::Sysfs(channels),
+            logo: None,
             segments: clock
                 .map(|layout| clock_segments(leds, layout))
                 .unwrap_or_default(),
@@ -69,19 +95,26 @@ impl Hardware {
     }
 
     pub(super) fn ring_indicators(&self) -> &'static [&'static str] {
-        if self.segments.is_empty() {
-            &["ring"]
-        } else {
-            &["ring", "clock"]
+        match (self.logo.is_some(), self.segments.is_empty()) {
+            (true, false) => &["ring", "logo", "clock"],
+            (true, true) => &["ring", "logo"],
+            (false, false) => &["ring", "clock"],
+            (false, true) => &["ring"],
         }
     }
 
     pub(super) fn begin(&self) -> Lights<'_> {
         Lights {
             ring: match &self.ring {
-                RingDevice::Framebuffer(path) => Ring::open(path).ok().map(RingOutput::Framebuffer),
+                RingDevice::Framebuffer(path) => {
+                    Framebuffer::open(path).ok().map(RingOutput::Framebuffer)
+                }
                 RingDevice::Sysfs(channels) => SysfsRing::open(channels).map(RingOutput::Sysfs),
             },
+            logo: self
+                .logo
+                .as_deref()
+                .and_then(|path| Framebuffer::open(path).ok()),
             clock: Clock::open(&self.segments),
         }
     }
@@ -108,11 +141,12 @@ fn clock_segments(leds: &Path, layout: ClockLayout) -> Vec<Segment> {
 
 pub(super) struct Lights<'a> {
     ring: Option<RingOutput<'a>>,
+    logo: Option<Framebuffer<{ LOGO_PIXELS * 3 }>>,
     clock: Option<Clock<'a>>,
 }
 
 enum RingOutput<'a> {
-    Framebuffer(Ring),
+    Framebuffer(Framebuffer<{ RING_PIXELS * 3 }>),
     Sysfs(SysfsRing<'a>),
 }
 
@@ -134,6 +168,17 @@ impl Lights<'_> {
             self.ring = None;
             self.clock = None;
         }
+        if let Some(logo) = &mut self.logo {
+            // Sample the ring animation around the smaller circular logo.
+            let ring = frame.ring.as_chunks::<3>().0;
+            let mut colors = [0; LOGO_PIXELS * 3];
+            for (index, pixel) in colors.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                *pixel = ring[index * ring.len() / LOGO_PIXELS];
+            }
+            if !logo.show(&colors) {
+                self.logo = None;
+            }
+        }
         if let Some(clock) = &mut self.clock
             && !clock.show(&frame.clock, Instant::now())
         {
@@ -142,13 +187,13 @@ impl Lights<'_> {
     }
 }
 
-struct Ring {
+struct Framebuffer<const N: usize> {
     file: File,
-    before: RingFrame,
-    last: RingFrame,
+    before: [u8; N],
+    last: [u8; N],
 }
 
-impl Ring {
+impl<const N: usize> Framebuffer<N> {
     fn open(path: &Path) -> io::Result<Self> {
         let mut file = OpenOptions::new().read(true).write(true).open(path)?;
         let before = read_ring(&mut file)?;
@@ -159,13 +204,13 @@ impl Ring {
         })
     }
 
-    fn show(&mut self, frame: &RingFrame) -> bool {
+    fn show(&mut self, frame: &[u8; N]) -> bool {
         let Ok(current) = read_ring(&mut self.file) else {
             return false;
         };
         if current != self.last {
             // A firmware redraw can clear the ring even when its animation is idle.
-            if current != [0; RING_PIXELS * 3] {
+            if current != [0; N] {
                 return false;
             }
             self.before = current;
@@ -181,7 +226,7 @@ impl Ring {
     }
 }
 
-impl Drop for Ring {
+impl<const N: usize> Drop for Framebuffer<N> {
     fn drop(&mut self) {
         if self.last != self.before
             && read_ring(&mut self.file).is_ok_and(|current| current == self.last)
@@ -191,14 +236,14 @@ impl Drop for Ring {
     }
 }
 
-fn read_ring(file: &mut File) -> io::Result<RingFrame> {
-    let mut frame = [0; RING_PIXELS * 3];
+fn read_ring<const N: usize>(file: &mut File) -> io::Result<[u8; N]> {
+    let mut frame = [0; N];
     file.seek(SeekFrom::Start(0))?;
     file.read_exact(&mut frame)?;
     Ok(frame)
 }
 
-fn write_ring(file: &mut File, frame: &RingFrame) -> io::Result<()> {
+fn write_ring(file: &mut File, frame: &[u8]) -> io::Result<()> {
     file.seek(SeekFrom::Start(0))?;
     file.write_all(frame)
 }

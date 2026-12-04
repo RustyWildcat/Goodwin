@@ -125,6 +125,7 @@ mod tests {
             ("yandexmini2nc", "Станция Мини 2 без часов"),
             ("plum", "Станция Лайт 2"),
             ("plumnc", "Станция Лайт 2 без часов"),
+            ("pickle", "Станция Мини 3 Про"),
         ] {
             let station = station_from_records(Some(platform), None, [address]).unwrap();
             assert_eq!(station.name, expected);
@@ -143,7 +144,7 @@ mod tests {
         assert_eq!(ipv6_station.address, addresses[1]);
         assert_eq!(ipv6_station.name, "Станция Мини 3");
         assert!(station_from_records(Some("bergamot"), None, [addresses[0]]).is_none());
-        assert!(station_from_records(Some("pickle"), None, addresses).is_none());
+        assert!(station_from_records(Some("cucumber"), None, addresses).is_none());
         assert!(station_from_records(None, None, addresses).is_none());
     }
 

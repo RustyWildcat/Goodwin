@@ -1,5 +1,5 @@
 use super::station::{ClockLayout, Hardware, LinuxModel};
-use std::{fs, path::Path};
+use std::path::Path;
 
 pub(super) const MODEL: LinuxModel = LinuxModel {
     microphone: "127.0.0.1:9850",
@@ -10,20 +10,12 @@ pub(super) const MODEL: LinuxModel = LinuxModel {
 };
 
 fn hardware(leds: &Path) -> Option<Hardware> {
-    let graphics = Path::new("/sys/class/graphics/fb0");
-    let matches = |name, expected| {
-        fs::read_to_string(graphics.join(name)).is_ok_and(|value| value.trim() == expected)
-    };
-    if !leds.join("bergamot:red:logo0").exists()
-        || !matches("name", "logo")
-        || !matches("virtual_size", "6,1")
-        || !matches("bits_per_pixel", "24")
-        || !matches("stride", "18")
-    {
+    if !leds.join("bergamot:red:logo0").exists() {
         return None;
     }
     Some(Hardware::framebuffer(
-        "/dev/fb0".into(),
+        Hardware::detect_framebuffer(leds, "fb0", "logo", MODEL.ring_pixels)?,
+        None,
         leds,
         ClockLayout {
             prefix: "bergamot:white:clock",

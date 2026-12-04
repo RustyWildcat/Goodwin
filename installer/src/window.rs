@@ -265,7 +265,7 @@ fn header(ui: &mut egui::Ui, logo: &mut Option<egui::TextureHandle>) {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(RichText::new("Установщик Goodwin").size(26.0).strong());
-            ui.label(RichText::new("Станции Лайт, Лайт 2, Мини 2 и Мини 3").color(MUTED));
+            ui.label(RichText::new("Лайт, Лайт 2, Мини 2, Мини 3 и Мини 3 Про").color(MUTED));
         });
     });
 }

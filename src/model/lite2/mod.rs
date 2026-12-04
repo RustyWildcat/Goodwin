@@ -23,6 +23,6 @@ pub(super) const MODEL: LinuxModel = LinuxModel {
                 symbols: &["deg", "p3", "q3", "m1", "h1", "h2", "l1", "l2"],
             }
         };
-        Hardware::sysfs_ring(leds, "plum", Some(clock))
+        Hardware::sysfs_ring(leds, "plum", MODEL.ring_pixels, Some(clock))
     },
 };
