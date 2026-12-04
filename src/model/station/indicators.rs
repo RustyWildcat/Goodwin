@@ -227,43 +227,12 @@ fn draw(scene: &Scene, elapsed: Duration) -> Frame {
 }
 
 fn speech_levels(wave: &[u8]) -> Option<Vec<u8>> {
-    if wave.get(..4)? != b"RIFF" || wave.get(8..12)? != b"WAVE" {
-        return None;
-    }
-    let mut chunks = wave.get(12..)?;
-    let mut format = None;
-    let mut pcm = None;
-    while chunks.len() >= 8 {
-        let (header, body) = chunks.split_at(8);
-        let len = u32::from_le_bytes(header[4..].try_into().ok()?) as usize;
-        let data = body.get(..len)?;
-        match &header[..4] {
-            b"fmt " if data.len() >= 16 => {
-                let encoding = u16::from_le_bytes(data[..2].try_into().ok()?);
-                let channels = u16::from_le_bytes(data[2..4].try_into().ok()?);
-                let rate = u32::from_le_bytes(data[4..8].try_into().ok()?);
-                let bits = u16::from_le_bytes(data[14..16].try_into().ok()?);
-                if encoding != 1
-                    || bits != 16
-                    || !(1..=2).contains(&channels)
-                    || !(8_000..=96_000).contains(&rate)
-                {
-                    return None;
-                }
-                format = Some((u64::from(rate), usize::from(channels) * 2));
-            }
-            b"data" => pcm = Some(data),
-            _ => {}
-        }
-        if format.is_some() && pcm.is_some() {
-            break;
-        }
-        chunks = body.get(len.checked_add(len % 2)?..)?;
-    }
-
-    let (rate, block_align) = format?;
-    let mut envelope = SpeechEnvelope::new(rate, block_align);
-    let mut levels = envelope.push(pcm?);
+    let layout = crate::wav::pcm16_layout(wave)?;
+    let mut envelope = SpeechEnvelope::new(
+        u64::from(layout.sample_rate),
+        usize::from(layout.channels) * 2,
+    );
+    let mut levels = envelope.push(&wave[layout.data]);
     levels.extend(envelope.finish());
     Some(levels)
 }

@@ -53,6 +53,8 @@ fn failed_save_keeps_the_active_settings_and_system_prompt() {
     };
     assert!(store.update_settings(settings).is_err());
     assert!(store.update_system_prompt("New prompt".into()).is_err());
+    assert!(store.update_speaker_volume(0).is_err());
+    assert_eq!(*store.changes().borrow(), 100);
     let request = store.request_settings();
     assert!(request.settings.listening);
     assert_eq!(request.system_prompt, "Old prompt");
@@ -99,16 +101,16 @@ fn configuration_without_a_system_prompt_uses_defaults() {
         "access": {"mode": "open"},
         "settings": Settings::default(),
     });
-    config["settings"]
-        .as_object_mut()
-        .unwrap()
-        .remove("languages");
+    let settings = config["settings"].as_object_mut().unwrap();
+    settings.remove("languages");
+    settings.remove("speaker_volume");
     fs::write(Config::path(dir.path()), config.to_string()).unwrap();
     let config = Config::load(dir.path()).unwrap();
     assert!(config.system_prompt.is_empty());
     assert_eq!(config.settings.languages.transcription.as_str(), "ru");
     assert_eq!(config.settings.languages.reply.as_str(), "ru");
     assert!(!config.settings.microphone_muted);
+    assert_eq!(config.settings.speaker_volume, 100);
     assert_eq!(
         config.settings.assistant.pipeline.chat.provider,
         "openai-compatible:openrouter"

@@ -1,9 +1,8 @@
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { Button } from "../../../components/ui-kit/Button";
 import { Disclosure } from "../../../components/ui-kit/Disclosure";
-import { SaveActions } from "../../../components/ui-kit/SaveActions";
 import { EmptyState, InlineError, StatusIndicator } from "../../../components/ui-kit/Feedback";
-import { api, ApiError, type Report, type Snapshot, type VoiceReport } from "../../../helpers/api";
+import type { Report, Snapshot, VoiceReport } from "../../../helpers/api";
 import { usePanel } from "../../../helpers/panel";
 import { assistantStagePath } from "../../../helpers/readiness";
 import { errorLabel, type Language, type Stage, type Words } from "../../../helpers/words";
@@ -143,27 +142,8 @@ export function EmbeddedVoiceDiagnostics(props: {
   pending: boolean;
   test: (mode: TestMode, onError: (code: string) => void) => Promise<boolean>;
 }) {
-  const panel = usePanel();
-  const [volumeDraft, setVolumeDraft] = createSignal<number>();
-  const [volumeSaved, setVolumeSaved] = createSignal(false);
-  const volume = () => volumeDraft() ?? props.snapshot.speaker_volume ?? 100;
-  const volumeDirty = () => volume() !== props.snapshot.speaker_volume;
-  async function saveVolume() {
-    if (await panel.saveSpeakerVolume(volume())) {
-      setVolumeDraft(undefined);
-      setVolumeSaved(true);
-    }
-  }
   const active = () => props.snapshot.active?.source === "chat" ? null : props.snapshot.active;
   const [error, setError] = createSignal("");
-  const [testingSpeaker, setTestingSpeaker] = createSignal(false);
-  async function testSpeaker() {
-    setTestingSpeaker(true);
-    setError("");
-    try { await api("test/speaker", "POST"); }
-    catch (error) { setError(error instanceof ApiError ? error.code : "playback"); }
-    finally { setTestingSpeaker(false); }
-  }
   const disabled = () => props.pending || !!props.snapshot.active
     || !(props.snapshot.voice_provider_ready ?? props.snapshot.provider_ready) || props.snapshot.settings.microphone_muted;
   const wakeWord = () => props.snapshot.wake_model?.wake_word ?? props.t.defaultWakeWord;
@@ -171,19 +151,7 @@ export function EmbeddedVoiceDiagnostics(props: {
   return <section class={styles.details} aria-labelledby="last-voice-title">
     <h2 id="last-voice-title">{props.t.lastVoiceRequest}</h2>
     <p class={styles.note}>{props.t.embedded.pushToTalkHint}</p>
-    <Show when={props.snapshot.speaker_volume !== undefined}>
-      <form class="gw-stack" onSubmit={event => { event.preventDefault(); void saveVolume(); }}>
-        <label for="speaker-volume">{props.t.embedded.speakerVolume} · {volume()}%</label>
-        <input id="speaker-volume" type="range" min="0" max="100" step="1" value={volume()}
-          aria-valuetext={`${volume()}%`} disabled={props.pending}
-          onInput={event => { setVolumeDraft(event.currentTarget.valueAsNumber); setVolumeSaved(false); }} />
-        <SaveActions labels={props.t} dirty={volumeDirty()} saved={volumeSaved()} saving={props.pending && volumeDirty()}
-          disabled={!volumeDirty() || props.pending} />
-      </form>
-    </Show>
     <div class="gw-row">
-      <Button type="button" onClick={() => void testSpeaker()}
-        disabled={testingSpeaker() || props.pending || !!props.snapshot.active}>{props.t.embedded.testSpeaker}</Button>
       <Button type="button" onClick={() => start("manual")} disabled={disabled()}>
         {props.t.firstRun.noWakeWord}
       </Button>

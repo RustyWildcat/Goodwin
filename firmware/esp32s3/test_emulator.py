@@ -892,6 +892,8 @@ class Panel:
         state = self.request("/api/state")
         assert state["system_prompt"] == "Contract fixture\nNext line."
         assert not state["settings"]["microphone_muted"]
+        assert state["speaker_volume"] == 7
+        self.request("/api/settings/speaker-volume", "PUT", {"percent": 100}, 204)
 
     def verify_asset_cache(self):
         path = "/panel.js"
@@ -934,6 +936,7 @@ class Panel:
 
     def mute_microphone_and_submit_stale_settings(self):
         original = self.request("/api/state")["settings"]
+        self.request("/api/settings/speaker-volume", "PUT", {"percent": 7}, 204)
         self.request("/api/settings/microphone", "PUT", {"muted": True}, 204)
         self.request("/api/settings", "PUT", {"settings": original}, 204)
         assert self.request("/api/state")["settings"]["microphone_muted"]
@@ -1273,7 +1276,8 @@ def run_emulator(args, flash, board, output, server):
                         )
                         if args.panel_settings:
                             panel.verify_panel_settings()
-                            print("Verified that the microphone stayed muted after reset")
+                            assert panel.request("/api/state")["speaker_volume"] == 7
+                            print("Verified microphone mute and speaker volume after restart")
                         if args.timers_package:
                             panel.verify_timers_after_restart()
                         if args.dataset_package:

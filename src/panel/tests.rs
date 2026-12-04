@@ -72,6 +72,8 @@ async fn panel_matches_the_shared_http_contract() {
         .unwrap();
     assert_eq!(state["system_prompt"], "Contract fixture\nNext line.");
     assert_eq!(state["settings"]["microphone_muted"], false);
+    assert_eq!(state["speaker_volume"], 7);
+    assert_eq!(Config::load(dir.path()).unwrap().settings.speaker_volume, 7);
     task.abort();
 }
 
@@ -394,6 +396,7 @@ async fn panel_serves_direct_navigation_to_settings() {
         "/settings/assistant",
         #[cfg(all(target_os = "linux", goodwin_model = "mini3"))]
         "/settings/network",
+        "/settings/sound",
         "/setup",
         "/station",
         "/settings/diagnostics/",

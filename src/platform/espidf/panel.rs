@@ -21,8 +21,8 @@ use crate::{
     model,
     panel_core::{
         ASSET_CACHE_CONTROL, ASSETS, AccessState, CONTENT_SECURITY_POLICY, Chat, INDEX, Login,
-        PAGE_PATHS, SetupPassword, Source, UpdateMicrophone, UpdateSystemPrompt, same_origin,
-        session_cookie, session_token, valid_password_length,
+        PAGE_PATHS, SetupPassword, Source, UpdateMicrophone, UpdateSpeakerVolume,
+        UpdateSystemPrompt, same_origin, session_cookie, session_token, valid_password_length,
     },
 };
 
@@ -553,13 +553,9 @@ fn handle(mut request: Request<&mut EspHttpConnection<'_>>, panel: &Arc<Panel>) 
             send_json(request, &snapshot)
         }
         (Method::Put, "/api/settings/speaker-volume") => {
-            #[derive(Deserialize)]
-            struct Volume {
-                percent: u8,
-            }
-            let Ok(Volume {
+            let Ok(UpdateSpeakerVolume {
                 percent: percent @ 0..=100,
-            }) = read_json::<Volume>(&mut request)
+            }) = read_json::<UpdateSpeakerVolume>(&mut request)
             else {
                 return problem(request, 400, "invalid_settings");
             };

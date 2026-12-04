@@ -31,7 +31,7 @@ use tokio::sync::Mutex;
 use crate::{
     app::{App, Failure, Source},
     config::{Settings, normalize_system_prompt},
-    panel_core::{Chat, UpdateMicrophone, UpdateSystemPrompt},
+    panel_core::{Chat, UpdateMicrophone, UpdateSpeakerVolume, UpdateSystemPrompt},
     plugins::SETTINGS_BODY_LIMIT,
 };
 
@@ -82,6 +82,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/core-update/latest", get(updates::latest))
         .route("/api/settings", put(settings))
         .route("/api/settings/microphone", put(microphone))
+        .route("/api/settings/speaker-volume", put(speaker_volume))
         .route("/api/settings/system-prompt", put(system_prompt))
         .route(
             "/api/wake-models",
@@ -91,6 +92,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/chat", post(chat))
         .route("/api/chat/clear", post(clear))
         .route("/api/test", post(test))
+        .route("/api/test/speaker", post(test_speaker))
         .route("/api/voice/cancel", post(cancel_voice))
         .route("/api/voice/correct", post(correct_voice))
         .route("/api/plugins", get(plugin_catalog))
@@ -184,6 +186,48 @@ async fn microphone(State(panel): State<Panel>, Json(update): Json<UpdateMicroph
         Err(error) => {
             log::error!("Could not save microphone settings: {error:#}");
             problem(StatusCode::INTERNAL_SERVER_ERROR, "save_failed")
+        }
+    }
+}
+
+async fn speaker_volume(
+    State(panel): State<Panel>,
+    Json(update): Json<UpdateSpeakerVolume>,
+) -> Response {
+    if update.percent > 100 {
+        return problem(StatusCode::BAD_REQUEST, "invalid_settings");
+    }
+    let saved = tokio::task::spawn_blocking(move || {
+        panel
+            .app
+            .configuration()
+            .update_speaker_volume(update.percent)
+    })
+    .await;
+    match saved
+        .context("Speaker volume writer task")
+        .and_then(|saved| saved)
+    {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => {
+            log::error!("Could not save speaker volume: {error:#}");
+            problem(StatusCode::INTERNAL_SERVER_ERROR, "save_failed")
+        }
+    }
+}
+
+async fn test_speaker(State(panel): State<Panel>) -> Response {
+    if panel.app.active().is_some() {
+        return blocked(Failure::Busy);
+    }
+    let Some(tone) = panel.app.player.reserve_alarm() else {
+        return blocked(Failure::Busy);
+    };
+    match tone.play().await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => {
+            log::warn!("Speaker test: {error:#}");
+            problem(StatusCode::INTERNAL_SERVER_ERROR, "playback")
         }
     }
 }
