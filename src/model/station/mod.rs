@@ -24,6 +24,7 @@ pub(crate) fn capabilities() -> Capabilities<Runtime> {
     Capabilities {
         role: "speaker",
         home_server_pairing: true,
+        wifi_settings: cfg!(all(target_os = "linux", goodwin_model = "mini3")),
         platform: "linux",
         device: env!("GOODWIN_MODEL"),
         activation: &["wake_word", "manual"],

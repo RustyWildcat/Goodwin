@@ -60,6 +60,11 @@ mod wake_catalog;
 mod wake_tflite;
 #[cfg(not(target_os = "espidf"))]
 mod wav;
+#[cfg(any(
+    target_os = "espidf",
+    all(target_os = "linux", goodwin_model = "mini3")
+))]
+mod wifi;
 
 fn main() -> goodwin_error::Result<()> {
     platform::run()

@@ -29,7 +29,7 @@ export function SettingsPage() {
   const panel = usePanel();
   const route = useLocation();
   const pending = () => panel.pending() || !panel.reachable();
-  const sections = () => settingsSections.filter(section => (section.id !== "network" || panel.builtinProvider())
+  const sections = () => settingsSections.filter(section => (section.id !== "network" || panel.hasWifiSettings())
     && (section.id !== "home-server" || panel.canPair()));
   const active = createMemo(() => {
     const path = route.pathname.replace(/\/$/, "");

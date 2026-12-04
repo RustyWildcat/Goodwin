@@ -32,6 +32,7 @@ pub(crate) fn capabilities() -> Capabilities<&'static str> {
     Capabilities {
         role: "speaker",
         home_server_pairing: false,
+        wifi_settings: true,
         platform: "espidf",
         device: "esp32s3-generic",
         activation: &[

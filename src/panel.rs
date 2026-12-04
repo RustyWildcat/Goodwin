@@ -7,6 +7,8 @@ mod json_body;
 mod plugin_routes;
 mod updates;
 mod wake_models;
+#[cfg(all(target_os = "linux", goodwin_model = "mini3"))]
+mod wifi;
 
 #[cfg(test)]
 mod tests;
@@ -48,6 +50,8 @@ use plugin_routes::{
 struct Panel {
     app: Arc<App>,
     auth: Arc<Mutex<Auth>>,
+    #[cfg(all(target_os = "linux", goodwin_model = "mini3"))]
+    wifi: wifi::NetworkChange,
 }
 
 pub fn router(app: Arc<App>) -> Router {
@@ -59,6 +63,8 @@ pub fn router(app: Arc<App>) -> Router {
     let panel = Panel {
         app,
         auth: Arc::new(Mutex::new(auth)),
+        #[cfg(all(target_os = "linux", goodwin_model = "mini3"))]
+        wifi: Default::default(),
     };
     let protected = Router::new()
         .route("/api/state", get(snapshot))
@@ -113,6 +119,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/plugin-assets/{id}/{revision}/{*path}", get(plugin_asset));
     #[cfg(target_os = "linux")]
     let protected = protected.route("/api/plugin-vpn/{id}", put(plugin_routes::route_via_vpn));
+    #[cfg(all(target_os = "linux", goodwin_model = "mini3"))]
+    let protected = protected.route("/api/network", get(wifi::status).put(wifi::connect));
     let protected =
         protected.route_layer(middleware::from_fn_with_state(panel.clone(), require_owner));
 

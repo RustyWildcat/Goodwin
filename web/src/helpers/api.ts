@@ -10,6 +10,7 @@ export type NodeCapabilities = DeviceCapabilities | {
 export interface DeviceCapabilities {
   role?: "speaker";
   home_server_pairing?: boolean;
+  wifi_settings?: boolean;
   activation?: string[];
   platform: string;
   device: string;
@@ -32,9 +33,10 @@ export interface BuiltinProvider {
 }
 
 export type WifiStatus = { status: "connecting" } | {
-  status: "setup" | "connected";
-  ssid: string;
-  address: string;
+  status: "setup" | "connected" | "disconnected";
+  ssid: string | null;
+  address: string | null;
+  configurable?: boolean;
   error: string | null;
 };
 export interface ModelSelection {

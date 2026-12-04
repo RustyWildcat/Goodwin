@@ -12,7 +12,7 @@ export function StationPage() {
   const showSetup = () => panel.assistantNeedsSetup() && !panel.setupDismissed();
   const destinations = () => settingsSections.filter(section => section.id !== "assistant" && section.id !== "panel"
     && (section.id !== "home-server" || panel.canPair())
-    && (section.id !== "network" || panel.builtinProvider()));
+    && (section.id !== "network" || panel.hasWifiSettings()));
   return <>
     <PageHeader title={panel.t().station} />
     <div class={["gw-page", styles.page]}>

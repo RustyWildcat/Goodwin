@@ -325,7 +325,10 @@ pub(crate) const PAGE_PATHS: &[&str] = &[
     #[cfg(not(target_os = "espidf"))]
     "/settings/home-server",
     "/settings/panel",
-    #[cfg(target_os = "espidf")]
+    #[cfg(any(
+        target_os = "espidf",
+        all(target_os = "linux", goodwin_model = "mini3")
+    ))]
     "/settings/network",
     "/settings/update",
     #[cfg(not(target_os = "espidf"))]
