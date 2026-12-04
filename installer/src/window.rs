@@ -3,6 +3,7 @@ use std::{
     path::{Path, PathBuf},
     sync::mpsc::{self, Receiver, TryRecvError},
     thread,
+    time::{Duration, Instant},
 };
 
 use eframe::egui::{self, Color32, RichText};
@@ -31,6 +32,10 @@ pub(crate) struct InstallerWindow {
     selected: Option<IpAddr>,
     search: Option<StationSearch>,
     search_error: Option<String>,
+    usb: station::usb::Scan,
+    usb_worker: Option<Receiver<Result<station::usb::Scan, String>>>,
+    next_usb_scan: Option<Instant>,
+    usb_error: Option<String>,
     manual: bool,
     manual_address: String,
     focus_address: bool,
@@ -111,7 +116,7 @@ fn failure_recovery(
             false,
         ),
         Some(Issue::Connection) => (
-            "Проверьте адрес, порт ADB и подключение компьютера и Станции к одной сети.",
+            "Проверьте адрес и порт Станции. При подключении по USB сверьте серийный номер в adb devices.",
             None,
             true,
         ),
@@ -561,7 +566,66 @@ impl InstallerWindow {
         self.catalog_worker = None;
     }
 
+    fn usb_picker(&mut self, ui: &mut egui::Ui) {
+        let interval = Duration::from_secs(3);
+        if let Some(worker) = &self.usb_worker {
+            match worker.try_recv() {
+                Ok(Ok(scan)) => {
+                    self.usb = scan;
+                    self.usb_error = None;
+                }
+                Ok(Err(message)) => {
+                    self.usb = Default::default();
+                    self.usb_error = Some(message);
+                }
+                Err(TryRecvError::Disconnected) => self.usb = Default::default(),
+                Err(TryRecvError::Empty) => return self.usb_rows(ui),
+            }
+            self.usb_worker = None;
+            self.next_usb_scan = Some(Instant::now() + interval);
+        }
+        if self.next_usb_scan.is_none_or(|next| Instant::now() >= next) {
+            let (send, receive) = mpsc::channel();
+            self.usb_worker = Some(receive);
+            let ctx = ui.ctx().clone();
+            let adb = self.adb.clone().unwrap_or_else(station::default_adb);
+            thread::spawn(move || {
+                let result = station::usb::scan(&adb).map_err(|error| error.to_string());
+                let _ = send.send(result);
+                ctx.request_repaint();
+            });
+        }
+        ui.ctx().request_repaint_after(interval);
+        self.usb_rows(ui);
+    }
+
+    fn usb_rows(&mut self, ui: &mut egui::Ui) {
+        if self.usb.boot {
+            ui.label(station::usb::BOOT_HINT);
+        }
+        if self.usb.waiting_for_adb {
+            ui.label("USB-устройство обнаружено. Ожидаем подключения ADB.");
+        }
+        if let Some(message) = &self.usb_error {
+            ui.label(RichText::new(message).color(ERROR));
+        }
+        for serial in &self.usb.stations {
+            if ui
+                .button(format!("Станция Мини 1 · USB · {serial}"))
+                .clicked()
+            {
+                self.target = Some(InstallTarget {
+                    name: "Станция Мини 1 · USB".into(),
+                    address: Address::Usb(serial.clone()),
+                });
+                self.run_check(ui.ctx());
+                break;
+            }
+        }
+    }
+
     fn station_picker(&mut self, ui: &mut egui::Ui) {
+        self.usb_picker(ui);
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new("Станции в локальной сети")
@@ -595,7 +659,7 @@ impl InstallerWindow {
                 if let Some(error) = &self.search_error {
                     ui.label(RichText::new(error).color(ERROR).small());
                 } else if self.search.is_none() {
-                    ui.label(RichText::new("Поддерживаемые Станции не найдены.").color(MUTED));
+                    ui.label(RichText::new("В локальной сети Станции не найдены.").color(MUTED));
                     ui.label(
                         RichText::new(
                             "Проверьте, что компьютер и Станция подключены к одной сети.",
@@ -651,7 +715,7 @@ impl InstallerWindow {
             }
         });
         if self.manual {
-            let label = ui.label("IP-адрес или имя Станции");
+            let label = ui.label("IP-адрес, имя Станции или USB-серийный номер");
             let input = ui
                 .add(
                     egui::TextEdit::singleline(&mut self.manual_address)
@@ -661,7 +725,7 @@ impl InstallerWindow {
                 )
                 .labelled_by(label.id);
             ui.label(
-                RichText::new("Порт ADB по умолчанию — 5555. Другой порт укажите после двоеточия.")
+                RichText::new("Для USB введите usb: и серийный номер из adb devices. Сетевой порт по умолчанию — 5555.")
                     .small()
                     .color(MUTED),
             );

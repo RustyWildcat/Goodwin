@@ -18,6 +18,8 @@ use crate::{
     wake_catalog::{Catalog, INT8_ONLY_MARKER, Runtime, tflite_marker},
 };
 
+pub(crate) mod usb;
+
 const INSTALL: &str = include_str!("../install-station.sh");
 const INIT: &str = include_str!("../../scripts/station-goodwin-init.sh");
 const SUCCESS: &str = "GOODWIN_INSTALL_OK";
@@ -26,6 +28,7 @@ const INSTALL_VERSION: &str = "GOODWIN_INSTALL_VERSION ";
 const INSTALL_ERROR: &str = "GOODWIN_INSTALL_ERROR ";
 const RECOVERY_OK: &str = "GOODWIN_INSTALL_RECOVERY_OK";
 const DEFAULT_ADB_PORT: u16 = 5555;
+const FIRMWARE_CONFIG: &str = "head -c 262145 /system/vendor/quasar/quasar.cfg";
 
 fn packaged_wake_runtime(binary: &[u8]) -> (&'static [Runtime], &'static str) {
     let has_marker = |marker: &[u8]| binary.windows(marker.len()).any(|bytes| bytes == marker);
@@ -41,12 +44,13 @@ fn packaged_wake_runtime(binary: &[u8]) -> (&'static [Runtime], &'static str) {
 const PREFLIGHT: &str = r#"
 if [ "$(id -u)" != 0 ]; then
     echo ROOT_REQUIRED
-elif [ ! -x /etc/init.d/S95data-services ]; then
-    echo UNSUPPORTED_STATION
-elif [ -e /data/opt/.goodwin-install-lock ]; then
-    echo GOODWIN_STATION_RECOVERY "$(uname -m)"
 else
-    echo GOODWIN_STATION_READY "$(uname -m)"
+    service=data
+    if [ ! -x /etc/init.d/S95data-services ]; then
+        if [ -w /etc/init.d ] && [ -x /etc/init.d/rcS ]; then service=sysv; else service=missing; fi
+    fi
+    if [ -e /data/opt/.goodwin-install-lock ]; then state=RECOVERY; else state=READY; fi
+    echo "GOODWIN_STATION_$state" "$(uname -m)" "$service"
 fi
 "#;
 
@@ -66,9 +70,9 @@ pub(crate) enum Model {
 }
 
 #[derive(Clone)]
-pub(crate) struct Address {
-    host: String,
-    port: u16,
+pub(crate) enum Address {
+    Network { host: String, port: u16 },
+    Usb(String),
 }
 
 impl Address {
@@ -80,7 +84,7 @@ impl Address {
             IpAddr::V4(ip) => ip.to_string(),
             IpAddr::V6(ip) => format!("[{ip}]"),
         };
-        Self {
+        Self::Network {
             host,
             port: DEFAULT_ADB_PORT,
         }
@@ -88,6 +92,17 @@ impl Address {
 
     pub(crate) fn parse(value: &str) -> Result<Self> {
         let value = value.trim();
+        if let Some(serial) = value.strip_prefix("usb:") {
+            ensure!(
+                !serial.is_empty()
+                    && serial.len() <= 128
+                    && serial
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')),
+                "Укажите USB-серийный номер из adb devices"
+            );
+            return Ok(Self::Usb(serial.into()));
+        }
         let (host, port) = if let Some((host, suffix)) = value
             .strip_prefix('[')
             .and_then(|value| value.split_once(']'))
@@ -130,15 +145,37 @@ impl Address {
             .context("Некорректный порт ADB")?
             .unwrap_or(DEFAULT_ADB_PORT);
         ensure!(port > 0, "Некорректный порт ADB");
-        Ok(Self { host, port })
+        Ok(Self::Network { host, port })
     }
 
     pub(crate) fn serial(&self) -> String {
-        format!("{}:{}", self.host, self.port)
+        match self {
+            Self::Network { host, port } => format!("{host}:{port}"),
+            Self::Usb(serial) => serial.clone(),
+        }
     }
 
-    fn panel(&self) -> String {
-        format!("http://{}:8787/", self.host)
+    fn panel(&self, adb: &Adb<'_>) -> Result<String> {
+        if let Self::Network { host, .. } = self {
+            return Ok(format!("http://{host}:8787/"));
+        }
+        let forwards = adb.on_station(10, ["forward", "--list"])?;
+        let port = forwards.lines().find_map(|line| {
+            let mut fields = line.split_whitespace();
+            let (serial, local, remote) = (fields.next()?, fields.next()?, fields.next()?);
+            (serial == adb.serial && remote == "tcp:8787")
+                .then_some(local)?
+                .strip_prefix("tcp:")?
+                .parse::<u16>()
+                .ok()
+        });
+        let port = match port {
+            Some(port) => port,
+            None => adb
+                .on_station(10, ["forward", "tcp:0", "tcp:8787"])?
+                .parse::<u16>()?,
+        };
+        Ok(format!("http://127.0.0.1:{port}/"))
     }
 }
 
@@ -172,9 +209,7 @@ impl std::fmt::Display for InstallIssue {
             Self::Adb => "ADB не найден или не запускается",
             Self::Connection => "Станция недоступна через ADB",
             Self::Root => "Для установки на подготовленной Станции нужен ADB с правами root",
-            Self::Unsupported => {
-                "Нужна поддерживаемая Станция с подготовленной службой /data/init.d"
-            }
+            Self::Unsupported => "Прошивка Станции не поддерживает установку службы Goodwin",
             Self::LocalPackage => "Не удалось подготовить локальную сборку",
             Self::Release => "Не удалось скачать или проверить релиз Goodwin",
             Self::Model => "Не удалось подготовить или загрузить модель активации",
@@ -233,18 +268,27 @@ pub(crate) enum InstallStage {
     Install,
 }
 
-fn connect(adb: &Adb<'_>, log: &impl Fn(String)) -> Result<(&'static StationProfile, bool)> {
+fn connect(
+    adb: &Adb<'_>,
+    address: &Address,
+    log: &impl Fn(String),
+) -> Result<(&'static StationProfile, bool, bool)> {
     log(format!("Подключаемся к {}…", adb.serial));
-    let output = adb.run(None, 25, ["connect", adb.serial])?;
-    if !output.is_empty() {
-        log(output);
+    if matches!(address, Address::Network { .. }) {
+        let output = adb.run(None, 25, ["connect", adb.serial])?;
+        if !output.is_empty() {
+            log(output);
+        }
     }
     ensure!(
         adb.on_station(15, ["get-state"])?.trim() == "device",
         InstallIssue::Connection
     );
     let response = adb.on_station(15, ["shell", PREFLIGHT])?;
-    let (state, architecture) = response.trim().split_once(' ').unwrap_or((&response, ""));
+    let mut fields = response.split_whitespace();
+    let state = fields.next().unwrap_or_default();
+    let architecture = fields.next().unwrap_or_default();
+    let service = fields.next();
     let recovery = match state {
         "ROOT_REQUIRED" => {
             bail!(InstallIssue::Root)
@@ -257,10 +301,7 @@ fn connect(adb: &Adb<'_>, log: &impl Fn(String)) -> Result<(&'static StationProf
         output => bail!("Не удалось проверить Станцию: {output}"),
     };
     let config = adb
-        .on_station(
-            15,
-            ["shell", "head -c 262145 /system/vendor/quasar/quasar.cfg"],
-        )
+        .on_station(15, ["shell", FIRMWARE_CONFIG])
         .context("Не удалось прочитать quasar.cfg на Станции")
         .map_err(|e| InstallError::new(InstallIssue::Unsupported, e))?;
     let profile = StationProfile::detect(config.as_bytes(), architecture, || {
@@ -268,11 +309,13 @@ fn connect(adb: &Adb<'_>, log: &impl Fn(String)) -> Result<(&'static StationProf
         Ok(names.lines().map(|name| name.trim().to_owned()).collect())
     })
     .map_err(|e| InstallError::new(InstallIssue::Unsupported, e))?;
+    let sysv = service == Some("sysv") && profile.id == "mini1";
+    ensure!(sysv || service == Some("data"), InstallIssue::Unsupported);
     log(format!(
         "{} ({}, {architecture})",
         profile.label, profile.board
     ));
-    Ok((profile, recovery))
+    Ok((profile, recovery, sysv))
 }
 
 fn already_installed(adb: &Adb<'_>) -> Result<bool> {
@@ -304,7 +347,7 @@ pub(crate) fn check(adb: &Path, address: &Address) -> Result<CheckedStation> {
         executable: adb,
         serial: &serial,
     };
-    let (profile, _) = connect(&adb, &|_| {})?;
+    let (profile, _, _) = connect(&adb, address, &|_| {})?;
     Ok(CheckedStation {
         profile,
         installed: already_installed(&adb)?,
@@ -360,7 +403,7 @@ pub(crate) fn install_with_progress(
         serial: &serial,
     };
     phase(InstallStage::Connect);
-    let (profile, recovery_needed) = connect(&adb, &log)?;
+    let (profile, recovery_needed, sysv) = connect(&adb, &address, &log)?;
 
     let work = tempfile::Builder::new().prefix("goodwin-").tempdir()?;
     let install_script = work.path().join("install-station.sh");
@@ -453,7 +496,12 @@ pub(crate) fn install_with_progress(
         "Не удалось создать временную папку на Станции"
     );
 
-    let install = transfer_and_install(&adb, work.path(), &remote, choice, &log, &phase);
+    let choice = if sysv {
+        format!("{choice} mini1-sysv")
+    } else {
+        choice.to_owned()
+    };
+    let install = transfer_and_install(&adb, work.path(), &remote, &choice, &log, &phase);
     if adb.on_station(10, [
         "shell",
         &format!("rm -rf {remote}/payload; rm -f {remote}/payload.tar.gz {remote}/install-station.sh {remote}/init.sh; rmdir {remote}"),
@@ -463,7 +511,9 @@ pub(crate) fn install_with_progress(
     let install = install?;
     Ok(Installed {
         source,
-        panel: address.panel(),
+        panel: address
+            .panel(&adb)
+            .context("Goodwin установлен, не удалось открыть USB-порт панели")?,
         updated: install.updated,
         #[cfg(feature = "gui")]
         version: install.version,
@@ -754,7 +804,10 @@ mod tests {
         assert_eq!(station.serial(), "station.local:5555");
         let station = Address::parse("[fd00::42]:4444").unwrap();
         assert_eq!(station.serial(), "[fd00::42]:4444");
-        assert_eq!(station.panel(), "http://[fd00::42]:8787/");
+        let usb = Address::parse("usb:FF98F029").unwrap();
+        assert_eq!(usb.serial(), "FF98F029");
+        assert!(Address::parse("usb:").is_err());
+        assert!(Address::parse("usb:station:5555").is_err());
         assert!(Address::parse("http://station.local").is_err());
         assert!(Address::parse("station.local:0").is_err());
     }

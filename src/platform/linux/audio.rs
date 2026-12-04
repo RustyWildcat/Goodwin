@@ -14,8 +14,16 @@ pub(crate) struct Aplay {
 
 impl Aplay {
     pub(crate) fn from_env() -> Self {
+        #[cfg(goodwin_model = "mini1")]
+        let default_program = if std::path::Path::new(model::APLAY).is_file() {
+            model::APLAY
+        } else {
+            "aplay"
+        };
+        #[cfg(not(goodwin_model = "mini1"))]
+        let default_program = "aplay";
         Self {
-            program: env::var_os("GOODWIN_APLAY").unwrap_or_else(|| "aplay".into()),
+            program: env::var_os("GOODWIN_APLAY").unwrap_or_else(|| default_program.into()),
             device: env::var_os("GOODWIN_PLAYBACK_DEVICE")
                 .unwrap_or_else(|| model::PLAYBACK_DEVICE.into()),
         }
@@ -23,6 +31,15 @@ impl Aplay {
 
     pub(crate) fn command(&self) -> Command {
         let mut command = Command::new(&self.program);
+        #[cfg(goodwin_model = "mini1")]
+        if self.program == model::APLAY {
+            let mut paths = OsString::from(model::APLAY_LIBRARIES);
+            if let Some(inherited) = env::var_os("LD_LIBRARY_PATH").filter(|p| !p.is_empty()) {
+                paths.push(":");
+                paths.push(inherited);
+            }
+            command.env("LD_LIBRARY_PATH", paths);
+        }
         command
             .arg("-q")
             .arg("-D")

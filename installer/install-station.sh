@@ -32,6 +32,7 @@ fi
 bin=/data/opt/bin/goodwin
 data=/data/opt/etc/goodwin
 hook=/data/init.d/S96goodwin
+boot_hook=/etc/init.d/S96goodwin
 lock=/data/opt/.goodwin-install-lock
 guard=/data/opt/.goodwin-install-guard
 guarded_transaction=/data/opt/.goodwin-install-transaction
@@ -52,6 +53,9 @@ use_transaction() {
 }
 
 rollback() {
+    if [ -f "$stage/add-boot-hook" ] && [ "$(readlink "$boot_hook")" = "$hook" ]; then
+        rm "$boot_hook" || return 1
+    fi
     if [ -x "$hook" ] && "$hook" status; then
         "$hook" stop 9>&- || return 1
     fi
@@ -215,6 +219,13 @@ if [ "$transaction" != "$lock" ]; then
 fi
 mkdir "$stage"
 write_journal preparing
+if [ "$choice" != core ] && [ "${3:-}" = mini1-sysv ]; then
+    if exists "$boot_hook"; then
+        [ "$(readlink "$boot_hook")" = "$hook" ] || fail 'The Mini 1 boot service name is already in use.'
+    else
+        touch "$stage/add-boot-hook"
+    fi
+fi
 if [ "$choice" = core ]; then
     # The panel updater has already verified the release and staged its executable.
     [ -f "$upload/goodwin" ] && [ ! -L "$upload/goodwin" ] || fail 'Missing staged executable.'
@@ -321,6 +332,9 @@ for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
         access=$(wget -T 2 -qO- http://127.0.0.1:8787/api/access 2>/dev/null) &&
         printf '%s' "$access" | grep -Eq '"authorized"[[:space:]]*:[[:space:]]*(true|false)' &&
         printf '%s' "$access" | grep -Eq '"protected"[[:space:]]*:[[:space:]]*(true|false)'; then
+        if [ -f "$stage/add-boot-hook" ]; then
+            ln -sT "$hook" "$boot_hook"
+        fi
         finish_transaction
         changed=0
         if version=$("$bin" --version 2>/dev/null); then

@@ -1,12 +1,12 @@
 # Yandex Station compatibility
 
-Choose the archive listed for your board below. Installation requires a prepared Station reporting `aarch64` with the service hook `/etc/init.d/S95data-services`. The installer checks the firmware board ID, kernel architecture and the profile embedded in the binary.
+Choose the archive listed for your board below. Installation requires a prepared Station reporting `aarch64` with the service hook `/etc/init.d/S95data-services`. Mini 1 also supports a writable SysV `/etc/init.d`. The installer checks the firmware board ID, kernel architecture and the profile embedded in the binary.
 
-The Lite, Lite 2, Mini 2 and Mini 3 Pro packages are experimental. Pass the matching archive or a directory of Station archives to the current installer with `--package`. Use this installer to migrate a clockless Mini 2 from the earlier combined experimental build. [Build instructions](development.md#build-for-mini-3) · [Headless installation](mini-3.md#headless-installation) · [Package catalog](../shared/station-profiles.json)
+The Lite, Lite 2, Mini 1, Mini 2 and Mini 3 Pro packages are experimental. Pass the matching archive or a directory of Station archives to the current installer with `--package`. Use this installer to migrate a clockless Mini 2 from the earlier combined experimental build. [Build instructions](development.md#build-for-mini-3) · [Headless installation](mini-3.md#headless-installation) · [Package catalog](../shared/station-profiles.json)
 
 ## Goodwin compatibility by model
 
-The results below use local Goodwin 0.8.0 builds and KUYASE 1.5.0 on 2–3 December 2026. All tested guests booted Linux 6.6.60 AArch64. The vendor kernel column gives the release and architecture found in each firmware image. The BusyBox column gives the architecture of that user-space executable.
+The Mini 1 results use a local Goodwin 0.9.0 build. The other results use local Goodwin 0.8.0 builds and KUYASE 1.5.0 on 2–3 December 2026. All tested guests booted Linux 6.6.60 AArch64. The vendor kernel column gives the release and architecture found in each firmware image. The BusyBox column gives the architecture of that user-space executable.
 
 | Model | KUYASE board | Goodwin package | Vendor kernel | BusyBox | Goodwin in KUYASE | Goodwin on hardware |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -17,7 +17,7 @@ The results below use local Goodwin 0.8.0 builds and KUYASE 1.5.0 on 2–3 Decem
 | Lite 2 with clock | `plum` | `goodwin-lite2-aarch64.tar.gz` | 4.9.113 AArch64 | ARM32 | Install, update, restart, voice, mute, ring and 36-segment clock | Untested |
 | Lite 2 without clock | `plumnc` | `goodwin-lite2nc-aarch64.tar.gz` | 4.9.113 AArch64 | ARM32 | Install, update, restart, voice, mute and ring | Untested |
 | Mini 3 Pro | `pickle` | `goodwin-mini3pro-aarch64.tar.gz` | 5.4.283 AArch64 | AArch64 | Install, update, restart, voice, mute, ring, logo and clock | Untested |
-| Mini (1st gen) | `yandexmini` | None | 4.9.68 AArch64 | ARM32 | Panel only | Untested |
+| Mini (1st gen, YNDX-0004) | `yandexmini` | `goodwin-mini1-aarch64.tar.gz` | 4.9.68 AArch64 | ARM32 | Install, update, restart and voice | USB ADB, firmware audio route (digital silence) |
 | Station 2 | `station2` | None | 4.9.68 AArch64 | ARM32 | Panel only | Untested |
 | Midi | `cucumber` | None | 5.4.180 AArch64 | ARM32 | Panel only | Untested |
 | Station 3 | `orion` | None | 5.4.180 AArch64 | AArch64 | Panel only | Untested |
@@ -26,6 +26,7 @@ The results below use local Goodwin 0.8.0 builds and KUYASE 1.5.0 on 2–3 Decem
 
 Two pairs of images share the same firmware `common.deviceType`. Both Mini 2 models report `yandexmini_2` and both Lite 2 models report `plum`. The installer and panel updater confirm the family's ring and use the presence of clock LEDs to select its matching package. Station 2 reports `yandexmidi`. The table uses KUYASE's distinct board identifiers for the clock and clockless variants.
 
+- **Mini 1.** On physical firmware `1.376.4.28.4868624675.20261118`, the YIO socket listened on port 9850 and the LinkPlay `aplay` accepted stereo PCM through the firmware's default route. A prepared KUYASE guest completed a manual request through local STT, LLM and TTS, capturing an 800 ms burst and playing 750 Hz followed by 1250 Hz. Physical wake-word detection and audible replies remain unverified. The firmware owns the SN3236 ring and gestures. [Install Mini 1 over USB](mini-3.md#mini-1-over-usb)
 - **Mini 3 Pro in KUYASE.** The installer rejected the Mini 3 archive and selected the Mini 3 Pro package from a shared directory for install and update (executable SHA-256 prefix `174ece9346ee`). After a service restart, both panel languages showed the Mini 3 Pro, ring, logo and clock. A manual request delivered a 960 ms burst to local STT. The LLM and TTS stages completed, and the guest played 750 Hz followed by 1250 Hz. All 16 ring pixels and six logo pixels lit during listening and dimmed during playback. Each framebuffer then returned to its own seeded pattern and all 32 clock segments returned to 12:34. The panel microphone switch closed and reopened capture. Goodwin uses the panel for manual activation and mute. The firmware handles the enclosure controls. Physical controls, wake-word activation, microphone pickup, audible playback and visible indicators still need a hardware check.
 - **Lite 2 in KUYASE.** Each guest rejected the other model's archive. The installer selected the matching package from a shared directory for install and update. The Russian and English diagnostics pages showed the correct model and indicators after a service restart. Both guests completed a manual request through local STT, LLM and TTS, played 750 Hz followed by 1250 Hz on the guest loopback, and suspended and resumed capture when muted and unmuted from the panel. All three ring pixels lit during listening, dimmed during playback and returned to their original brightness and firmware triggers. On `plum`, all 36 clock segments returned to the seeded 12:34 frame, including the separator and upper strokes. Its test image exposes distinct digits as `clock-a1` through `clock-a4`. On `plumnc`, diagnostics showed only the ring. Wake-word activation, physical controls, audible playback and visible indicators remain untested on either physical model.
 - **Lite in KUYASE.** The installer selected the Lite package from a directory of Station archives for both installation and update (Goodwin 0.8.0, executable SHA-256 prefix `e318cb64b95b`). After a service restart the panel still reported `lite` and a ring. A manual voice request reached the local STT, LLM and TTS provider and played 750 Hz followed by 1250 Hz on the guest loopback. All three pixels lit during listening, dimmed during playback and returned to their original brightness and firmware triggers. Muting from the panel closed microphone capture and unmuting reconnected it. Wake-word activation, physical controls, audible playback and visible lights remain untested on hardware.
@@ -36,7 +37,7 @@ Two pairs of images share the same firmware `common.deviceType`. Both Mini 2 mod
 
 ## Audio routes and indicators
 
-All twelve inspected images configure the `yio_audio` microphone service on port 9850. The input column gives the configured microphone channel count and the firmware capture route. The output column names the ALSA playback route in the image. KUYASE supplies its own virtual audio devices at boot. Lite, both Lite 2 variants, both Mini 2 variants, Mini 3 and Mini 3 Pro have a Goodwin end-to-end audio result in KUYASE.
+All twelve inspected images configure the `yio_audio` microphone service on port 9850. The input column gives the configured microphone channel count and the firmware capture route. The output column names the ALSA playback route in the image. KUYASE supplies its own virtual audio devices at boot. Lite, both Lite 2 variants, Mini 1, both Mini 2 variants, Mini 3 and Mini 3 Pro have a Goodwin end-to-end audio result in KUYASE.
 
 | Board | Microphone input | Speaker output | Indicator surfaces in KUYASE |
 | --- | --- | --- | --- |
@@ -47,7 +48,7 @@ All twelve inspected images configure the `yio_audio` microphone service on port
 | `plumnc` | 2 channels, `multi_capture` | `speakers` | 3 ring LEDs (sysfs) |
 | `pickle` | 3 channels, `loopback` | `speakers` | 16 ring LEDs (framebuffer), 6 logo LEDs (separate framebuffer), segment clock |
 | `bergamot` | 3 channels, `multi_capture` | `speakers` | 6 logo LEDs (`/dev/fb0`), segment clock |
-| `yandexmini` | 4 channels, `audiod` selects `dmicarray` | `softvol` → `hw:0,2` available, active route unverified | 6 ring LEDs (SN3236 over I²C) |
+| `yandexmini` | 4 channels, `audiod` selects `dmicarray` | LinkPlay `default` → `softvol` → `dmixer` → `hw:0,0` on the tested unit | 6 ring LEDs (SN3236 over I²C) |
 | `station2` | 4 channels, `mics` | `speakers` | 88-LED panel (framebuffer) |
 | `cucumber` | 4 channels, `loopback` | `speakers` | 24 ring LEDs (framebuffer), 6 logo LEDs, segment clock |
 | `orion` | 6 channels, `mroute` | `speakers` | 36 ring LEDs (framebuffer), 12 ambient LEDs, 21 × 12 matrix |

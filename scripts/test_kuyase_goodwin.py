@@ -31,6 +31,7 @@ PROFILES = {
     "bergamot": ("mini3", ["logo", "clock"], None, 0),
     "pickle": ("mini3pro", ["ring", "logo", "clock"], None, 16),
     "yandexmicro": ("lite", ["ring"], "micro", 3),
+    "yandexmini": ("mini1", [], None, 0),
     "yandexmini2": ("mini2", ["ring", "clock"], "mini2", 6),
     "yandexmini2nc": ("mini2nc", ["ring"], "mini2", 6),
     "plum": ("lite2", ["ring", "clock"], "plum", 3),
@@ -341,7 +342,11 @@ def run(args, artifacts):
             require(guest("shell", "sha256sum", model_path) == selection, "wake selection changed across update")
             stage("restart and verify settings")
             old_pid = guest("shell", "cat /tmp/goodwin.pid")
-            guest("shell", "/data/init.d/S96goodwin restart")
+            service = "/data/init.d/S96goodwin"
+            if board == "yandexmini" and guest("shell", "test -x /etc/init.d/S95data-services && echo data || echo sysv") == "sysv":
+                require(guest("shell", "readlink /etc/init.d/S96goodwin") == service, "missing Mini 1 boot service")
+                service = "/etc/init.d/S96goodwin"
+            guest("shell", f"{service} restart")
             require(guest("shell", "cat /tmp/goodwin.pid") != old_pid, "service PID did not change")
             wait_for(lambda: panel.request("/api/access")["authorized"], "panel did not restore its session")
             require(panel.request("/api/state")["settings"] == settings, "settings changed across restart")
@@ -398,7 +403,7 @@ def run(args, artifacts):
                     wait_for(lambda: triggers() == native_triggers, "ring triggers were not restored", timeout=5)
             require(provider.calls == ["/v1/audio/transcriptions", "/v1/chat/completions", "/v1/audio/speech"],
                     f"unexpected provider calls: {provider.calls}")
-            if lights:
+            if lights or board == "yandexmini":
                 stage("mute and reconnect microphone")
                 panel.request("/api/settings/microphone", "PUT", {"muted": True})
                 wait_for(lambda: not panel.request("/api/state")["microphone"], "muting did not close capture")

@@ -7,7 +7,7 @@ on:
         description: Station board
         type: choice
         default: bergamot
-        options: [bergamot, pickle, yandexmini2, yandexmini2nc, yandexmicro, plum, plumnc]
+        options: [bergamot, pickle, yandexmini, yandexmini2, yandexmini2nc, yandexmicro, plum, plumnc]
   push:
     branches: [master]
 
@@ -47,6 +47,7 @@ jobs:
             'yandexmicro' { 'lite' }
             'plum' { 'lite2' }
             'plumnc' { 'lite2nc' }
+            'yandexmini' { 'mini1' }
             'yandexmini2' { 'mini2' }
             'yandexmini2nc' { 'mini2nc' }
             'bergamot' { 'mini3' }

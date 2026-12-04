@@ -30,11 +30,11 @@ case "$3" in
     push) [ -f "$4" ] ;;
     shell)
         case "$4" in
-            *GOODWIN_STATION_READY*)
+            *S95data-services*)
                 if [ "$MOCK_RECOVERY_STATUS" = skip ]; then
-                    echo GOODWIN_STATION_READY aarch64
+                    echo GOODWIN_STATION_READY aarch64 data
                 else
-                    echo GOODWIN_STATION_RECOVERY aarch64
+                    echo GOODWIN_STATION_RECOVERY aarch64 data
                 fi
                 ;;
             *quasar.cfg) printf '{"common":{"deviceType":"%s"}}' "$MOCK_BOARD" ;;

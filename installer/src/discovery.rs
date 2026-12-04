@@ -120,6 +120,7 @@ mod tests {
     fn discovery_keeps_the_family_name_until_the_board_is_identified() {
         let address: IpAddr = "192.168.1.22".parse().unwrap();
         for (platform, expected) in [
+            ("yandexmini", "Станция Мини первого поколения"),
             ("yandexmini_2", "Станция Мини 2"),
             ("yandexmini2", "Станция Мини 2 с часами"),
             ("yandexmini2nc", "Станция Мини 2 без часов"),

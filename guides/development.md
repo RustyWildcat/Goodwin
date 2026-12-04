@@ -39,7 +39,7 @@ python scripts/export-logo.py
 Goodwin also has a standalone [ESP32-S3 N16R8 build](../firmware/esp32s3/README.md).
 It supports local «Гудвин» activation, push-to-talk, Wi-Fi setup and firmware updates from the panel.
 The Cargo target selects the platform backend. The build features
-`model-lite`, `model-lite2`, `model-lite2nc`, `model-mini2`, `model-mini2nc`, `model-mini3`, `model-mini3pro` and `model-esp32s3-generic` select the model and its drivers.
+`model-lite`, `model-lite2`, `model-lite2nc`, `model-mini1`, `model-mini2`, `model-mini2nc`, `model-mini3`, `model-mini3pro` and `model-esp32s3-generic` select the model and its drivers.
 Desktop builds default to the `native` profile with the default playback device
 and no hardware indicators. ESP-IDF defaults to `esp32s3-generic`.
 The shared panel reads the device, indicators and compiled wake runtimes from
@@ -47,6 +47,7 @@ The shared panel reads the device, indicators and compiled wake runtimes from
 
 | Build | Target | Wake runtimes | Providers and add-ons | Audio and panel |
 | --- | --- | --- | --- | --- |
+| Mini (1st gen, YNDX-0004) | `aarch64-unknown-linux-musl` with `model-mini1,wake-tflite,wasm-plugins` | Standard and Micro ONNX, Micro INT8 TFLite | Native ARM64 and WASM | YIO microphone and LinkPlay ALSA playback |
 | Mini 2 with clock | `aarch64-unknown-linux-musl` with `model-mini2,wake-tflite,wasm-plugins` | Standard and Micro ONNX, Micro INT8 TFLite | Native ARM64 and WASM | YIO microphone, default ALSA route, ring and clock |
 | Mini 2 without clock | Same target with `model-mini2nc,wake-tflite,wasm-plugins` | Standard and Micro ONNX, Micro INT8 TFLite | Native ARM64 and WASM | YIO microphone, speakers ALSA route, ring |
 | Lite (1st gen) | Same target with `model-lite,wake-tflite,wasm-plugins` | Standard and Micro ONNX, Micro INT8 TFLite | Native ARM64 and WASM | YIO microphone, default ALSA route, three-pixel ring |
@@ -75,7 +76,7 @@ rustup target add aarch64-unknown-linux-musl wasm32-unknown-unknown
 .\scripts\build-station.ps1
 ```
 
-Choose `mini3pro` for Mini 3 Pro (`pickle`) and `lite` for the first-generation Lite. Choose `lite2` or `mini2` for models with a clock and `lite2nc` or `mini2nc` for their clockless variants. On Windows run `./scripts/build-station.ps1 -StationProfile <profile>` followed by `python scripts/package-station.py --profile <profile>`. The archive is `target/goodwin-<profile>-aarch64.tar.gz`. On Linux select the corresponding `model-<profile>` Cargo feature and pass the profile to the packager. Package each profile before building another in the same target directory.
+Choose `mini1` for the first-generation Mini (YNDX-0004), `mini3pro` for Mini 3 Pro (`pickle`) and `lite` for the first-generation Lite. Choose `lite2` or `mini2` for models with a clock and `lite2nc` or `mini2nc` for their clockless variants. On Windows run `./scripts/build-station.ps1 -StationProfile <profile>` followed by `python scripts/package-station.py --profile <profile>`. The archive is `target/goodwin-<profile>-aarch64.tar.gz`. On Linux select the corresponding `model-<profile>` Cargo feature and pass the profile to the packager. Package each profile before building another in the same target directory.
 
 The Windows script uses Bash from Git for Windows to build the same WASM packages as the Linux release. It reuses installed panel dependencies while the Node.js version, platform, and npm lockfiles match. It also reuses the built panel while its inputs and generated files match. Pass `-CleanWebDependencies` to reinstall the dependencies and rebuild the panel.
 
@@ -154,7 +155,7 @@ The runner returns the host command's exit code. The boot and scenario timeouts 
 
 #### Test the packaged Station in CI
 
-The **KUYASE Station** workflow builds the current checkout and runs the headless installer against the selected Lite, Lite 2, Mini 2, Mini 3 or Mini 3 Pro guest. It checks the panel's hardware capabilities, sets a password, installs the OpenAI-compatible provider and saves the assistant settings. It checks those settings after an update with the current wake model and again after restarting the service. A manual voice request records a fixed multitone burst from the virtual microphone. The local provider checks the recorded waveform and returns a two-tone reply. The test listens for 750 Hz followed by 1250 Hz on the guest's stereo ALSA loopback through the hardware bridge. On Mini 2 it also checks all six ring pixels during listening and after the reply. The clock variant starts with a 12:34 test pattern and must restore it at the end. On Lite and Lite 2 it checks all three ring pixels during listening and playback, then verifies that their original brightness and firmware triggers return. On the clock-equipped Lite 2 it also checks restoration of all 36 segments, including the separator and upper strokes. On Mini 3 Pro the test reads both framebuffers during listening and playback, then verifies that each restores its own pattern and that all 32 clock segments return to 12:34. On Lite, Lite 2, Mini 2 and Mini 3 Pro, muting from the panel must close capture and unmuting must reconnect it.
+The **KUYASE Station** workflow builds the current checkout and runs the headless installer against the selected Lite, Lite 2, Mini 1, Mini 2, Mini 3 or Mini 3 Pro guest. It checks the panel's hardware capabilities, sets a password, installs the OpenAI-compatible provider and saves the assistant settings. It checks those settings after an update with the current wake model and again after restarting the service. A manual voice request records a fixed multitone burst from the virtual microphone. The local provider checks the recorded waveform and returns a two-tone reply. The test listens for 750 Hz followed by 1250 Hz on the guest's stereo ALSA loopback through the hardware bridge. On Mini 2 it also checks all six ring pixels during listening and after the reply. The clock variant starts with a 12:34 test pattern and must restore it at the end. On Lite and Lite 2 it checks all three ring pixels during listening and playback, then verifies that their original brightness and firmware triggers return. On the clock-equipped Lite 2 it also checks restoration of all 36 segments, including the separator and upper strokes. On Mini 3 Pro the test reads both framebuffers during listening and playback, then verifies that each restores its own pattern and that all 32 clock segments return to 12:34. On Lite, Lite 2, Mini 2 and Mini 3 Pro, muting from the panel must close capture and unmuting must reconnect it.
 
 Use a Windows x64 self-hosted runner with the `kuyase` label, PowerShell 7, the Mini 3 build toolchain above, and the Windows emulator dependencies. Set the following GitHub Actions repository variables to absolute paths outside the checkout.
 
