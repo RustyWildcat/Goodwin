@@ -1006,6 +1006,46 @@ async fn dataset_resumes_partial_uploads_without_the_panel_and_updates_labels_in
     let (updated_name, updated) = next().await;
     assert_eq!(updated_name, name);
     assert_eq!(updated["clip"]["label"], "negative");
+    // Begin a new capture with an empty local queue and leave the panel closed.
+    dataset
+        .call(
+            "http",
+            json!({"method":"DELETE","path":"/clips/2","body":null}),
+        )
+        .await
+        .unwrap();
+    dataset
+        .call(
+            "http",
+            json!({"method":"PUT","path":"/capture","body":{"enabled":true}}),
+        )
+        .await
+        .unwrap();
+    let subscription = dataset.wake_subscription().unwrap();
+    let frame = Event::Frame(Frame {
+        stream: 7,
+        index: 0,
+        model: Model {
+            id: "fixture".into(),
+            wake_word: "Go".into(),
+            kind: "micro".into(),
+            sha256: "abc".into(),
+        },
+        ended_at_ms: 10_000,
+        sample_rate: 16_000,
+        gain: 1.0,
+        threshold: 0.5,
+        score: 0.6,
+        pcm: STANDARD.encode([0; 960]),
+    });
+    dataset.observe_wake(subscription, &frame).unwrap();
+    dataset
+        .observe_wake(subscription, &Event::End { stream: 7 })
+        .unwrap();
+    let (fresh_name, fresh) = next().await;
+    assert_ne!(fresh_name, name);
+    assert_eq!(fresh["clip"]["label"], "pending");
+    assert_eq!(fresh["clip"]["info"]["capturedAtMs"], 9970);
     dataset.stop().await;
     server.abort();
 }
