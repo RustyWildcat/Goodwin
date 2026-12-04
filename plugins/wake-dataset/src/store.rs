@@ -79,7 +79,7 @@ pub struct Store {
     pub used_bytes: usize,
     storage_limit: usize,
     byte_limit: usize,
-    quota_blocked: bool,
+    blocked_clip_bytes: usize,
 }
 
 impl Store {
@@ -91,7 +91,7 @@ impl Store {
             used_bytes: 0,
             storage_limit,
             byte_limit: (DEFAULT_STORAGE_MIB * MIB).min(storage_limit),
-            quota_blocked: false,
+            blocked_clip_bytes: 0,
         };
         for label in Label::ALL {
             let directory = root.join(label.directory());
@@ -135,17 +135,15 @@ impl Store {
     }
 
     pub fn set_storage_mib(&mut self, limit: usize, settings_bytes: usize) {
-        let byte_limit = (limit * MIB).min(self.storage_limit.saturating_sub(settings_bytes));
-        if self.byte_limit != byte_limit {
-            self.byte_limit = byte_limit;
-            self.quota_blocked = false;
+        self.byte_limit = (limit * MIB).min(self.storage_limit.saturating_sub(settings_bytes));
+        if self.blocked_clip_bytes <= self.byte_limit.saturating_sub(self.used_bytes) {
+            self.blocked_clip_bytes = 0;
         }
     }
 
     pub fn full(&self) -> bool {
-        self.clips.len() >= LIMIT
-            || self.quota_blocked
-            || self.byte_limit.saturating_sub(self.used_bytes) < 44 + FRAME_SAMPLES * 2
+        let needed = self.blocked_clip_bytes.max(44 + FRAME_SAMPLES * 2);
+        self.clips.len() >= LIMIT || self.byte_limit.saturating_sub(self.used_bytes) < needed
     }
 
     pub fn save(&mut self, info: ClipInfo, pcm: &[u8]) -> Result<()> {
@@ -161,7 +159,7 @@ impl Store {
         ensure!(clip.len() <= 8192, "Wake sample metadata is too large");
         let entry = make_clip(id, label, info, clip.len())?;
         if entry.stored_bytes > self.byte_limit.saturating_sub(self.used_bytes) || self.full() {
-            self.quota_blocked = true;
+            self.blocked_clip_bytes = entry.stored_bytes;
             return Ok(());
         }
         let header = wav_header(SAMPLE_RATE, 1, pcm.len())?;
@@ -199,7 +197,7 @@ impl Store {
         files::remove(&self.path(self.clips[&id].label, id))?;
         let removed = self.clips.remove(&id).expect("known clip");
         self.used_bytes -= removed.stored_bytes;
-        self.quota_blocked = false;
+        self.blocked_clip_bytes = 0;
         Ok(())
     }
 
@@ -299,6 +297,8 @@ mod tests {
                 )
                 .unwrap();
         }
+        assert!(store.full());
+        store.set_storage_mib(4, 25);
         assert!(store.full());
         assert_eq!(store.clips.len(), 12);
         assert!(store.used_bytes <= MIB - 42);
