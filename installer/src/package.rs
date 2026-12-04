@@ -320,6 +320,8 @@ mod tests {
     #[test]
     fn packages_for_different_boards_cannot_be_interchanged_even_with_the_same_cpu() {
         for (board, other_board) in [
+            ("yandexmini", "yandexmini2nc"),
+            ("yandexmini2", "yandexmini"),
             ("yandexmini2", "yandexmini2nc"),
             ("yandexmini2nc", "yandexmini2"),
             ("plum", "plumnc"),

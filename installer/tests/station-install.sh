@@ -4,11 +4,11 @@ TEST_ROOT=$(mktemp -d /tmp/goodwin-installer-check.XXXXXX)
 case "$TEST_ROOT" in /tmp/goodwin-installer-check.??????) ;; *) exit 2 ;; esac
 trap 'rm -rf "$TEST_ROOT"' 0
 export TEST_ROOT
-mkdir -p "$TEST_ROOT/tools" "$TEST_ROOT/bkupgrade/data" "$TEST_ROOT/tmp"
+mkdir -p "$TEST_ROOT/tools" "$TEST_ROOT/bkupgrade/data" "$TEST_ROOT/tmp" "$TEST_ROOT/etc/init.d"
 ln -s bkupgrade/data "$TEST_ROOT/data"
 PATH="$TEST_ROOT/tools:$PATH"
 export PATH
-sed "s,/data/opt,$TEST_ROOT/data/opt,g; s,/data/init.d,$TEST_ROOT/data/init.d,g; s,/tmp/goodwin.log,$TEST_ROOT/goodwin.log,g; s,|/tmp),|$TEST_ROOT/tmp),g" installer/install-station.sh > "$TEST_ROOT/install-test.sh"
+sed "s,/data/opt,$TEST_ROOT/data/opt,g; s,/data/init.d,$TEST_ROOT/data/init.d,g; s,/etc/init.d,$TEST_ROOT/etc/init.d,g; s,/tmp/goodwin.log,$TEST_ROOT/goodwin.log,g; s,|/tmp),|$TEST_ROOT/tmp),g" installer/install-station.sh > "$TEST_ROOT/install-test.sh"
 cat > "$TEST_ROOT/tools/id" <<'EOF'
 #!/bin/sh
 echo 0
@@ -198,7 +198,16 @@ upload="$TEST_ROOT/tmp/.goodwin-upload.test00"
 mkdir "$upload"
 cp "$initial_init" "$upload/init.sh"
 package initial egor-micro catalog
-sh "$TEST_ROOT/install-test.sh" "$upload" catalog | tee "$TEST_ROOT/fresh.out"
+boot_hook=$TEST_ROOT/etc/init.d/S96goodwin
+echo existing > "$boot_hook"
+if sh "$TEST_ROOT/install-test.sh" "$upload" catalog mini1-sysv; then
+    echo 'Overwrote an existing boot service' >&2
+    exit 1
+fi
+grep -qx existing "$boot_hook"
+rm "$boot_hook"
+sh "$TEST_ROOT/install-test.sh" "$upload" catalog mini1-sysv | tee "$TEST_ROOT/fresh.out"
+test "$(readlink "$boot_hook")" = "$TEST_ROOT/data/init.d/S96goodwin"
 grep 'GOODWIN_INSTALL_OK fresh' "$TEST_ROOT/fresh.out"
 grep 'GOODWIN_INSTALL_VERSION initial' "$TEST_ROOT/fresh.out"
 data=$TEST_ROOT/data/opt/etc/goodwin

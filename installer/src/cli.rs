@@ -13,8 +13,9 @@ pub(crate) const USAGE: &str = "\
   goodwin-installer install <адрес[:порт]> [--package <путь>] [--adb <путь>] [--model keep|<id>] [--model-dir <путь>]
   goodwin-installer --help
   goodwin-installer --version
+  goodwin-installer list-usb
 
-Поддерживаются IP-адреса и имена Станций. Порт ADB по умолчанию 5555.
+Укажите IP-адрес, имя Станции, usb для автопоиска или usb:СЕРИЙНЫЙ_НОМЕР. Сетевой порт ADB по умолчанию 5555.
   --package  Локальный архив или папка со сборкой. По умолчанию свежий релиз с GitHub.
   --adb      Путь к adb. По умолчанию рядом с установщиком или в PATH.
   --model    ID из каталога Goodwin-wakeword, например egor-micro.
@@ -25,6 +26,7 @@ pub(crate) const USAGE: &str = "\
 ";
 
 pub(crate) enum Action {
+    ListUsb,
     Gui,
     Help,
     Version,
@@ -32,7 +34,7 @@ pub(crate) enum Action {
 }
 
 pub(crate) struct InstallOptions {
-    address: Address,
+    address: Option<Address>,
     adb: Option<PathBuf>,
     source: Source,
     model: Model,
@@ -43,12 +45,16 @@ pub(crate) fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Action> 
     let Some(mode) = args.next() else {
         return Ok(Action::Gui);
     };
-    if matches!(mode.to_str(), Some("--help" | "-h" | "--version" | "-V")) {
+    if matches!(
+        mode.to_str(),
+        Some("--help" | "-h" | "--version" | "-V" | "list-usb")
+    ) {
         ensure!(
             args.next().is_none(),
             "После {mode:?} аргументы не ожидаются"
         );
         return Ok(match mode.to_str() {
+            Some("list-usb") => Action::ListUsb,
             Some("--version" | "-V") => Action::Version,
             _ => Action::Help,
         });
@@ -59,7 +65,10 @@ pub(crate) fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Action> 
         ensure!(args.next().is_none(), "После --help аргументы не ожидаются");
         return Ok(Action::Help);
     }
-    let address = Address::parse(address.to_str().context("Некорректная кодировка адреса")?)?;
+    let address = address.to_str().context("Некорректная кодировка адреса")?;
+    let address = (address != "usb")
+        .then(|| Address::parse(address))
+        .transpose()?;
     let mut adb = None;
     let mut package = None;
     let mut model = None;
@@ -106,9 +115,13 @@ fn value(args: &mut impl Iterator<Item = OsString>, option: &str) -> Result<OsSt
 
 pub(crate) fn install(options: InstallOptions) -> Result<()> {
     let adb = options.adb.unwrap_or_else(station::default_adb);
+    let address = match options.address {
+        Some(address) => address,
+        None => station::usb::scan(&adb)?.single()?,
+    };
     let installed = station::install(
         &adb,
-        options.address,
+        address,
         options.source,
         options.model,
         options.model_dir.as_deref(),

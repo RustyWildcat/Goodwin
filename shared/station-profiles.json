@@ -18,6 +18,12 @@
     "label": "Станция Лайт 2 без часов"
   },
   {
+    "id": "mini1",
+    "board": "yandexmini",
+    "target": "aarch64-unknown-linux-musl",
+    "label": "Станция Мини первого поколения"
+  },
+  {
     "id": "mini2",
     "board": "yandexmini2",
     "target": "aarch64-unknown-linux-musl",

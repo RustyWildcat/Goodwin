@@ -24,7 +24,7 @@ fn installation_defaults_match_the_gui() {
     let Action::Install(options) = arguments(&["install", "station.local"]).unwrap() else {
         panic!("Expected an installation");
     };
-    assert_eq!(options.address.serial(), "station.local:5555");
+    assert_eq!(options.address.unwrap().serial(), "station.local:5555");
     assert!(options.adb.is_none());
     assert!(matches!(options.source, Source::Latest));
     assert!(matches!(options.model, Model::Keep));
@@ -48,7 +48,7 @@ fn installation_accepts_a_named_adb_and_a_local_package() {
     .unwrap() else {
         panic!("Expected an installation");
     };
-    assert_eq!(options.address.serial(), "[fd00::10]:4444");
+    assert_eq!(options.address.unwrap().serial(), "[fd00::10]:4444");
     assert_eq!(options.adb.unwrap(), PathBuf::from("Platform Tools/adb"));
     assert_eq!(options.model, Model::Id("goodwin-micro".into()));
     assert_eq!(options.model_dir, Some(PathBuf::from("Local Models")));

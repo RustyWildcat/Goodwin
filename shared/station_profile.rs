@@ -28,11 +28,7 @@ pub(crate) static PROFILES: LazyLock<Vec<StationProfile>> = LazyLock::new(|| {
 });
 
 impl StationProfile {
-    pub fn detect(
-        config: &[u8],
-        architecture: &str,
-        led_names: impl FnOnce() -> Result<Vec<String>>,
-    ) -> Result<&'static Self> {
+    pub fn firmware_board(config: &[u8]) -> Result<String> {
         #[derive(Deserialize)]
         struct Firmware {
             common: Common,
@@ -45,7 +41,15 @@ impl StationProfile {
 
         let firmware: Firmware = goodwin_json::from_slice(config)
             .context("Не удалось определить плату по common.deviceType в quasar.cfg")?;
-        let family = firmware.common.board.as_str();
+        Ok(firmware.common.board)
+    }
+
+    pub fn detect(
+        config: &[u8],
+        architecture: &str,
+        led_names: impl FnOnce() -> Result<Vec<String>>,
+    ) -> Result<&'static Self> {
+        let family = Self::firmware_board(config)?;
         let variants = if family.eq_ignore_ascii_case(MINI2_FAMILY) {
             Some((
                 "mini2:red:ring1",
@@ -71,7 +75,7 @@ impl StationProfile {
                 without_clock
             }
         } else {
-            family
+            &family
         };
         let profile = Self::from_board(board)
             .with_context(|| format!("Неизвестная плата Станции: {board}"))?;
@@ -208,6 +212,14 @@ mod tests {
         );
         assert!(detect(&["mini2:red:ring1"], "aarch64").is_err());
         assert!(detect(&["plum:red:ring1"], "armv7l").is_err());
+    }
+
+    #[test]
+    fn first_generation_mini_uses_the_kernel_architecture_and_its_own_archive() {
+        let config = br#"{"common":{"deviceType":"yandexmini"}}"#;
+        let profile = StationProfile::detect(config, "aarch64", || unreachable!()).unwrap();
+        assert_eq!(profile.archive(), "goodwin-mini1-aarch64.tar.gz");
+        assert!(StationProfile::detect(config, "armv7l", || unreachable!()).is_err());
     }
 
     #[test]

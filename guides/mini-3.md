@@ -17,6 +17,19 @@ Official Mini 3 binaries through v0.8.0 predate profile tags. The installer iden
 
 Updates to the managed Station service reuse its data directory at `/data/opt/etc/goodwin` and keep its wake model selection by default, including models from older bundled releases. When there is room, the installer uploads and extracts the package in `/tmp`. If the startup check fails, it restores the previous version and restarts it if it was running.
 
+### Mini 1 over USB
+
+Connect a normally booted YNDX-0004 with a USB data cable. The desktop installer checks USB automatically while the Station picker is open. Select the **Станция Мини 1 · USB** entry. If it shows **USB Boot (1B8E:C003)**, boot the Station normally and keep the picker open. Installation requires a working USB ADB driver and an already enabled root ADB shell.
+
+Select `goodwin-mini1-aarch64.tar.gz` under **Дополнительные настройки → Локальная сборка**. The installer verifies the firmware board and build profile, then opens the panel through a local ADB port forward. Keep USB connected while using this URL.
+
+```sh
+goodwin-installer list-usb
+goodwin-installer install usb --package ./goodwin-mini1-aarch64.tar.gz --model goodwin-micro-int8
+```
+
+With multiple USB Stations, use the specific `usb:<serial>` printed by `list-usb`. Goodwin uses the existing data-service hook when present. On Mini 1 firmware with writable SysV init, Installer registers `/etc/init.d/S96goodwin` as a link to the installed service at `/data/init.d/S96goodwin`. A firmware replacement can remove this link. Running Installer again restores it and keeps the Station settings.
+
 ### Headless installation
 
 Pass the address of a prepared Station to install or update Goodwin without opening a window.

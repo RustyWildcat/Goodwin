@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### English
+
+- Added an experimental package for the first-generation Yandex Station Mini (YNDX-0004). Installer detects its USB boot and ADB modes and installs Goodwin over USB.
+
+### Русский
+
+- Для Яндекс Станции Мини первого поколения (YNDX-0004) добавлен экспериментальный пакет. Установщик находит колонку по USB, различает загрузчик и ADB и устанавливает Goodwin через ADB.
+
 ## [0.9.0] - 2026-12-04
 
 ### English
