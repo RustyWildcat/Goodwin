@@ -5,6 +5,29 @@ fn arguments(args: &[&str]) -> Result<Action> {
 }
 
 #[test]
+fn wifi_commands_accept_either_transport_without_an_installation() {
+    let Action::Wifi(options) = arguments(&["wifi-list", "usb:MINI1"]).unwrap() else {
+        panic!("Expected Wi-Fi command")
+    };
+    assert_eq!(options.address.unwrap().serial(), "MINI1");
+    let Action::Wifi(options) = arguments(&[
+        "wifi-add",
+        "station.local:4444",
+        "Guest",
+        "--open",
+        "--adb",
+        "local-adb",
+    ])
+    .unwrap() else {
+        panic!("Expected Wi-Fi command")
+    };
+    assert_eq!(options.address.unwrap().serial(), "station.local:4444");
+    assert_eq!(options.ssid.as_deref(), Some("Guest"));
+    assert!(options.open);
+    assert!(arguments(&["wifi-list", "usb", "--open"]).is_err());
+}
+
+#[test]
 fn only_a_bare_invocation_launches_the_gui() {
     assert!(matches!(arguments(&[]).unwrap(), Action::Gui));
     assert!(matches!(arguments(&["--help"]).unwrap(), Action::Help));

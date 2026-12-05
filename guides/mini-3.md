@@ -19,7 +19,7 @@ Updates to the managed Station service reuse its data directory at `/data/opt/et
 
 ### Mini 1 over USB
 
-Connect a normally booted YNDX-0004 with a USB data cable. The desktop installer checks USB automatically while the Station picker is open. Select the **Станция Мини 1 · USB** entry. If it shows **USB Boot (1B8E:C003)**, boot the Station normally and keep the picker open. Installation requires a working USB ADB driver and an already enabled root ADB shell.
+Connect a normally booted YNDX-0004 with a USB data cable. The desktop installer checks USB automatically while the Station picker is open. Select **Станция · USB** with the matching serial number. If it shows **USB Boot (1B8E:C003)**, boot the Station normally and keep the picker open. Installation requires a working USB ADB driver and an already enabled root ADB shell.
 
 Select `goodwin-mini1-aarch64.tar.gz` under **Дополнительные настройки → Локальная сборка**. The installer verifies the firmware board and build profile, then opens the panel through a local ADB port forward. Keep USB connected while using this URL.
 
@@ -68,6 +68,18 @@ Open the Station's address on port 8787 and choose whether to use a password. In
 On the Station, extract the package with `gzip -dc goodwin-mini3-aarch64.tar.gz | tar -xf -`. In the extracted directory, run `./start.sh` after initializing the data directory. Use `GOODWIN_PANEL_ADDRESS=0.0.0.0:8787` to open the panel to your trusted network and `GOODWIN_DATA_DIR` to reuse an existing data directory.
 
 ## Wi-Fi
+
+### From the installer over ADB
+
+Select the Station by its network address or USB serial, choose **Проверить подключение**, then **Сети Wi-Fi…**. This works independently of the Goodwin installation, including on Mini 1 with USB ADB. The installer locates the active supplicant configuration and checks whether it can update the file. Readable, write-protected files support viewing.
+
+The list starts with the highest-priority network. Drag a network by its name or use the arrow buttons to reorder it. Choose **Добавить сеть** or **Изменить** to edit an open or WPA/WPA2 Personal profile. Leave the password field empty to retain the key for an existing secured SSID. Other security types support priority changes. Choose **Сохранить на Станции** to write the changes. If another process changed the configuration, reload the list before editing again.
+
+The installer flushes the file and its replacement to storage, then reads the configuration back over ADB. It confirms the save only when the file revision and requested profiles match. Over USB, it requests a reload through the firmware's Wi-Fi control utility when available. Over network ADB, it keeps the current connection and applies the saved priorities on the next Wi-Fi restart or reboot. After a network change the Station may have a new IP address.
+
+The headless commands accept the same target syntax. For example, use `goodwin-installer wifi-list usb` or `goodwin-installer wifi-add station.local Guest --open`. For a secured network, omit `--open` and pipe one password line to standard input.
+
+### From the Goodwin panel
 
 Open **Station → Wi-Fi** to see the network name and IPv4 address. If the firmware allows Goodwin to save networks, enter the new network name and password. Leave the password blank for an open network. The speaker saves the profile after it joins the network and obtains an address. If the attempt fails, reconnect to the previous network and reopen the panel to retry.
 

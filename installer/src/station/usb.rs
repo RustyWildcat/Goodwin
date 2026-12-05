@@ -25,7 +25,7 @@ impl Scan {
             [] if self.waiting_for_adb => {
                 bail!("USB-устройство обнаружено. Проверьте драйвер ADB и обычную загрузку Мини 1.")
             }
-            [] => bail!("Мини 1 по USB не найдена"),
+            [] => bail!("Станция по USB не найдена"),
             _ => bail!("Подключено несколько Станций. Выберите usb:СЕРИЙНЫЙ_НОМЕР из list-usb."),
         }
     }
@@ -41,6 +41,12 @@ pub(crate) fn scan(executable: &Path) -> Result<Scan> {
         match (device.vendor_id(), device.product_id()) {
             BOOT_ID => scan.boot = true,
             ADB_ID => candidates.push(device.serial_number().map(str::to_owned)),
+            _ if device
+                .interfaces()
+                .any(|i| (i.class(), i.subclass(), i.protocol()) == (0xff, 0x42, 1)) =>
+            {
+                candidates.push(device.serial_number().map(str::to_owned))
+            }
             _ => {}
         }
     }
@@ -67,15 +73,17 @@ pub(crate) fn scan(executable: &Path) -> Result<Scan> {
             executable,
             serial: &serial,
         };
-        // Android phones can share the USB ID. Confirm the firmware board before offering it.
+        // Android phones can share the USB ID. Confirm Station firmware before offering it.
         match adb.on_station(4, ["shell", FIRMWARE_CONFIG]) {
-            Ok(config)
-                if StationProfile::firmware_board(config.as_bytes())
-                    .is_ok_and(|board| board.eq_ignore_ascii_case("yandexmini")) =>
-            {
+            Ok(config) if StationProfile::firmware_board(config.as_bytes()).is_ok() => {
                 scan.stations.push(serial)
             }
-            Err(_) => scan.waiting_for_adb = true,
+            Err(_) => {
+                // A connected phone can answer ADB while lacking Station firmware.
+                scan.waiting_for_adb |= !adb
+                    .on_station(4, ["get-state"])
+                    .is_ok_and(|s| s == "device");
+            }
             _ => {}
         }
     }

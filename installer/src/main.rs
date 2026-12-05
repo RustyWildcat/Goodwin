@@ -11,6 +11,8 @@ mod station;
 mod station_profile;
 #[path = "../../shared/wake_catalog.rs"]
 mod wake_catalog;
+#[path = "../../src/wifi.rs"]
+mod wifi;
 #[cfg(feature = "gui")]
 mod window;
 
@@ -18,18 +20,28 @@ use std::{env, process::ExitCode};
 
 fn main() -> ExitCode {
     match cli::parse(env::args_os().skip(1)) {
+        Ok(cli::Action::Wifi(options)) => match cli::add_wifi(options) {
+            Ok(message) => {
+                println!("{message}");
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("{error:#}");
+                ExitCode::FAILURE
+            }
+        },
         Ok(cli::Action::ListUsb) => match station::usb::scan(&station::default_adb()) {
             Ok(scan) => {
                 if scan.boot {
                     println!("{}", station::usb::BOOT_HINT);
                 }
                 for serial in &scan.stations {
-                    println!("usb:{serial}\tСтанция Мини 1 (yandexmini)");
+                    println!("usb:{serial}\tСтанция");
                 }
                 if scan.waiting_for_adb {
                     eprintln!("USB-устройство обнаружено. Ожидаем подключения ADB.");
                 } else if scan.stations.is_empty() && !scan.boot {
-                    eprintln!("Мини 1 по USB не найдена.");
+                    eprintln!("Станция по USB не найдена.");
                 }
                 ExitCode::SUCCESS
             }

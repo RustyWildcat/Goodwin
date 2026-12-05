@@ -2,8 +2,13 @@
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-05
+
 ### English
 
+- The desktop installer uses the system clipboard for copying error messages and pasting text into fields.
+- The installer flushes Wi-Fi changes to Station storage and verifies the saved profiles before reporting success.
+- The installer can view and edit saved Wi-Fi networks over USB or network ADB, including on Mini 1. Drag a network to change its priority. Other rows move aside and an outline shows where it will land. Arrow buttons on the right also change priority.
 - Added an experimental package for the first-generation Yandex Station Mini (YNDX-0004). Installer detects its USB boot and ADB modes and installs Goodwin over USB.
 - The Alarms plugin schedules one-off and weekly alarms on a speaker from the panel, Companion or voice. You can stop a ringing alarm or snooze it for 10 minutes.
 - On Linux, music, provider audio and notification sounds can play together. Higher-priority layers lower the volume of the layers beneath them while they play.
@@ -21,6 +26,9 @@
 
 ### Русский
 
+- В установщике можно копировать текст ошибок и вставлять текст из системного буфера обмена в поля ввода.
+- Установщик дожидается записи настроек Wi-Fi на накопитель Станции и сверяет сохранённые профили перед подтверждением.
+- Установщик показывает сохранённые сети Wi-Fi через USB или сетевой ADB, в том числе на Мини 1. Можно добавить сеть, изменить её имя и пароль. При перетягивании соседние строки раздвигаются, а контур показывает место вставки. Приоритет также можно менять стрелками справа.
 - Для Яндекс Станции Мини первого поколения (YNDX-0004) добавлен экспериментальный пакет. Установщик находит колонку по USB, различает загрузчик и ADB и устанавливает Goodwin через ADB.
 - Плагин «Будильники» ставит разовые и повторяющиеся по дням недели будильники на колонке через панель, Companion или голосом. Сигнал можно остановить или отложить на 10 минут.
 - В Linux музыка, звук провайдеров и уведомления могут звучать одновременно. Пока играет слой с более высоким приоритетом, нижние слои становятся тише.
