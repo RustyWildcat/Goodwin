@@ -7,6 +7,7 @@ use std::{
 };
 
 use eframe::egui::{self, Color32, RichText};
+mod wifi;
 
 use crate::{
     discovery::{self, Station},
@@ -49,6 +50,7 @@ pub(crate) struct InstallerWindow {
     worker: Option<Receiver<Event>>,
     check_worker: Option<Receiver<Result<CheckedStation, InstallFailure>>>,
     checked: Option<CheckedStation>,
+    wifi: wifi::Editor,
     target: Option<InstallTarget>,
     stage: Option<InstallStage>,
     log: Vec<String>,
@@ -242,9 +244,16 @@ impl eframe::App for InstallerWindow {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll();
         self.poll_check();
+        self.wifi.poll();
+        if self.check_worker.is_none()
+            && self.stage.is_none()
+            && let Some(target) = &self.target
+        {
+            self.wifi.probe(ctx, self.adb.as_deref(), &target.address);
+        }
         self.poll_search();
         self.poll_catalog();
-        let busy = self.worker.is_some();
+        let busy = self.worker.is_some() || self.wifi.saving();
         if busy && ctx.input(|input| input.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
@@ -610,12 +619,9 @@ impl InstallerWindow {
             ui.label(RichText::new(message).color(ERROR));
         }
         for serial in &self.usb.stations {
-            if ui
-                .button(format!("Станция Мини 1 · USB · {serial}"))
-                .clicked()
-            {
+            if ui.button(format!("Станция · USB · {serial}")).clicked() {
                 self.target = Some(InstallTarget {
-                    name: "Станция Мини 1 · USB".into(),
+                    name: "Станция · USB".into(),
                     address: Address::Usb(serial.clone()),
                 });
                 self.run_check(ui.ctx());
@@ -847,6 +853,15 @@ impl InstallerWindow {
         let Some(target) = self.target.clone() else {
             return;
         };
+        if self.wifi.open {
+            let adb = self.adb.clone().unwrap_or_else(station::default_adb);
+            card(ui, |ui| {
+                ui.heading("Сети Wi-Fi");
+                target_summary(ui, &target);
+                self.wifi.show(ui, &adb, &target.address);
+            });
+            return;
+        }
         let mut back = false;
         let mut check = false;
         let mut install = false;
@@ -900,6 +915,9 @@ impl InstallerWindow {
                 if retry {
                     check = primary_action(ui, "Повторить проверку", true);
                 }
+            }
+            if self.check_worker.is_none() {
+                self.wifi.entry(ui);
             }
             back = ui
                 .add_enabled(
@@ -1052,6 +1070,7 @@ impl InstallerWindow {
     fn reset_target(&mut self) {
         self.target = None;
         self.checked = None;
+        self.wifi = Default::default();
         self.stage = None;
         self.installed = None;
         self.failure = None;
@@ -1121,6 +1140,7 @@ impl InstallerWindow {
             return;
         };
         let address = target.address.clone();
+        self.wifi = Default::default();
         self.checked = None;
         self.failure = None;
         let adb = self.adb.clone().unwrap_or_else(station::default_adb);
@@ -1281,7 +1301,10 @@ impl InstallerWindow {
 mod tests {
     use super::*;
 
-    fn visible_text(output: &egui::FullOutput, text: &str) -> Option<(egui::Rect, egui::Rect)> {
+    pub(super) fn visible_text(
+        output: &egui::FullOutput,
+        text: &str,
+    ) -> Option<(egui::Rect, egui::Rect)> {
         output.shapes.iter().find_map(|shape| {
             let egui::Shape::Text(label) = &shape.shape else {
                 return None;

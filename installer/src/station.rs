@@ -19,6 +19,7 @@ use crate::{
 };
 
 pub(crate) mod usb;
+pub(crate) mod wifi;
 
 const INSTALL: &str = include_str!("../install-station.sh");
 const INIT: &str = include_str!("../../scripts/station-goodwin-init.sh");
@@ -273,6 +274,11 @@ fn connect(
     address: &Address,
     log: &impl Fn(String),
 ) -> Result<(&'static StationProfile, bool, bool)> {
+    connect_transport(adb, address, log)?;
+    detect_station(adb, log)
+}
+
+fn connect_transport(adb: &Adb<'_>, address: &Address, log: &impl Fn(String)) -> Result<()> {
     log(format!("Подключаемся к {}…", adb.serial));
     if matches!(address, Address::Network { .. }) {
         let output = adb.run(None, 25, ["connect", adb.serial])?;
@@ -284,6 +290,13 @@ fn connect(
         adb.on_station(15, ["get-state"])?.trim() == "device",
         InstallIssue::Connection
     );
+    Ok(())
+}
+
+fn detect_station(
+    adb: &Adb<'_>,
+    log: &impl Fn(String),
+) -> Result<(&'static StationProfile, bool, bool)> {
     let response = adb.on_station(15, ["shell", PREFLIGHT])?;
     let mut fields = response.split_whitespace();
     let state = fields.next().unwrap_or_default();

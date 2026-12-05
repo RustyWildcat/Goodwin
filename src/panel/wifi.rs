@@ -2,7 +2,6 @@ use std::{
     fs::File,
     io::{BufRead, BufReader},
     net::Ipv4Addr,
-    num::NonZeroU32,
     os::unix::net::UnixDatagram,
     path::Path,
     sync::Arc,
@@ -12,7 +11,6 @@ use std::{
 
 use axum::{extract::State, http::StatusCode, response::IntoResponse};
 use goodwin_error::{Context, Result, ensure};
-use ring::pbkdf2;
 use serde_json::json;
 use tempfile::TempDir;
 use tokio::sync::Mutex;
@@ -192,21 +190,6 @@ pub(super) async fn connect(
     StatusCode::ACCEPTED.into_response()
 }
 
-fn psk(credentials: &WifiCredentials) -> String {
-    if credentials.password.len() == 64 {
-        return credentials.password.clone();
-    }
-    let mut key = [0; 32];
-    pbkdf2::derive(
-        pbkdf2::PBKDF2_HMAC_SHA1,
-        NonZeroU32::new(4096).unwrap(),
-        credentials.ssid.as_bytes(),
-        credentials.password.as_bytes(),
-        &mut key,
-    );
-    hex(&key)
-}
-
 fn stage(control: &Control, id: u32, next: &WifiCredentials, timeout: Duration) -> Result<()> {
     let mut priority = 0i32;
     let mut previous = Vec::new();
@@ -238,7 +221,7 @@ fn stage(control: &Control, id: u32, next: &WifiCredentials, timeout: Duration) 
         set("key_mgmt", "NONE")?;
     } else {
         set("key_mgmt", "WPA-PSK")?;
-        set("psk", &psk(next))?;
+        set("psk", &next.psk())?;
     }
     // Keep existing profiles enabled throughout the trial and after reboot.
     control.ok(&format!("ENABLE_NETWORK {id}"))?;
