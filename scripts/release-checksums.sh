@@ -14,7 +14,8 @@ while IFS= read -r profile; do
 done <<< "$profiles"
 assets+=({alarms,timers,memory,openai-compatible,smart-dns,wake-dataset,youtube,gpt-live,qwen-omni-realtime,gemini-live,elevenlabs-live}-wasm32.tar.gz
   {spotify,weather,vpn}-linux-aarch64.tar.gz vless-{stream,http2,xtls}-linux-aarch64.gz
-  goodwin-installer-windows-x64.exe goodwin-installer-{linux-x64,macos-arm64,macos-x64}.tar.gz)
+  goodwin-installer-windows-x64.exe goodwin-installer-{linux-x64,macos-arm64,macos-x64}.tar.gz
+  goodwin-companion-android-arm64.apk)
 
 for asset in "${assets[@]}"; do
   if [[ ! -s $asset ]]; then
@@ -23,7 +24,7 @@ for asset in "${assets[@]}"; do
   fi
 done
 shopt -s nullglob
-packages=(*.gz *.exe)
+packages=(*.gz *.exe *.apk)
 if (( ${#packages[@]} != ${#assets[@]} )); then
   echo "Unexpected release packages in $PWD" >&2
   exit 1
