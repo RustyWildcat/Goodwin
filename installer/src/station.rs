@@ -178,14 +178,73 @@ impl Address {
         };
         Ok(format!("http://127.0.0.1:{port}/"))
     }
+
+    #[cfg(feature = "gui")]
+    fn usb_lan_panel(&self, adb: &Adb<'_>) -> Option<String> {
+        let Self::Usb(_) = self else { return None };
+        let addresses = adb
+            .on_station(3, ["shell", "ip -4 addr show scope global"])
+            .ok()?;
+        station_ipv4(&addresses).map(|ip| format!("http://{ip}:8787/"))
+    }
+}
+
+#[cfg(feature = "gui")]
+fn station_ipv4(addresses: &str) -> Option<std::net::Ipv4Addr> {
+    let mut interface = "";
+    let mut ethernet = None;
+    for line in addresses.lines() {
+        let mut fields = line.split_whitespace();
+        match fields.next() {
+            Some("inet") => {
+                let Some(ip) = fields
+                    .next()
+                    .and_then(|cidr| cidr.split_once('/'))
+                    .and_then(|(ip, _)| ip.parse::<std::net::Ipv4Addr>().ok())
+                    .filter(|ip| {
+                        !(ip.is_unspecified()
+                            || ip.is_loopback()
+                            || ip.is_link_local()
+                            || ip.is_multicast()
+                            || ip.is_broadcast())
+                    })
+                else {
+                    continue;
+                };
+                if interface.starts_with("wlan") {
+                    return Some(ip);
+                }
+                if interface.starts_with("eth") {
+                    ethernet.get_or_insert(ip);
+                }
+            }
+            Some(index) if index.ends_with(':') => {
+                interface = fields
+                    .next()
+                    .and_then(|name| name.split([':', '@']).next())
+                    .unwrap_or_default();
+            }
+            _ => {}
+        }
+    }
+    ethernet
 }
 
 pub(crate) struct Installed {
     pub(crate) source: String,
     pub(crate) panel: String,
+    #[cfg(feature = "gui")]
+    pub(crate) usb_lan_panel: Option<String>,
     pub(crate) updated: bool,
     #[cfg(feature = "gui")]
     pub(crate) version: Option<String>,
+}
+
+#[cfg(feature = "gui")]
+impl Installed {
+    pub(crate) fn display_panel(&self) -> &str {
+        self.usb_lan_panel.as_deref().unwrap_or(&self.panel)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -527,6 +586,8 @@ pub(crate) fn install_with_progress(
         panel: address
             .panel(&adb)
             .context("Goodwin установлен, не удалось открыть USB-порт панели")?,
+        #[cfg(feature = "gui")]
+        usb_lan_panel: address.usb_lan_panel(&adb),
         updated: install.updated,
         #[cfg(feature = "gui")]
         version: install.version,
@@ -823,6 +884,23 @@ mod tests {
         assert!(Address::parse("usb:station:5555").is_err());
         assert!(Address::parse("http://station.local").is_err());
         assert!(Address::parse("station.local:0").is_err());
+    }
+
+    #[cfg(feature = "gui")]
+    #[test]
+    fn usb_panel_prefers_wifi_and_ignores_non_lan_interfaces() {
+        let ethernet = "2: eth0: <UP>\n    inet 192.168.10.5/24 scope global eth0\n";
+        let wifi = "3: wlan0: <UP>\n    inet 169.254.1.1/16 scope global wlan0\n    inet 192.168.1.42/24 scope global wlan0";
+        let other = "1: lo: <UP>\n    inet 127.0.0.1/8 scope host lo\n\n4: rndis0: <UP>\n    inet 192.168.99.1/24 scope global rndis0\n";
+        assert_eq!(
+            station_ipv4(&format!("{other}{ethernet}{wifi}")),
+            Some([192, 168, 1, 42].into())
+        );
+        assert_eq!(
+            station_ipv4(&format!("{other}{ethernet}")),
+            Some([192, 168, 10, 5].into())
+        );
+        assert_eq!(station_ipv4(other), None);
     }
 
     #[test]
