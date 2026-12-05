@@ -115,6 +115,18 @@ function content(instance) {
   return descendants(instance).filter(n => n.type === 'TEXT' && n.visible).map(n => n.text);
 }
 
+const installer = pages.find(page => page.name === 'Установщик / Станция');
+assert.ok(installer, 'Missing the native installer');
+for (const width of [460, 580]) {
+  const screens = children(installer).filter(screen => screen.width === width);
+  assert.equal(screens.length, 9, `Installer at ${width}px`);
+  const finish = screens.find(screen => screen.name.startsWith('Goodwin установлен · сеть'));
+  const labels = content(finish);
+  for (const label of ['http://192.168.1.42:8787/', 'Настроить Goodwin', 'Копировать адрес', 'Назад']) {
+    assert.ok(labels.includes(label), `Missing ${label} in ${finish.name}`);
+  }
+}
+
 const packages = pages.find(page => page.name === 'Plugins / Плагины');
 for (const width of [280, 390]) {
   for (const kind of ['Установлены', 'Отключён', 'Обновляется']) {

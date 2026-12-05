@@ -6,7 +6,7 @@ use std::{
 
 use eframe::egui::{self, RichText};
 
-use super::{ACCENT, ERROR, primary_action};
+use super::{ACCENT, ERROR, action_bar, action_button, action_row, primary_action};
 use crate::station::{
     Address,
     wifi::{self, Networks, Security},
@@ -128,7 +128,7 @@ impl Editor {
     }
 
     pub fn entry(&mut self, ui: &mut egui::Ui) {
-        if ui.button("Сети Wi-Fi…").clicked() {
+        if ui.add(action_button("Сети Wi-Fi…")).clicked() {
             self.open = true;
         }
     }
@@ -166,7 +166,15 @@ impl Editor {
             if !networks.writable {
                 ui.label("Прошивка разрешает только просмотр.");
             }
-            match self.list.show(ui, networks) {
+            let controls = if self.dirty { 164.0 } else { 72.0 };
+            let list_height =
+                (ui.clip_rect().bottom() - ui.cursor().top() - controls).clamp(72.0, 216.0);
+            let action = egui::ScrollArea::vertical()
+                .id_salt("saved_wifi_networks")
+                .max_height(list_height)
+                .show(ui, |ui| self.list.show(ui, networks))
+                .inner;
+            match action {
                 Some(list::Action::Move(from, to)) => {
                     networks.move_row(from, to);
                     self.dirty = true;
@@ -183,40 +191,47 @@ impl Editor {
                 }
                 None => {}
             }
-            if networks.writable && ui.button("Добавить сеть").clicked() {
+        }
+        if !self.dirty {
+            ui.separator();
+        }
+        let (refresh, back) = action_row(ui, |ui| {
+            if self
+                .networks
+                .as_ref()
+                .is_some_and(|networks| networks.writable)
+                && ui.add(action_button("Добавить сеть")).clicked()
+            {
                 self.form = Some(Form::default());
             }
-            if self.dirty {
-                ui.small(match address {
-                    Address::Usb(_) => "По USB установщик попросит Станцию применить сети сразу.",
-                    Address::Network {..} => "При сетевом ADB новые настройки вступят в силу после перезапуска Wi-Fi или Станции.",
-                });
-            }
-            if self.dirty && primary_action(ui, "Сохранить на Станции", true) {
-                let changes = networks.clone();
-                self.request(ui.ctx(), adb, address, Some(changes));
-                return;
-            }
-        }
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .button(if self.dirty {
-                    "Отменить изменения и перечитать"
+            let refresh = ui
+                .add(action_button(if self.dirty {
+                    "Отменить правки и обновить"
                 } else {
                     "Обновить список"
-                })
-                .clicked()
-            {
-                self.request(ui.ctx(), adb, address, None);
-            }
-            if ui
-                .button(if self.dirty {
-                    "Выйти без сохранения"
-                } else {
-                    "К подключению"
-                })
-                .clicked()
-            {
+                }))
+                .clicked();
+            let back = !self.dirty && ui.add(action_button("Назад")).clicked();
+            (refresh, back)
+        });
+        if refresh {
+            self.request(ui.ctx(), adb, address, None);
+            return;
+        }
+        if back {
+            *self = Self::default();
+        }
+        if !self.dirty {
+            return;
+        }
+        ui.small(match address {
+            Address::Usb(_) => "По USB установщик попросит Станцию применить сети сразу.",
+            Address::Network { .. } => "При сетевом ADB новые настройки вступят в силу после перезапуска Wi-Fi или Станции.",
+        });
+        action_bar(ui, |ui| {
+            if primary_action(ui, "Сохранить на Станции", true).clicked() {
+                self.request(ui.ctx(), adb, address, self.networks.clone());
+            } else if ui.add(action_button("Выйти без сохранения")).clicked() {
                 *self = Self::default();
             }
         });
@@ -240,7 +255,13 @@ impl Form {
         if let Some(error) = &self.error {
             ui.colored_label(ERROR, error);
         }
-        if ui.button("Применить к списку").clicked() {
+        let (apply, cancel) = action_bar(ui, |ui| {
+            (
+                primary_action(ui, "Применить к списку", true).clicked(),
+                ui.add(action_button("Отмена")).clicked(),
+            )
+        });
+        if apply {
             let password = if self.open {
                 String::new()
             } else {
@@ -254,7 +275,7 @@ impl Form {
                 Err(e) => self.error = Some(e.to_string()),
             }
         }
-        ui.button("Отмена").clicked()
+        cancel
     }
 }
 
@@ -262,6 +283,45 @@ impl Form {
 mod tests {
     use super::*;
     use crate::window::tests::visible_text;
+
+    #[test]
+    fn a_long_network_list_keeps_the_actions_visible_at_minimum_window_size() {
+        let profiles = (0..12)
+            .map(|index| format!("PROFILE\t{index}\t0\topen\t\"Guest {index}\"\n"))
+            .collect::<String>();
+        let mut editor = Editor {
+            networks: Some(
+                wifi::parse(&format!("{profiles}GOODWIN_WIFI LIST writable 100-50")).unwrap(),
+            ),
+            ..Default::default()
+        };
+        let ctx = egui::Context::default();
+        crate::window::configure(&ctx);
+        let address = Address::Usb("mini1".into());
+        let mut draw = || {
+            ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(460.0, 370.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.add_space(150.0);
+                    editor.show(ui, Path::new("adb"), &address);
+                },
+            )
+        };
+        draw();
+        let output = draw();
+        let add = visible_text(&output, "Добавить сеть").unwrap().0;
+        let refresh = visible_text(&output, "Обновить список").unwrap().0;
+        assert!((add.center().y - refresh.center().y).abs() < 2.0);
+        let back = visible_text(&output, "Назад").unwrap().0;
+        assert!((add.center().y - back.center().y).abs() < 2.0);
+        assert!(visible_text(&output, "Guest 11").is_none());
+    }
 
     #[test]
     fn network_rows_align_names_and_actions_at_both_window_widths() {

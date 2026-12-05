@@ -25,6 +25,7 @@ const ACCENT: Color32 = Color32::from_rgb(23, 102, 72);
 const ACCENT_HOVER: Color32 = Color32::from_rgb(18, 86, 59);
 const ACTIVE: Color32 = Color32::from_rgb(220, 239, 226);
 const ERROR: Color32 = Color32::from_rgb(155, 53, 42);
+const ACTION_HEIGHT: f32 = 40.0;
 
 #[derive(Default)]
 pub(crate) struct InstallerWindow {
@@ -279,29 +280,47 @@ fn header(ui: &mut egui::Ui, logo: &mut Option<egui::TextureHandle>) {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(RichText::new("Установщик Goodwin").size(26.0).strong());
-            ui.label(RichText::new("Лайт, Лайт 2, Мини 2, Мини 3 и Мини 3 Про").color(MUTED));
+            ui.label(RichText::new("Лайт, Лайт 2, Мини, Мини 2, Мини 3 и Мини 3 Про").color(MUTED));
         });
     });
 }
 
-fn primary_action(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
+fn action_row<R>(ui: &mut egui::Ui, buttons: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+        ui.spacing_mut().button_padding.x = 10.0;
+        buttons(ui)
+    })
+    .inner
+}
+
+fn action_bar<R>(ui: &mut egui::Ui, buttons: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.separator();
+    action_row(ui, buttons)
+}
+
+fn action_button(label: impl Into<egui::WidgetText>) -> egui::Button<'static> {
+    egui::Button::new(label)
+        .min_size(egui::vec2(0.0, ACTION_HEIGHT))
+        .corner_radius(8)
+        .wrap_mode(egui::TextWrapMode::Extend)
+}
+
+fn primary_action(ui: &mut egui::Ui, label: &str, enabled: bool) -> egui::Response {
     ui.scope(|ui| {
         let widgets = &mut ui.visuals_mut().widgets;
         widgets.noninteractive.weak_bg_fill = SURFACE;
-        widgets.inactive.weak_bg_fill = ACCENT;
+        widgets.inactive.weak_bg_fill = if enabled { ACCENT } else { SURFACE };
         widgets.hovered.weak_bg_fill = ACCENT_HOVER;
         widgets.active.weak_bg_fill = ACCENT_HOVER;
         ui.add_enabled(
             enabled,
-            egui::Button::new(RichText::new(label).strong().color(if enabled {
-                PAPER
-            } else {
-                MUTED
-            }))
-            .min_size(egui::vec2(0.0, 40.0))
-            .corner_radius(8),
+            action_button(
+                RichText::new(label)
+                    .strong()
+                    .color(if enabled { PAPER } else { MUTED }),
+            ),
         )
-        .clicked()
     })
     .inner
 }
@@ -321,6 +340,27 @@ fn target_summary(ui: &mut egui::Ui, target: &InstallTarget) {
                         .color(MUTED),
                 );
             });
+        });
+}
+
+fn panel_address(ui: &mut egui::Ui, installed: &Installed, usb: bool) {
+    let usb_only = usb && installed.usb_lan_panel.is_none();
+    egui::Frame::new()
+        .fill(SURFACE)
+        .inner_margin(10)
+        .corner_radius(8)
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 4.0;
+            ui.small(if usb_only {
+                "Адрес панели через USB"
+            } else {
+                "Адрес панели в локальной сети"
+            });
+            ui.label(RichText::new(installed.display_panel()).monospace());
+            if usb_only {
+                ui.small("Доступен на этом компьютере, пока Станция подключена по USB.");
+            }
         });
 }
 
@@ -348,9 +388,7 @@ fn secondary_action(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Res
         let widgets = &mut ui.visuals_mut().widgets;
         widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, EDGE);
         widgets.active.bg_stroke = egui::Stroke::new(1.0_f32, ACCENT);
-        ui.add(
-            egui::Button::selectable(selected, RichText::new(label).color(ACCENT)).corner_radius(8),
-        )
+        ui.add(action_button(RichText::new(label).color(ACCENT)).selected(selected))
     })
     .inner
 }
@@ -363,6 +401,7 @@ fn log_toggle(ui: &mut egui::Ui, open: bool) -> egui::Response {
     ))
     .frame_when_inactive(false)
     .corner_radius(8)
+    .min_size(egui::vec2(0.0, ACTION_HEIGHT))
     .atom_ui(ui);
     if let Some(rect) = button.rect(chevron) {
         let center = rect.center();
@@ -436,7 +475,7 @@ impl InstallerWindow {
 
     fn render(&mut self, ui: &mut egui::Ui, busy: bool) {
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(SURFACE).inner_margin(24))
+            .frame(egui::Frame::new().fill(SURFACE).inner_margin(16))
             .show(ui, |ui| {
                 header(ui, &mut self.logo);
                 ui.add_space(10.0);
@@ -472,7 +511,6 @@ impl InstallerWindow {
             ui.add_enabled_ui(!self.advanced_open, |ui| {
                 self.station_picker(ui);
             });
-            ui.separator();
             let ready = !self.advanced_open
                 && if self.manual {
                     !self.manual_address.trim().is_empty()
@@ -483,7 +521,32 @@ impl InstallerWindow {
                             .any(|station| station.address == address)
                     })
                 };
-            if primary_action(ui, "Проверить подключение", ready) {
+            let check = ui
+                .add_enabled_ui(!self.advanced_open, |ui| {
+                    action_bar(ui, |ui| {
+                        let check = primary_action(ui, "Проверить связь", ready).clicked();
+                        if secondary_action(ui, "Ввести адрес", self.manual).clicked() {
+                            self.manual = !self.manual;
+                            if self.manual {
+                                if self.manual_address.is_empty()
+                                    && let Some(ip) = self.selected
+                                {
+                                    self.manual_address = match ip {
+                                        IpAddr::V4(ip) => ip.to_string(),
+                                        IpAddr::V6(ip) => format!("[{ip}]"),
+                                    };
+                                }
+                                self.focus_address = true;
+                            }
+                        }
+                        if secondary_action(ui, "Настройки…", false).clicked() {
+                            self.advanced_open = true;
+                        }
+                        check
+                    })
+                })
+                .inner;
+            if check {
                 self.check_connection(ui.ctx());
             }
         });
@@ -533,7 +596,7 @@ impl InstallerWindow {
             } else if let Some(error) = &self.catalog_error {
                 ui.label(RichText::new("Список моделей недоступен").color(ERROR))
                     .on_hover_text(error);
-                if ui.button("Повторить").clicked() {
+                if ui.add(action_button("Повторить")).clicked() {
                     self.load_catalog(ui.ctx());
                 }
             }
@@ -619,7 +682,10 @@ impl InstallerWindow {
             ui.label(RichText::new(message).color(ERROR));
         }
         for serial in &self.usb.stations {
-            if ui.button(format!("Станция · USB · {serial}")).clicked() {
+            if ui
+                .add(action_button(format!("Станция · USB · {serial}")).truncate())
+                .clicked()
+            {
                 self.target = Some(InstallTarget {
                     name: "Станция · USB".into(),
                     address: Address::Usb(serial.clone()),
@@ -639,7 +705,7 @@ impl InstallerWindow {
                     .strong(),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let slot = egui::vec2(100.0, 33.0);
+                let slot = egui::vec2(100.0, ACTION_HEIGHT);
                 if self.search.is_some() {
                     ui.allocate_ui_with_layout(
                         slot,
@@ -650,10 +716,7 @@ impl InstallerWindow {
                             ui.label(RichText::new("Поиск…").color(MUTED).small());
                         },
                     );
-                } else if ui
-                    .add_sized(slot, egui::Button::new("Обновить").corner_radius(8))
-                    .clicked()
-                {
+                } else if ui.add_sized(slot, action_button("Обновить")).clicked() {
                     self.start_search(ui.ctx());
                 }
             });
@@ -699,27 +762,6 @@ impl InstallerWindow {
             }
         }
 
-        ui.horizontal_wrapped(|ui| {
-            if secondary_action(ui, "Указать адрес вручную", self.manual).clicked()
-            {
-                self.manual = !self.manual;
-                if self.manual {
-                    if self.manual_address.is_empty()
-                        && let Some(ip) = self.selected
-                    {
-                        self.manual_address = match ip {
-                            IpAddr::V4(ip) => ip.to_string(),
-                            IpAddr::V6(ip) => format!("[{ip}]"),
-                        };
-                    }
-                    self.focus_address = true;
-                }
-            }
-            if secondary_action(ui, "Дополнительные настройки", false).clicked()
-            {
-                self.advanced_open = true;
-            }
-        });
         if self.manual {
             let label = ui.label("IP-адрес, имя Станции или USB-серийный номер");
             let input = ui
@@ -767,55 +809,34 @@ impl InstallerWindow {
             )
             .backdrop_color(Color32::from_black_alpha(64))
             .show(ctx, |ui| {
-                ui.set_width(390.0);
+                ui.set_width((ctx.content_rect().width() - 64.0).clamp(0.0, 390.0));
                 ui.label(
                     RichText::new("Дополнительные настройки")
                         .size(20.0)
                         .strong(),
                 );
                 ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    if ui.button("Выбрать ADB…").clicked()
+                ui.label(RichText::new("ADB").strong());
+                let label = self.adb.as_deref().map_or_else(
+                    || "Рядом с приложением или в PATH".into(),
+                    |path| path.display().to_string(),
+                );
+                ui.add(egui::Label::new(RichText::new(&label).color(MUTED).small()).truncate())
+                    .on_hover_text(label);
+                action_row(ui, |ui| {
+                    if ui.add(action_button("Выбрать ADB…")).clicked()
                         && let Some(path) = rfd::FileDialog::new()
                             .set_title("Выберите исполняемый файл ADB")
                             .pick_file()
                     {
                         self.adb = Some(path);
                     }
-                    if self.adb.is_some() && ui.button("Сбросить").clicked() {
+                    if self.adb.is_some() && ui.add(action_button("Сбросить")).clicked() {
                         self.adb = None;
                     }
-                    let label = self.adb.as_deref().map_or_else(
-                        || "Рядом с приложением или в PATH".into(),
-                        |path| path.display().to_string(),
-                    );
-                    ui.add(egui::Label::new(RichText::new(&label).color(MUTED).small()).truncate())
-                        .on_hover_text(label);
                 });
                 ui.separator();
                 ui.label(RichText::new("Локальная сборка").strong());
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("Выбрать архив…").clicked()
-                        && let Some(path) = self
-                            .local_dialog()
-                            .set_title("Выберите архив Goodwin")
-                            .add_filter("Архив Goodwin", &["gz"])
-                            .pick_file()
-                    {
-                        self.local_build = Some(path);
-                    }
-                    if ui.button("Выбрать папку…").clicked()
-                        && let Some(path) = self
-                            .local_dialog()
-                            .set_title("Выберите папку со сборкой Goodwin")
-                            .pick_folder()
-                    {
-                        self.local_build = Some(path);
-                    }
-                    if self.local_build.is_some() && ui.button("Сбросить").clicked() {
-                        self.local_build = None;
-                    }
-                });
                 if let Some(path) = &self.local_build {
                     let label = path.display().to_string();
                     ui.add(egui::Label::new(RichText::new(&label).color(MUTED).small()).truncate())
@@ -827,9 +848,32 @@ impl InstallerWindow {
                             .small(),
                     );
                 }
-                ui.add_space(8.0);
+                action_row(ui, |ui| {
+                    if ui.add(action_button("Архив…")).clicked()
+                        && let Some(path) = self
+                            .local_dialog()
+                            .set_title("Выберите архив Goodwin")
+                            .add_filter("Архив Goodwin", &["gz"])
+                            .pick_file()
+                    {
+                        self.local_build = Some(path);
+                    }
+                    if ui.add(action_button("Папка…")).clicked()
+                        && let Some(path) = self
+                            .local_dialog()
+                            .set_title("Выберите папку со сборкой Goodwin")
+                            .pick_folder()
+                    {
+                        self.local_build = Some(path);
+                    }
+                    if self.local_build.is_some() && ui.add(action_button("Сбросить")).clicked()
+                    {
+                        self.local_build = None;
+                    }
+                });
+                ui.separator();
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.button("Готово").clicked()
+                    primary_action(ui, "Готово", true).clicked()
                 })
                 .inner
             });
@@ -866,10 +910,13 @@ impl InstallerWindow {
         let mut check = false;
         let mut install = false;
         let mut recovery = None;
+        let checking = self.check_worker.is_some();
+        let mut recovery_action = None;
+        let mut can_retry = false;
         card(ui, |ui| {
             ui.heading("2. Проверьте подключение");
             target_summary(ui, &target);
-            if self.check_worker.is_some() {
+            if checking {
                 ui.horizontal_wrapped(|ui| {
                     ui.spinner();
                     ui.label("Проверяем ADB, права и совместимость Станции…");
@@ -889,42 +936,45 @@ impl InstallerWindow {
                     "Источник: последний стабильный релиз Goodwin".into()
                 });
                 self.wake_model_picker(ui);
-                install = primary_action(
-                    ui,
-                    if station.installed {
-                        "Обновить Goodwin"
-                    } else {
-                        "Установить Goodwin"
-                    },
-                    true,
-                );
             } else if let Some(error) = &self.failure {
                 let (hint, action, retry) = failure_recovery(error, InstallStage::Connect);
                 show_failure(ui, error, hint);
                 ui.collapsing("Подробности", |ui| {
                     ui.label(&error.details);
-                    if ui.button("Скопировать подробности").clicked() {
+                    if ui.add(action_button("Скопировать подробности")).clicked()
+                    {
                         ui.ctx().copy_text(error.details.clone());
                     }
                 });
-                if let Some(action) = action
-                    && primary_action(ui, action.label(), true)
+                recovery_action = action;
+                can_retry = retry;
+            }
+            action_bar(ui, |ui| {
+                if let Some(station) = self.checked {
+                    let label = if station.installed {
+                        "Обновить Goodwin"
+                    } else {
+                        "Установить Goodwin"
+                    };
+                    install = primary_action(ui, label, true).clicked();
+                }
+                if let Some(action) = recovery_action
+                    && primary_action(ui, action.label(), true).clicked()
                 {
                     recovery = Some(action);
                 }
-                if retry {
-                    check = primary_action(ui, "Повторить проверку", true);
+                if can_retry {
+                    check = if recovery_action.is_some() {
+                        ui.add(action_button("Повторить")).clicked()
+                    } else {
+                        primary_action(ui, "Повторить проверку", true).clicked()
+                    };
                 }
-            }
-            if self.check_worker.is_none() {
-                self.wifi.entry(ui);
-            }
-            back = ui
-                .add_enabled(
-                    self.check_worker.is_none(),
-                    egui::Button::new("К выбору Станции"),
-                )
-                .clicked();
+                if !checking {
+                    self.wifi.entry(ui);
+                }
+                back = ui.add_enabled(!checking, action_button("Назад")).clicked();
+            });
         });
         if back {
             self.reset_target();
@@ -985,25 +1035,14 @@ impl InstallerWindow {
                 return;
             }
 
-            if let Some(error) = &self.failure {
+            let (action, can_retry) = if let Some(error) = &self.failure {
                 let stage = self.stage.unwrap_or_default();
                 let (hint, action, can_retry) = failure_recovery(error, stage);
                 show_failure(ui, error, hint);
-                ui.horizontal_wrapped(|ui| {
-                    if let Some(action) = action
-                        && primary_action(ui, action.label(), true)
-                    {
-                        recovery = Some(action);
-                    }
-                    if can_retry {
-                        retry = if action.is_some() {
-                            ui.button("Повторить установку").clicked()
-                        } else {
-                            primary_action(ui, "Повторить установку", true)
-                        };
-                    }
-                });
-            }
+                (action, can_retry)
+            } else {
+                (None, false)
+            };
             if let Some(installed) = &self.installed {
                 ui.label(
                     RichText::new(installed.version.as_ref().map_or_else(
@@ -1012,14 +1051,21 @@ impl InstallerWindow {
                     ))
                     .strong(),
                 );
-                ui.label(RichText::new(&installed.source).color(MUTED).small());
-                let panel = installed.panel.clone();
-                ui.label(RichText::new(&panel).monospace());
+                if !installed
+                    .version
+                    .as_deref()
+                    .is_some_and(|version| installed.source.strip_prefix('v') == Some(version))
+                {
+                    ui.label(RichText::new(&installed.source).color(MUTED).small());
+                }
                 if !installed.updated {
                     ui.label("В панели вы создадите пароль, подключите провайдера и проверите голосовой ответ.");
                 }
-                ui.horizontal_wrapped(|ui| {
-                    if primary_action(
+                panel_address(ui, installed, matches!(target.address, Address::Usb(_)));
+            }
+            action_bar(ui, |ui| {
+                if let Some(installed) = &self.installed {
+                    let open = primary_action(
                         ui,
                         if installed.updated {
                             "Открыть панель"
@@ -1027,22 +1073,39 @@ impl InstallerWindow {
                             "Настроить Goodwin"
                         },
                         true,
-                    ) && webbrowser::open(&panel).is_err()
-                    {
-                        ui.ctx().copy_text(panel.clone());
+                    );
+                    let open = if matches!(target.address, Address::Usb(_)) {
+                        open.on_hover_text("Открыть панель через USB")
+                    } else {
+                        open
+                    };
+                    if open.clicked() && webbrowser::open(&installed.panel).is_err() {
+                        ui.ctx().copy_text(installed.display_panel().to_owned());
                         self.panel_notice =
                             Some("Не удалось открыть браузер. Адрес панели скопирован.");
                     }
-                    if ui.button("Скопировать адрес").clicked() {
-                        ui.ctx().copy_text(panel);
+                    if ui.add(action_button("Копировать адрес")).clicked() {
+                        ui.ctx().copy_text(installed.display_panel().to_owned());
                         self.panel_notice = Some("Адрес панели скопирован.");
                     }
-                });
-            }
+                }
+                if let Some(action) = action
+                    && primary_action(ui, action.label(), true).clicked()
+                {
+                    recovery = Some(action);
+                }
+                if can_retry {
+                    retry = if action.is_some() {
+                        ui.add(action_button("Повторить")).clicked()
+                    } else {
+                        primary_action(ui, "Повторить установку", true).clicked()
+                    };
+                }
+                back = ui.add(action_button("Назад")).clicked();
+            });
             if let Some(notice) = self.panel_notice {
-                ui.label(RichText::new(notice).color(MUTED));
+                ui.label(RichText::new(notice).color(MUTED).small());
             }
-            back = secondary_action(ui, "К выбору Станции", false).clicked();
         });
         if back {
             self.reset_target();
@@ -1343,8 +1406,24 @@ mod tests {
             ..Default::default()
         };
         let draw = |window: &mut InstallerWindow| {
-            ctx.run_ui(egui::RawInput::default(), |ui| window.render(ui, false))
+            ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(460.0, 370.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| window.render(ui, false),
+            )
         };
+        let target = window.target.take();
+        draw(&mut window);
+        assert_action_row(
+            &draw(&mut window),
+            &["Проверить связь", "Ввести адрес", "Настройки…"],
+        );
+        window.target = target;
         let pending = draw(&mut window);
         assert!(visible_text(&pending, "Установить Goodwin").is_none());
         assert!(visible_text(&pending, "Обновить Goodwin").is_none());
@@ -1361,6 +1440,99 @@ mod tests {
         assert!(visible_text(&verified, "192.168.1.42:5555").is_some());
         assert!(visible_text(&verified, "Обновить Goodwin").is_some());
         assert!(visible_text(&verified, "Установить Goodwin").is_none());
+        assert_action_row(&verified, &["Обновить Goodwin", "Сети Wi-Fi…", "Назад"]);
+    }
+
+    fn assert_action_row(output: &egui::FullOutput, labels: &[&str]) {
+        let mut previous: Option<egui::Rect> = None;
+        for label in labels {
+            let (bounds, _) = visible_text(output, label).unwrap_or_else(|| {
+                let drawn = output
+                    .shapes
+                    .iter()
+                    .filter_map(|s| match &s.shape {
+                        egui::Shape::Text(t) => Some((t.galley.text(), t.visual_bounding_rect())),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                panic!("Missing action {label}: {drawn:?}")
+            });
+            if let Some(previous) = previous {
+                assert!(
+                    previous.right() < bounds.left(),
+                    "Action {label}: {bounds:?}"
+                );
+                assert!((previous.center().y - bounds.center().y).abs() < 2.0);
+            }
+            previous = Some(bounds);
+        }
+    }
+
+    #[test]
+    fn usb_completion_groups_actions_and_copies_the_visible_lan_address() {
+        const LAN: &str = "http://192.168.1.42:8787/";
+        const USB: &str = "http://127.0.0.1:55765/";
+        let ctx = egui::Context::default();
+        configure(&ctx);
+        let mut window = InstallerWindow {
+            target: Some(InstallTarget {
+                name: "Станция · USB".into(),
+                address: Address::Usb("mini1".into()),
+            }),
+            stage: Some(InstallStage::Install),
+            installed: Some(Installed {
+                source: "v0.10.0".into(),
+                panel: USB.into(),
+                usb_lan_panel: Some(LAN.into()),
+                updated: false,
+                version: Some("0.10.0".into()),
+            }),
+            ..Default::default()
+        };
+        let draw = |window: &mut InstallerWindow, width, events| {
+            ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(width, 370.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| window.render(ui, false),
+            )
+        };
+        for width in [580.0, 460.0] {
+            draw(&mut window, width, vec![]);
+            let frame = draw(&mut window, width, vec![]);
+            assert!(visible_text(&frame, LAN).is_some());
+            assert!(visible_text(&frame, USB).is_none());
+            assert_action_row(&frame, &["Настроить Goodwin", "Копировать адрес", "Назад"]);
+            let pos = visible_text(&frame, "Копировать адрес").unwrap().0.center();
+            let pointer = |pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            draw(
+                &mut window,
+                width,
+                vec![egui::Event::PointerMoved(pos), pointer(true)],
+            );
+            let copied = draw(&mut window, width, vec![pointer(false)]);
+            assert!(
+                copied
+                    .platform_output
+                    .commands
+                    .contains(&egui::OutputCommand::CopyText(LAN.into()))
+            );
+        }
+        window.installed.as_mut().unwrap().usb_lan_panel = None;
+        let fallback = draw(&mut window, 460.0, vec![]);
+        assert!(visible_text(&fallback, USB).is_some());
+        assert!(visible_text(&fallback, "Адрес панели через USB").is_some());
+        assert!(visible_text(&fallback, LAN).is_none());
     }
 
     #[test]
