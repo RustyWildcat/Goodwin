@@ -201,6 +201,153 @@ fn package_archive(files: &[(&str, &[u8])]) -> Bytes {
 }
 
 #[tokio::test]
+async fn community_release_is_discovered_before_install_and_its_source_survives_restart() {
+    use crate::{
+        plugins::{Plugins, catalog::Action},
+        station::Player,
+    };
+    use sha2::{Digest, Sha256};
+
+    let mut manifest: Value = serde_json::from_str(include_str!(
+        "../../../../plugins/openai-compatible/manifest.json"
+    ))
+    .unwrap();
+    manifest["id"] = json!("community-provider");
+    manifest["version"] = json!("1.0");
+    manifest["target"] = json!("wasm32");
+    manifest["executable"] = json!("bin/plugin.wasm");
+    let archive = package_archive(&[
+        ("manifest.json", &serde_json::to_vec(&manifest).unwrap()),
+        ("bin/plugin.wasm", wasm!("openai-compatible")),
+        ("ui/index.mjs", b"export default null;"),
+        ("ui/style.css", b""),
+    ]);
+    let release = json!({"tag_name":"v1.0", "assets":[{
+        "name":"community-provider-wasm32.tar.gz", "size":archive.len(),
+        "digest":format!("sha256:{}", crate::checksum::hex(&Sha256::digest(&archive)))
+    }]});
+    let (base, server) = crate::test_support::serve(
+        Router::new()
+            .route(
+                "/repos/author/provider/releases/latest",
+                get(move || async { axum::Json(release) }),
+            )
+            .route(
+                "/author/provider/releases/download/v1.0/community-provider-wasm32.tar.gz",
+                get(move || async { archive }),
+            ),
+    )
+    .await;
+    let directory = tempfile::tempdir().unwrap();
+    let plugins = Plugins::new(directory.path(), Player::new());
+    let catalog = plugins.package_catalog().clone();
+    let (entry, bytes) = tokio::task::spawn_blocking(move || {
+        let client = reqwest::blocking::Client::builder()
+            .no_proxy()
+            .build()
+            .unwrap();
+        let fetch = |url: &str, _: usize| {
+            let path = url::Url::parse(url).unwrap();
+            let response = client
+                .get(format!("{base}{}", path.path()))
+                .send()
+                .unwrap()
+                .error_for_status()
+                .unwrap();
+            Ok(response.bytes().unwrap().to_vec())
+        };
+        assert!(
+            catalog
+                .run_with(
+                    Action::Add {
+                        url: "https://github.com/author/provider".into()
+                    },
+                    fetch
+                )
+                .unwrap()
+                .is_none()
+        );
+        catalog
+            .run_with(
+                Action::Install {
+                    id: "community-provider".into(),
+                    repository: "author/provider".into(),
+                    version: "1.0".into(),
+                    from: None,
+                },
+                fetch,
+            )
+            .unwrap()
+            .unwrap()
+    })
+    .await
+    .unwrap();
+    assert!(plugins.catalog().is_empty());
+    plugins.install(bytes.into(), Some(entry)).await.unwrap();
+    plugins.shutdown().await;
+    let restored = Plugins::new(directory.path(), Player::new());
+    restored.restore().await;
+    let list = serde_json::to_value(restored.catalog()).unwrap();
+    assert_eq!(list[0]["id"], "community-provider");
+    assert_eq!(list[0]["repository"], "author/provider");
+    assert_eq!(list[0]["status"], "ready");
+    let id = "community-provider";
+    let store = crate::plugins::store::Store::new(directory.path());
+    fs::write(store.slot(id).join("data/saved"), b"keep").unwrap();
+    restored.set_enabled(id, false).await.unwrap();
+    manifest["version"] = json!("1.10.0");
+    let newer = package_archive(&[
+        ("manifest.json", &serde_json::to_vec(&manifest).unwrap()),
+        ("bin/plugin.wasm", wasm!("openai-compatible")),
+        ("ui/index.mjs", b"export default null;"),
+        ("ui/style.css", b""),
+    ]);
+    let release = json!({"tag_name":"v1.10.0","assets":[{
+        "name":"community-provider-wasm32.tar.gz", "size":newer.len(),
+        "digest":format!("sha256:{}", crate::checksum::hex(&Sha256::digest(&newer)))
+    }]});
+    let repo = "author/provider";
+    let catalog = restored.package_catalog();
+    catalog
+        .run_with(
+            Action::Check {
+                repository: repo.into(),
+            },
+            |_, _| Ok(release.to_string().into_bytes()),
+        )
+        .unwrap();
+    let list = serde_json::to_value(restored.package_list().unwrap()).unwrap();
+    let candidate = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["id"] == id)
+        .unwrap();
+    assert_eq!(candidate["update_status"], "available");
+    let action = Action::Install {
+        id: id.into(),
+        repository: repo.into(),
+        from: Some("1.0".into()),
+        version: "1.10.0".into(),
+    };
+    let (entry, bytes) = catalog
+        .run_with(action, |_, _| Ok(newer.to_vec()))
+        .unwrap()
+        .unwrap();
+    restored.install(bytes.into(), Some(entry)).await.unwrap();
+    let list = serde_json::to_value(restored.catalog()).unwrap();
+    assert_eq!(list[0]["version"], "1.10.0");
+    assert_eq!(list[0]["status"], "disabled");
+    assert_eq!(list[0]["repository"], repo);
+    assert_eq!(
+        fs::read(store.slot(id).join("data/saved")).unwrap(),
+        b"keep"
+    );
+    restored.shutdown().await;
+    server.abort();
+}
+
+#[tokio::test]
 async fn upload_commits_a_started_package_and_restores_data_after_a_failed_update() {
     fn archive(version: &str, module: &[u8]) -> Bytes {
         let mut manifest: Value = serde_json::from_str(include_str!(

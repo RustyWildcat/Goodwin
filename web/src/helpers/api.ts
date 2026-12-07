@@ -21,6 +21,7 @@ export interface DeviceCapabilities {
   panel_updates: "events" | "poll";
   provider_configuration: "plugins" | "builtin";
   plugin_packages?: boolean;
+  plugin_registry?: boolean;
 }
 
 export interface BuiltinProvider {
@@ -176,6 +177,23 @@ export interface Snapshot {
 
 export type Label = Record<"en" | "ru", string>;
 
+export interface CatalogPlugin {
+  id: string;
+  title: Label;
+  version: string;
+  repository: string;
+  target: string;
+  official: boolean;
+  compatible: boolean;
+  installed_version?: string | null;
+  update_status?: "available" | "current" | "unordered" | null;
+}
+
+export type RegistryAction = { action: "add"; url: string }
+  | { action: "check"; repository: string }
+  | { action: "forget"; id: string; repository: string }
+  | { action: "install"; id: string; repository: string; version: string; from?: string };
+
 export interface PluginPage {
   id: string;
   path: string;
@@ -187,6 +205,7 @@ export interface PluginPage {
 export type PluginNetworkRoute = "direct" | "vpn" | "smart_dns";
 
 export interface Plugin {
+  repository?: string | null;
   vpn?: boolean;
   network_route?: PluginNetworkRoute;
   network_routes?: PluginNetworkRoute[];

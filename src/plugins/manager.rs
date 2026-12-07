@@ -33,6 +33,7 @@ use super::{
 pub struct Plugins(Arc<Manager>);
 
 struct Manager {
+    catalog: Arc<super::catalog::Catalog>,
     #[cfg(target_os = "linux")]
     vpn: tokio::sync::OnceCell<super::vpn::Gateway>,
     #[cfg(all(target_os = "linux", feature = "wasm-plugins"))]
@@ -99,6 +100,7 @@ fn registered_provider<'a>(
 impl Plugins {
     pub fn new(dir: &Path, player: Player) -> Self {
         Self(Arc::new(Manager {
+            catalog: Arc::new(super::catalog::Catalog::new(dir)),
             #[cfg(target_os = "linux")]
             vpn: Default::default(),
             #[cfg(all(target_os = "linux", feature = "wasm-plugins"))]
@@ -683,12 +685,42 @@ impl Plugins {
     pub async fn upload(&self, bytes: axum::body::Bytes) -> Result<(), Failure> {
         // Once received, an upload must finish even if the HTTP caller leaves.
         let plugins = self.clone();
-        tokio::spawn(async move { plugins.install(bytes).await })
+        tokio::spawn(async move { plugins.install(bytes, None).await })
             .await
             .map_err(storage)?
     }
 
-    async fn install(&self, bytes: axum::body::Bytes) -> Result<(), Failure> {
+    #[cfg(all(test, target_os = "linux", feature = "wasm-plugins"))]
+    pub(crate) fn package_catalog(&self) -> &Arc<super::catalog::Catalog> {
+        &self.0.catalog
+    }
+
+    pub(crate) fn package_list(&self) -> Result<Vec<super::catalog::Listing>, Failure> {
+        let entries = self.0.registry.read();
+        self.0
+            .catalog
+            .list(|id| entries.get(id).map(|e| e.manifest.version.clone()))
+    }
+
+    pub(crate) async fn catalog_action(
+        &self,
+        action: super::catalog::Action,
+    ) -> Result<(), Failure> {
+        let catalog = self.0.catalog.clone();
+        if let Some((entry, bytes)) = tokio::task::spawn_blocking(move || catalog.run(action))
+            .await
+            .map_err(storage)??
+        {
+            self.install(bytes.into(), Some(entry)).await?;
+        }
+        Ok(())
+    }
+
+    pub(super) async fn install(
+        &self,
+        bytes: axum::body::Bytes,
+        entry: Option<super::catalog::Entry>,
+    ) -> Result<(), Failure> {
         let _operation = self.0.lifecycle.lock().await;
         self.0.store.dirs().map_err(storage)?;
         let work = tempfile::tempdir_in(self.0.store.work()).map_err(storage)?;
@@ -703,6 +735,9 @@ impl Plugins {
                 Failure::InvalidPackage
             })?;
         let id = &manifest.id;
+        if let Some(entry) = entry {
+            entry.stage(&manifest, &self.0.store.slot(id), &staged)?;
+        }
         let update = Arc::new(self.0.store.update(id, work.path()).map_err(storage)?);
         let previous = self.0.store.slot(id);
         let old = previous
@@ -876,7 +911,10 @@ impl Manager {
         }
         let route = self.network_route(&manifest).unwrap_or(NetworkRoute::Vpn);
         let route = (manifest.vpn_capable() || route != NetworkRoute::Direct).then_some(route);
-        self.registry.insert(manifest, active, status, error, route);
+        let repository = super::catalog::installed_repository(&self.store.slot(&manifest.id))
+            .unwrap_or_default();
+        self.registry
+            .insert(manifest, active, status, error, route, repository);
     }
 
     async fn withdraw(&self, id: &str, status: Status) -> Result<(), Failure> {

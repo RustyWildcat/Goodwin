@@ -4,6 +4,7 @@ import { initialLanguage, words, type Language } from "./words";
 import { createProviderReadiness, voiceCapabilities, wakeReady } from "./readiness";
 import { readPinnedPlugins } from "./plugins";
 import { clearCatalogCache } from "./catalogs";
+import type { RegistryAction } from "./api";
 
 export function createPanel(options: { profilesOnly?: boolean } = {}) {
   const [pinnedPlugins, setPinnedPlugins] = createSignal(readPinnedPlugins());
@@ -333,6 +334,8 @@ export function createPanel(options: { profilesOnly?: boolean } = {}) {
     testStation: (mode: "manual" | "wake", onError: (code: string) => void) =>
       action(() => api("test", "POST", { mode }), { onError }),
     uploadPlugin: (file: File) => action(() => api("plugin-packages", "POST", file, builtinProvider() ? 90_000 : undefined)),
+    registryAction: (operation: RegistryAction, onError: (code: string) => void) =>
+      action(() => apiOperation<void>("plugin-registry", "POST", operation, 210_000), { onError }),
     removePlugin: (id: string) => action(() => api(`plugin-packages/${id}`, "DELETE")),
     setPluginEnabled: (id: string, enabled: boolean) => action(() => api(`plugin-enabled/${encodeURIComponent(id)}`, "PUT", enabled, 60_000)),
     setPluginRoute: (plugin: Plugin, route: PluginNetworkRoute, onError: (code: string) => void) => {

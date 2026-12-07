@@ -11,6 +11,8 @@ mod network;
 mod panel;
 #[cfg(feature = "wasm-plugins")]
 pub(crate) mod plugins;
+#[cfg(any(feature = "wasm-plugins", feature = "wake-tflite"))]
+pub(crate) mod release_download;
 mod settings;
 #[cfg(any(feature = "wasm-plugins", feature = "wake-tflite"))]
 mod storage;

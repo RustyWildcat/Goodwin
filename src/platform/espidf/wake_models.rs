@@ -2,14 +2,9 @@ use std::{
     fs::{self, File},
     io::{Read, Write},
     path::{Path, PathBuf},
-    time::{Duration, Instant},
 };
 
-use esp_idf_svc::{
-    handle::RawHandle, http::Method, sys::esp_http_client_is_complete_data_received,
-};
 use goodwin_error::{Context, Result, ensure};
-use url::Url;
 
 use crate::{
     model,
@@ -17,11 +12,10 @@ use crate::{
     wake_tflite::TfliteModel,
 };
 
-use super::{http_client, storage::MOUNT};
+use super::{release_download::get, storage::MOUNT};
 
 const RUNTIMES: &[Runtime] = &[Runtime::MicroWakeWord, Runtime::MicroTflite];
 const MODEL_LIMIT: u64 = 512 * 1024;
-const REQUEST_BUFFER: usize = 2048;
 
 #[repr(align(16))]
 struct AlignedModel<const N: usize>([u8; N]);
@@ -219,88 +213,4 @@ fn asset_path(selection: &Selection) -> PathBuf {
     Path::new(MOUNT)
         .join("wake")
         .join(format!("{}.tflite", selection.sha256))
-}
-
-fn get(url: &str, limit: usize) -> Result<Vec<u8>> {
-    let mut url = Url::parse(url)?;
-    let deadline = Instant::now() + Duration::from_secs(90);
-    for _ in 0..6 {
-        let fixture = cfg!(feature = "esp-emulator")
-            && url.scheme() == "http"
-            && url.host_str() == Some("192.168.4.1")
-            && url.port() == Some(8765);
-        let github = url.scheme() == "https"
-            && url.port().is_none()
-            && matches!(
-                url.host_str(),
-                Some(
-                    "github.com"
-                        | "release-assets.githubusercontent.com"
-                        | "objects.githubusercontent.com"
-                )
-            );
-        ensure!(
-            (fixture || github) && url.username().is_empty() && url.password().is_none(),
-            "Invalid wake model download address"
-        );
-        // ESP-IDF writes the full request line, including GitHub's signed query, at once.
-        ensure!(
-            url.as_str().len() <= REQUEST_BUFFER - 16,
-            "Wake download URL is too long"
-        );
-        let mut connection = http_client::open(Duration::from_secs(12), Some(REQUEST_BUFFER))?;
-        connection
-            .initiate_request(Method::Get, url.as_str(), &[("User-Agent", "Goodwin")])
-            .with_context(|| {
-                format!(
-                    "Open wake download at {}",
-                    url.host_str().unwrap_or_default()
-                )
-            })?;
-        connection
-            .initiate_response()
-            .context("Read wake download headers")?;
-        let status = connection.status();
-        if (300..400).contains(&status) {
-            let next = connection
-                .header("Location")
-                .context("Missing wake model redirect")?;
-            url = url.join(next)?;
-            ensure!(Instant::now() < deadline, "Wake model download timed out");
-            continue;
-        }
-        ensure!((200..300).contains(&status), "Wake model HTTP {status}");
-        let length = connection
-            .header("Content-Length")
-            .and_then(|value| value.parse::<usize>().ok());
-        ensure!(
-            length.is_none_or(|length| length <= limit),
-            "Wake model download is too large"
-        );
-        let mut body = Vec::new();
-        body.try_reserve_exact(length.unwrap_or(0))?;
-        let mut buffer = [0; 2048];
-        loop {
-            ensure!(Instant::now() < deadline, "Wake model download timed out");
-            let count = connection
-                .read(&mut buffer)
-                .context("Read wake download content")?;
-            if count == 0 {
-                break;
-            }
-            ensure!(
-                body.len() + count <= limit,
-                "Wake model download is too large"
-            );
-            body.try_reserve(count)?;
-            body.extend_from_slice(&buffer[..count]);
-        }
-        // SAFETY: The connection and its client stay alive throughout the transfer.
-        ensure!(
-            unsafe { esp_http_client_is_complete_data_received(connection.handle()) },
-            "Incomplete wake model download"
-        );
-        return Ok(body);
-    }
-    goodwin_error::bail!("Too many wake model redirects")
 }

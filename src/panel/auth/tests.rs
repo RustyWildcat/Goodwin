@@ -655,6 +655,16 @@ async fn plugin_package_management_follows_the_panel_access_mode() {
     let requests = || {
         [
             (
+                client.get(format!("{panel}/api/plugin-registry")),
+                StatusCode::OK,
+            ),
+            (
+                client
+                    .post(format!("{panel}/api/plugin-registry"))
+                    .json(&json!({"action":"add","url":"https://example.invalid/repo"})),
+                StatusCode::BAD_REQUEST,
+            ),
+            (
                 client.post(&packages).body("invalid archive"),
                 StatusCode::BAD_REQUEST,
             ),

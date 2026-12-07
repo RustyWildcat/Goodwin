@@ -373,6 +373,8 @@ fn handle(mut request: Request<&mut EspHttpConnection<'_>>, panel: &Arc<Panel>) 
             let capabilities = model::Capabilities {
                 #[cfg(feature = "wasm-plugins")]
                 plugin_packages: panel.plugins.get().is_some(),
+                #[cfg(feature = "wasm-plugins")]
+                plugin_registry: panel.plugins.get().is_some(),
                 #[cfg(feature = "wake-tflite")]
                 wake_catalog: panel.wake_catalog,
                 ..capabilities

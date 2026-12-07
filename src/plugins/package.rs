@@ -42,7 +42,7 @@ pub struct Manifest {
     pub version: String,
     pub title: Label,
     api_version: u32,
-    target: String,
+    pub(crate) target: String,
     pub executable: String,
     pub(crate) wasm_state_file: Option<String>,
     pub(crate) wasm_http: Option<WasmHttp>,

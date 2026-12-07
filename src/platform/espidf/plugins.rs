@@ -42,12 +42,14 @@ pub(crate) mod services;
 use services::Host;
 
 use super::storage::MOUNT;
-pub(super) const ARCHIVE_LIMIT: usize = 768 * 1024;
+pub(crate) const ARCHIVE_LIMIT: usize = 768 * 1024;
 const EXPANDED_LIMIT: u64 = 1024 * 1024;
 const STATE_LIMIT: usize = 64 * 1024;
 const MAX_INSTANCES: usize = 4;
 
 pub(super) struct Plugins {
+    package_catalog: crate::plugins::catalog::Catalog,
+    installing: Mutex<()>,
     runtime: Mutex<Runtime>,
     provider_released: std::sync::Condvar,
     signals: AtomicU32,
@@ -65,6 +67,7 @@ struct Runtime {
 }
 
 struct Entry {
+    repository: Option<String>,
     manifest: Manifest,
     enabled: bool,
     active: Option<Instance>,
@@ -136,6 +139,8 @@ impl Plugins {
         #[cfg(feature = "wake-tflite")]
         let (wake_events, observations) = mpsc::sync_channel(3);
         let plugins = Arc::new(Self {
+            package_catalog: crate::plugins::catalog::Catalog::new(Path::new(MOUNT)),
+            installing: Mutex::default(),
             runtime: Mutex::new(Runtime {
                 store,
                 entries,
@@ -398,7 +403,7 @@ impl Plugins {
             let manifest = &entry.manifest;
             let registration = entry.registration();
             json!({
-                "id": manifest.id, "title": manifest.title, "version": manifest.version,
+                "id": manifest.id, "title": manifest.title, "version": manifest.version, "repository": entry.repository,
                 "status": if entry.updating { "updating" } else if !entry.enabled { "disabled" } else if registration.is_some() { "ready" } else { "error" },
                 "error": (entry.enabled && registration.is_none() && !entry.updating).then_some("plugin_unavailable"),
                 "revision": entry.revision(),
@@ -414,9 +419,33 @@ impl Plugins {
         }).collect()
     }
 
-    pub(super) fn install(&self, mut archive: impl Read) -> Result<(), Failure> {
-        // The upload worker serializes installers. Network reads and archive
-        // expansion must not hold the lock shared with plugin calls and ticks.
+    pub(super) fn install(&self, archive: impl Read) -> Result<(), Failure> {
+        self.install_from(archive, None)
+    }
+
+    pub(super) fn package_list(&self) -> Result<Vec<crate::plugins::catalog::Listing>, Failure> {
+        let runtime = self.lock();
+        self.package_catalog
+            .list(|id| runtime.entries.get(id).map(|e| e.manifest.version.clone()))
+    }
+
+    pub(super) fn catalog_action(
+        &self,
+        action: crate::plugins::catalog::Action,
+    ) -> Result<(), Failure> {
+        if let Some((entry, bytes)) = self.package_catalog.run(action)? {
+            self.install_from(bytes.as_slice(), Some(entry))?;
+        }
+        Ok(())
+    }
+
+    fn install_from(
+        &self,
+        mut archive: impl Read,
+        entry: Option<crate::plugins::catalog::Entry>,
+    ) -> Result<(), Failure> {
+        // The upload and catalog workers share one staging directory.
+        let _install = self.installing.try_lock().map_err(|_| Failure::Busy)?;
         let store = self.lock().store.clone();
         let work = store.work().join("incoming");
         let staged = work.join("slot");
@@ -437,6 +466,9 @@ impl Plugins {
                 log::warn!("Read plugin archive: {error}");
                 Failure::InvalidPackage
             })?;
+            if let Some(entry) = entry {
+                entry.stage(&manifest, &store.slot(&manifest.id), &staged)?;
+            }
             self.install_staged(&store, &work, &staged, manifest)
         })();
         if work.exists()
@@ -728,6 +760,7 @@ impl Entry {
                 .as_ref()
                 .map(|saved| saved.view(&manifest.id))
                 .unwrap_or_default(),
+            repository: crate::plugins::catalog::installed_repository(slot).unwrap_or_default(),
             settings_revision: saved.as_ref().map_or(0, connections::Store::revision),
             manifest,
             enabled,

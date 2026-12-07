@@ -1,4 +1,15 @@
 .catalog { --gw-page-content-width: 840px; }
+.catalog nav { margin-bottom: 14px; }
+.catalog nav [aria-current="page"] { color: var(--accent); background: var(--active-soft); }
+.registry { display: grid; gap: 12px; }
+.registry h2 { font-size: 1.1rem; }
+.registry .list { margin: 0; }
+.registry [role="status"]:empty { display: none; }
+.sourceForm, .catalogRow { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; }
+.sourceForm { align-items: flex-end; }
+.sourceForm > :first-child { flex: 1 1 240px; min-width: 0; }
+.catalogRow { padding: 10px 12px; justify-content: space-between; overflow-wrap: anywhere; }
+.catalogRow + .catalogRow { border-top: 1px solid var(--edge); }
 .upload {
   display: flex;
   align-items: center;
@@ -59,6 +70,8 @@
 .metadata :global(.gw-status) { min-height: 0; padding: 0; gap: 4px; background: none; font: inherit; }
 .metadata :global(.gw-status)::before { flex-basis: 4px; inline-size: 4px; height: 4px; }
 .actions { display: flex; align-items: center; gap: 4px; }
+.updateAction, .updateNote { grid-column: 1 / -1; margin: 3px 0 5px; }
+.updateNote { font-size: .82rem; color: var(--muted); }
 .options:not([hidden]) {
   grid-column: 1 / -1;
   display: flex;

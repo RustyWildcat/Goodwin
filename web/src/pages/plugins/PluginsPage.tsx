@@ -12,6 +12,8 @@ import { pluginLandingPage, pluginPagePath, pluginSettingsPath } from "../../hel
 import { setupPath } from "../../helpers/readiness";
 import { errorLabel } from "../../helpers/words";
 import styles from "./PluginsPage.module.css";
+import { PackageRegistry } from "./PackageRegistry";
+import { createPluginUpdates } from "./updates";
 
 function landingPage(plugin: Plugin) {
   const page = pluginLandingPage(plugin);
@@ -31,8 +33,10 @@ export function PluginsPage() {
   const [routing, setRouting] = createSignal("");
   const [routeError, setRouteError] = createSignal<{ id: string; code: string }>();
   const words = () => panel.t().plugins;
+  const updates = createPluginUpdates();
   const installed = () => panel.snapshot()?.plugins;
   const [search, setSearch] = useSearchParams();
+  const catalogOpen = () => panel.device()?.plugin_registry && search.view === "catalog";
   const query = () => typeof search.q === "string" ? search.q : "";
   const matches = createMemo(() => {
     const plugins = installed() ?? [];
@@ -76,6 +80,13 @@ export function PluginsPage() {
         <StatusIndicator prominent tone="neutral">{words().packagesUnavailable}</StatusIndicator>
         <p>{words().packagesUnsupported}</p>
       </gw-surface>}>
+      <Show when={panel.device()?.plugin_registry}>
+        <nav class="gw-row" aria-label={words().title}>
+          <a class="gw-button" href="/plugins" aria-current={!catalogOpen() ? "page" : undefined}>{words().installed}</a>
+          <a class="gw-button" href="/plugins?view=catalog" aria-current={catalogOpen() ? "page" : undefined}>{words().catalog}</a>
+        </nav>
+      </Show>
+      <Show when={!catalogOpen()} fallback={<PackageRegistry />}>
       <div class={styles.upload}>
         <div>
           <Button ref={node => { uploadButton = node; }} type="button" variant="primary" disabled={pending()}
@@ -92,6 +103,15 @@ export function PluginsPage() {
         <Show when={uploading()}>{name => <div role="status"><StatusIndicator tone="pending">{words().uploading} · {name()}</StatusIndicator></div>}</Show>
         <p class={styles.note}>{words().archive}</p>
       </div>
+      <Show when={panel.device()?.plugin_registry}>
+        <div class="gw-row">
+          <Button type="button" disabled={updates.busy() || !installed()?.length} onClick={() => void updates.check()}>
+            {updates.checking() ? words().checkingUpdates : words().checkRelease}
+          </Button>
+          <span role="status">{updates.checked() ? words().updatesChecked : ""}</span>
+        </div>
+        <Show when={updates.error()}>{code => <InlineError>{errorLabel(panel.t(), code())}</InlineError>}</Show>
+      </Show>
       <Show when={panel.stageIssue("chat")?.kind === "install"}>
         <p class={styles.note}><a href={setupPath}>{panel.t().firstRun.install}</a></p>
       </Show>
@@ -149,6 +169,10 @@ export function PluginsPage() {
                     </Show></h2>
                     <div class={styles.metadata}>
                       <span>{plugin().version}</span>
+                      <Show when={panel.device()?.plugin_registry}><span>{plugin().repository ?? words().localArchive}</span></Show>
+                      <Show when={!plugin().repository && updates.repository(plugin().id)}>{repo =>
+                        <span>{words().updateSource(repo())}</span>
+                      }</Show>
                       <StatusIndicator tone={!enabled() ? "neutral" : plugin().status === "ready" ? "success" : plugin().status === "error" ? "error" : "pending"}>
                         {words().status[plugin().status]}
                       </StatusIndicator>
@@ -162,6 +186,15 @@ export function PluginsPage() {
                     <Icon name="more" />
                   </button>
                 </div>
+                <Show when={updates.candidate(plugin())}>{source =>
+                  <div class={styles.updateAction}><Button type="button" disabled={updates.busy() || changing()}
+                    onClick={() => void updates.update(plugin())}>
+                    {updates.updating() === plugin().id ? words().updatingPackage : words().updateTo(source().version)}
+                  </Button></div>
+                }</Show>
+                <Show when={updates.message(plugin())}>{message =>
+                  <span class={styles.updateNote}>{message()}</span>
+                }</Show>
                 <Show when={showRoute()}>
                   <Field class={styles.routeField} label={words().networkRoute}
                     hint={routeAvailable() ? undefined : words().routeUnavailable(words().routes[networkRoute()])}>{control => <select {...control}
@@ -215,6 +248,7 @@ export function PluginsPage() {
             }}
           </For>
         </ul>
+      </Show>
       </Show>
       </Show>
     </section>

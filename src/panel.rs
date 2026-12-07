@@ -100,6 +100,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/voice/cancel", post(cancel_voice))
         .route("/api/voice/correct", post(correct_voice))
         .route("/api/plugins", get(plugin_catalog))
+        .route(
+            "/api/plugin-registry",
+            get(plugin_routes::package_catalog).post(plugin_routes::catalog_action),
+        )
         .route("/api/plugin-packages", post(upload_plugin))
         .route("/api/plugin-packages/{id}", delete(remove_plugin))
         .route(

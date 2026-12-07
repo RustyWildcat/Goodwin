@@ -8,6 +8,7 @@ import { assistantStagePath, voiceCapabilities, stationPath } from "../../helper
 import { errorLabel } from "../../helpers/words";
 import { VoiceCheck, isVoiceTest } from "../settings/components/VoiceCheck";
 import styles from "./SetupPage.module.css";
+import { PackageRegistry } from "../plugins/PackageRegistry";
 
 const releases = "https://github.com/RustyWildcat/Goodwin/releases/latest/download";
 const steps = ["service", "text", "voice"] as const;
@@ -85,15 +86,19 @@ export function SetupPage() {
                   <ButtonLink variant="primary" href={issue().href}>{panel.t().plugins.enable}</ButtonLink>
                 </Match>
                 <Match when={issue().kind === "install"}>
-                  <p>{live() ? copy().livePackageHint : copy().packageHint}</p>
+                  <Show when={!panel.device()?.plugin_registry} fallback={<PackageRegistry provider={live() ? "realtime" : "pipeline"} />}>
+                    <p>{live() ? copy().livePackageHint : copy().packageHint}</p>
+                    <div class="gw-row">
+                      <Show when={live()} fallback={<ButtonLink href={releases + "/openai-compatible-wasm32.tar.gz"}>{copy().download}</ButtonLink>}>
+                        <ButtonLink href={releases + "/gpt-live-wasm32.tar.gz"}>{copy().downloadLive("GPT Live")}</ButtonLink>
+                        <ButtonLink href={releases + "/gemini-live-wasm32.tar.gz"}>{copy().downloadLive("Gemini Live")}</ButtonLink>
+                        <ButtonLink href={releases + "/qwen-omni-realtime-wasm32.tar.gz"}>{copy().downloadLive("Qwen Omni Realtime")}</ButtonLink>
+                        <ButtonLink href={releases + "/elevenlabs-live-wasm32.tar.gz"}>{copy().downloadLive("ElevenLabs Live")}</ButtonLink>
+                      </Show>
+                    </div>
+                  </Show>
                   <div class="gw-row">
-                    <Show when={live()} fallback={<ButtonLink href={releases + "/openai-compatible-wasm32.tar.gz"}>{copy().download}</ButtonLink>}>
-                      <ButtonLink href={releases + "/gpt-live-wasm32.tar.gz"}>{copy().downloadLive("GPT Live")}</ButtonLink>
-                      <ButtonLink href={releases + "/gemini-live-wasm32.tar.gz"}>{copy().downloadLive("Gemini Live")}</ButtonLink>
-                      <ButtonLink href={releases + "/qwen-omni-realtime-wasm32.tar.gz"}>{copy().downloadLive("Qwen Omni Realtime")}</ButtonLink>
-                      <ButtonLink href={releases + "/elevenlabs-live-wasm32.tar.gz"}>{copy().downloadLive("ElevenLabs Live")}</ButtonLink>
-                    </Show>
-                    <Button type="button" variant="primary" disabled={panel.pending() || !panel.reachable()} onClick={() => archive?.click()}>
+                    <Button type="button" variant={panel.device()?.plugin_registry ? "quiet" : "primary"} disabled={panel.pending() || !panel.reachable()} onClick={() => archive?.click()}>
                       {uploading() ? copy().uploading : copy().upload}
                     </Button>
                     <input ref={archive} type="file" hidden accept=".tar.gz,.tgz,application/gzip" onChange={event => {

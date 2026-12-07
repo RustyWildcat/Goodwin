@@ -128,6 +128,20 @@ for (const width of [460, 580]) {
 }
 
 const packages = pages.find(page => page.name === 'Plugins / Плагины');
+for (const width of [280, 390, 720, 1440]) {
+  const updated = children(packages).find(node => node.name === `Обновления проверены · ${width} px`);
+  for (const label of ['Проверить обновления', 'Обновить до 0.2.0', 'Более новой версии нет']) {
+    assert.ok(content(updated).includes(label), `Missing ${label} in ${updated.name}`);
+  }
+  for (const kind of ['Каталог', 'Репозиторий добавлен']) {
+    const state = children(packages).find(node => node.name === `${kind} · ${width} px`);
+    const labels = content(state);
+    for (const label of ['Плагины сообщества', 'Добавить репозиторий', 'Официальные плагины', 'Установить']) {
+      assert.ok(labels.includes(label), `Missing ${label} in ${state.name}`);
+    }
+    if (kind === 'Репозиторий добавлен') assert.ok(labels.includes('lights'), state.name);
+  }
+}
 for (const width of [280, 390]) {
   for (const kind of ['Установлены', 'Отключён', 'Обновляется']) {
     const state = children(packages).find(node => node.name === `${kind} · ${width} px`);

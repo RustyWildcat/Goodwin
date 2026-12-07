@@ -19,6 +19,7 @@ type CatalogKey = (String, Capability, (String, u64));
 
 #[derive(Default)]
 pub(super) struct ModelLists {
+    registry_jobs: super::Jobs<()>,
     cache: Arc<super::catalogs::Cache<CatalogKey, ModelCatalog, 3>>,
     jobs: super::Jobs<Vec<u8>>,
 }
@@ -61,6 +62,45 @@ pub(super) fn handle(
         .map_or((uri.as_str(), None), |(path, query)| (path, Some(query)));
     let result: Result<(), Failure> = match (method, path) {
         (Method::Get, "/api/plugins") => return send_json(request, &plugins.catalog()),
+        (Method::Get, "/api/plugin-registry") => {
+            return match plugins.package_list() {
+                Ok(list) => send_json(request, &list),
+                Err(error) => failure(request, error),
+            };
+        }
+        (Method::Post, "/api/plugin-registry") => {
+            let Ok(action) = super::read_json_body(&mut request)
+                .and_then(|bytes| Ok(serde_json::from_slice(&bytes)?))
+            else {
+                return problem(request, 400, "invalid_request");
+            };
+            let plugins = Arc::clone(plugins);
+            return super::send_ticket(
+                request,
+                lists
+                    .registry_jobs
+                    .submit("goodwin-registry", 32 * 1024, (409, "busy"), || {
+                        Ok(move || {
+                            plugins
+                                .catalog_action(action)
+                                .map_err(|e| (e.status(), e.code()))
+                        })
+                    }),
+            );
+        }
+        (Method::Post, "/api/plugin-registry/result") => {
+            let Ok(ticket) = super::read_json::<super::OperationTicket>(&mut request) else {
+                return problem(request, 400, "invalid_request");
+            };
+            return match lists
+                .registry_jobs
+                .take(&ticket.operation, "plugin_release_unavailable")
+            {
+                Ok(None) => super::send_pending(request),
+                Ok(Some(())) => send(request, 204, "text/plain", &[], &[]),
+                Err((status, code)) => problem(request, status, code),
+            };
+        }
         (Method::Post, "/api/plugin-models/result") => {
             let Ok(ticket) = super::read_json::<super::OperationTicket>(&mut request) else {
                 return problem(request, 400, "invalid_request");

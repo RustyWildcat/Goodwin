@@ -18,6 +18,27 @@ pub(super) async fn plugin_catalog(State(panel): State<Panel>) -> impl IntoRespo
     Json(panel.app.plugins.catalog())
 }
 
+pub(super) async fn package_catalog(State(panel): State<Panel>) -> Response {
+    let plugins = panel.app.plugins.clone();
+    match tokio::task::spawn_blocking(move || plugins.package_list()).await {
+        Ok(Ok(list)) => Json(list).into_response(),
+        Ok(Err(error)) => plugin_problem(error),
+        Err(_) => plugin_problem(PluginFailure::Storage),
+    }
+}
+
+pub(super) async fn catalog_action(
+    State(panel): State<Panel>,
+    Json(action): Json<crate::plugins::catalog::Action>,
+) -> Response {
+    let plugins = panel.app.plugins.clone();
+    match tokio::spawn(async move { plugins.catalog_action(action).await }).await {
+        Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
+        Ok(Err(error)) => plugin_problem(error),
+        Err(_) => plugin_problem(PluginFailure::Storage),
+    }
+}
+
 pub(super) async fn set_plugin_enabled(
     State(panel): State<Panel>,
     Path(id): Path<String>,

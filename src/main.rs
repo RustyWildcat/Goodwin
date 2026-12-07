@@ -4,7 +4,11 @@ mod app;
 mod assistant;
 #[cfg(target_os = "espidf")]
 mod builtin_assistant;
-#[cfg(any(not(target_os = "espidf"), feature = "wake-tflite"))]
+#[cfg(any(
+    not(target_os = "espidf"),
+    feature = "wake-tflite",
+    feature = "wasm-plugins"
+))]
 #[path = "../shared/checksum.rs"]
 mod checksum;
 #[cfg(not(target_os = "espidf"))]

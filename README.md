@@ -18,6 +18,8 @@ Ask why sunsets look red on Earth, then follow up with **“What about on Mars?�
 
 The panel opens on **Now**, where the chat shows recent spoken and written exchanges. Expand a **System** message to inspect stage durations, plugin actions and errors for that request. The **System messages** switch hides these rows and remembers your choice in this browser. You can type a follow-up or correct and repeat the last voice command. Active timers and Spotify playback take priority in the card grid. Pin a plugin to the menu from its actions in **Plugins**.
 
+Open **Plugins → Catalog** to install an official plugin or add a community plugin by pasting its public GitHub repository URL. Each speaker keeps its own catalog sources. In **Installed**, choose **Check for updates** and select the plugins you want to update.
+
 ## Choose your models and voice
 
 ![Speech recognition → Language model → Speech synthesis](guides/images/voice-en.webp)

@@ -7,13 +7,17 @@ if (( $# != 1 )); then
 fi
 
 profiles=$(jq -er '.[].id' "$(dirname "$0")/../shared/station-profiles.json")
+plugins=$(jq -er 'to_entries[] | "\(.key)-\(.value).tar.gz"' "$(dirname "$0")/../shared/official-plugins.json")
+python3 "$(dirname "$0")/plugin-release-index.py" "$1"
 cd -- "$1"
-assets=()
+assets=(plugin-registry.json)
 while IFS= read -r profile; do
   assets+=("goodwin-$profile-aarch64.tar.gz")
 done <<< "$profiles"
-assets+=({alarms,timers,memory,openai-compatible,smart-dns,wake-dataset,youtube,gpt-live,qwen-omni-realtime,gemini-live,elevenlabs-live}-wasm32.tar.gz
-  {spotify,weather,vpn}-linux-aarch64.tar.gz vless-{stream,http2,xtls}-linux-aarch64.gz
+while IFS= read -r plugin; do
+  assets+=("$plugin")
+done <<< "$plugins"
+assets+=(vless-{stream,http2,xtls}-linux-aarch64.gz
   goodwin-installer-windows-x64.exe goodwin-installer-{linux-x64,macos-arm64,macos-x64}.tar.gz
   goodwin-companion-android-arm64.apk)
 
@@ -24,7 +28,7 @@ for asset in "${assets[@]}"; do
   fi
 done
 shopt -s nullglob
-packages=(*.gz *.exe *.apk)
+packages=(*.gz *.exe *.apk plugin-registry.json)
 if (( ${#packages[@]} != ${#assets[@]} )); then
   echo "Unexpected release packages in $PWD" >&2
   exit 1

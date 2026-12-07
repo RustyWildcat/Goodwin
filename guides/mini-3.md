@@ -115,7 +115,7 @@ System resources in Settings can download a diagnostic JSON snapshot. It contain
 
 ## Plugins
 
-Sign in to the panel and use **Plugins → Upload package** to install a trusted `.tar.gz` archive or update an existing plugin. When the process reports readiness, its page, navigation and API become available. A failed update restores the previous version and its data. Removing a plugin also removes its saved data.
+Open **Plugins → Catalog** to install an official plugin or add a community plugin by its public GitHub repository URL. Use **Plugins → Installed → Upload package** for a local `.tar.gz` archive. When the process reports readiness, its page, navigation and API become available. A failed update restores the previous version and its data. Removing a plugin also removes its saved data.
 
 Enable or disable the password in **Settings → Panel**. Sessions issued after sign-in last 30 days. In open mode, anyone who can reach the panel can use all of its features without signing in.
 

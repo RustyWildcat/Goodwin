@@ -1,0 +1,16 @@
+{
+  "alarms": "wasm32",
+  "elevenlabs-live": "wasm32",
+  "gemini-live": "wasm32",
+  "gpt-live": "wasm32",
+  "memory": "wasm32",
+  "openai-compatible": "wasm32",
+  "qwen-omni-realtime": "wasm32",
+  "smart-dns": "wasm32",
+  "spotify": "linux-aarch64",
+  "timers": "wasm32",
+  "vpn": "linux-aarch64",
+  "wake-dataset": "wasm32",
+  "weather": "linux-aarch64",
+  "youtube": "wasm32"
+}

@@ -68,4 +68,5 @@ pub(crate) struct Capabilities<R: 'static> {
     pub panel_updates: &'static str,
     pub provider_configuration: &'static str,
     pub plugin_packages: bool,
+    pub plugin_registry: bool,
 }

@@ -50,6 +50,7 @@ impl Registry {
         status: Status,
         error: Option<&'static str>,
         route: Option<NetworkRoute>,
+        repository: Option<String>,
     ) {
         self.entries.write().expect("plugin registry").insert(
             manifest.id.clone(),
@@ -59,6 +60,7 @@ impl Registry {
                 status,
                 error,
                 route,
+                repository,
                 settings_revision: 0,
             },
         );
@@ -116,6 +118,7 @@ impl Registry {
 }
 
 pub(super) struct Entry {
+    repository: Option<String>,
     pub(super) route: Option<NetworkRoute>,
     pub(super) manifest: Manifest,
     pub(super) active: Option<Active>,
@@ -171,6 +174,8 @@ pub(super) enum Status {
 
 #[derive(Serialize)]
 pub struct View {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    repository: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     vpn: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -237,6 +242,7 @@ impl Entry {
         let active = self.live();
         let stopped = self.active.is_some() && active.is_none();
         View {
+            repository: self.repository.clone(),
             vpn: self.route.map(|route| route == NetworkRoute::Vpn),
             network_route: self.route,
             network_routes: self.routes(entries, smart_dns_ready),

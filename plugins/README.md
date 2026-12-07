@@ -14,6 +14,16 @@ The [Smart DNS package](smart-dns/) lets selected Linux WASM plugins look up hos
 
 The [YouTube package](youtube/) adds voice and chat tools for playing music through the Linux speaker mixer.
 
+## Publish a community plugin
+
+In **Plugins → Catalog**, enter the HTTPS URL of a public GitHub repository. Goodwin reads its latest published stable release and saves the source on this device. Choose **Install** to run the package. **Check for updates** reads the latest release again. Removing a source leaves its installed plugin and data on the device.
+
+Publish one plugin per repository. Set the release tag to the manifest version, optionally prefixed with `v` (for example, `v1.2.0`). Attach a Goodwin package named `<manifest-id>-<target>.tar.gz` for each supported target. Goodwin reads the asset's SHA-256 digest from GitHub release metadata, prefers a compatible WASM build, and checks the downloaded bytes, manifest ID, target and version before starting it. Publish changed archives with a new version. The repository name may differ from the manifest ID.
+
+In **Plugins → Installed**, choose **Check for updates** to check all installed plugins with a known source, then **Update to …** beside the plugin you want to update. Goodwin compares semantic versions, retains plugin data and settings, and keeps disabled plugins disabled. Locally uploaded official packages can use the built-in catalog. For a local community package, add its repository in the catalog. If the package ID matches, the panel shows the repository alongside the available update. Installing the update records the source for future releases.
+
+Official IDs and release targets are listed in [the bundled catalog](../shared/official-plugins.json). Titles and versions come from their package manifests. The embedded catalog uses the running Goodwin release and its `SHA256SUMS`. An update check reads the latest stable Goodwin release's `plugin-registry.json` for newer compatible packages and verifies the index and downloads against GitHub's SHA-256 digests. Community sources cannot claim an official ID or replace another publisher's installed package.
+
 ## Build a package
 
 For a Windows development instance, run these commands from the repository root.

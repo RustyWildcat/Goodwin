@@ -56,6 +56,7 @@ pub(crate) fn capabilities() -> Capabilities<&'static str> {
         panel_updates: "poll",
         provider_configuration: "builtin",
         plugin_packages: cfg!(feature = "wasm-plugins"),
+        plugin_registry: cfg!(feature = "wasm-plugins"),
         wake_catalog: cfg!(feature = "wake-tflite"),
     }
 }

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 mod wamr;
 
 fn main() {
+    build_plugin_catalog();
     let esp = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("espidf");
     let mut selected = [
         ("CARGO_FEATURE_MODEL_LITE", "lite"),
@@ -67,6 +68,30 @@ fn main() {
     if wake_tflite {
         link_tflite(sanitize);
     }
+}
+
+fn build_plugin_catalog() {
+    use serde_json::{Value, json};
+    use std::fs;
+
+    let mut entries = Vec::new();
+    let packages: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(include_str!("shared/official-plugins.json")).unwrap();
+    for (id, target) in packages {
+        let path = format!("plugins/{id}/manifest.json");
+        println!("cargo:rerun-if-changed={path}");
+        let manifest: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(manifest["id"], id);
+        let linux_only = ["wasmWebSocket", "wasmAudio", "wasmSmartDns"]
+            .iter()
+            .any(|key| manifest.get(key).is_some());
+        entries.push(json!({
+            "id": id, "title": manifest["title"], "version": manifest["version"], "target": target,
+            "linux_only": linux_only,
+        }));
+    }
+    let path = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("plugin-catalog.json");
+    fs::write(path, serde_json::to_vec(&entries).unwrap()).unwrap();
 }
 
 fn link_tflite(sanitize: bool) {

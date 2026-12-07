@@ -35,6 +35,7 @@ pub(crate) fn capabilities() -> Capabilities<Runtime> {
         panel_updates: "events",
         provider_configuration: "plugins",
         plugin_packages: true,
+        plugin_registry: true,
         wake_catalog: true,
     }
 }

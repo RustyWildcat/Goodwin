@@ -1,4 +1,4 @@
-#[cfg(feature = "wake-tflite")]
+#[cfg(any(feature = "wake-tflite", feature = "wasm-plugins"))]
 use esp_idf_svc::http::client::{Configuration, EspHttpConnection, FollowRedirectsPolicy};
 use esp_idf_svc::sys::{self, esp, esp_crt_bundle_attach};
 use goodwin_error::{Context, Result, ensure};
@@ -283,7 +283,7 @@ unsafe extern "C" fn response_header(event: *mut sys::esp_http_client_event_t) -
     sys::ESP_OK
 }
 
-#[cfg(feature = "wake-tflite")]
+#[cfg(any(feature = "wake-tflite", feature = "wasm-plugins"))]
 pub(super) fn open(timeout: Duration, tx_buffer_size: Option<usize>) -> Result<EspHttpConnection> {
     Ok(EspHttpConnection::new(&Configuration {
         buffer_size: Some(4096),

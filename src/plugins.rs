@@ -1,3 +1,4 @@
+pub(crate) mod catalog;
 pub(crate) mod connections;
 #[cfg(not(target_os = "espidf"))]
 mod manager;
@@ -71,8 +72,12 @@ pub(crate) use settings::BODY_LIMIT as SETTINGS_BODY_LIMIT;
 #[cfg(not(target_os = "espidf"))]
 pub use tools::VoiceTools;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
+    InvalidRepository,
+    ReleaseUnavailable,
+    InvalidRelease,
+    SourceConflict,
     InvalidPackage,
     InvalidSettings,
     NotFound,
@@ -86,6 +91,9 @@ pub enum Failure {
 impl Failure {
     pub(crate) fn status(self) -> u16 {
         match self {
+            Self::InvalidRepository | Self::InvalidRelease => 400,
+            Self::ReleaseUnavailable => 502,
+            Self::SourceConflict => 409,
             Self::InvalidPackage | Self::InvalidSettings => 400,
             Self::NotFound => 404,
             Self::StartFailed | Self::RolledBack => 409,
@@ -97,6 +105,10 @@ impl Failure {
 
     pub fn code(self) -> &'static str {
         match self {
+            Self::InvalidRepository => "invalid_plugin_repository",
+            Self::ReleaseUnavailable => "plugin_release_unavailable",
+            Self::InvalidRelease => "invalid_plugin_release",
+            Self::SourceConflict => "plugin_source_conflict",
             Self::InvalidPackage => "invalid_plugin_package",
             Self::InvalidSettings => "invalid_plugin_settings",
             Self::NotFound => "plugin_not_found",
