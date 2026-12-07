@@ -4,6 +4,12 @@
 
 ### English
 
+### Русский
+
+## [0.11.0] - 2026-12-07
+
+### English
+
 - GPT Live offers model and voice selection, supports text-only panel chat over the Realtime API and reports provider access and quota errors.
 - Goodwin releases include a signed Goodwin Companion APK for ARM64 Android phones.
 - The installer shows and copies the Station’s local network address when it can read one over USB. The setup button can still open the panel through USB.
