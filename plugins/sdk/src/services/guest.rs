@@ -37,6 +37,9 @@ fn response_length(request: Request, input: &[u8], limit: usize) -> Result<usize
     let meta = crate::json_codec::to_vec(&request)?;
     // The import borrows these buffers only for the duration of this call.
     let length = unsafe { host_call(meta.as_ptr(), meta.len(), input.as_ptr(), input.len()) };
+    if (-599..=-400).contains(&length) {
+        return Err(provider::ProviderHttpError((-length) as u16).into());
+    }
     let length = usize::try_from(length).context("Goodwin host operation failed")?;
     ensure!(length <= limit, "Goodwin host response exceeds its limit");
     Ok(length)
@@ -162,6 +165,8 @@ pub fn dispatch<P: Plugin>(plugin: &mut Option<P>, length: usize, open: fn() -> 
             let mut error_reply = json!({"code":-32603, "message":"Plugin request failed"});
             if let Some(status) = error.find::<provider::ProviderHttpError>() {
                 error_reply["data"] = json!({"http_status":status.0});
+            } else if let Some(reason) = error.find::<provider::ProviderRejection>() {
+                error_reply["data"] = json!({"provider_rejection":reason});
             }
             (None, Some(error_reply))
         }

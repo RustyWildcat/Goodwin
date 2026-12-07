@@ -50,6 +50,9 @@ pub(crate) async fn connect(request: RequestBuilder) -> Result<Socket> {
         .header("Sec-WebSocket-Version", "13")
         .header("Sec-WebSocket-Key", &key);
     let response = request.send().await.map_err(reqwest::Error::without_url)?;
+    if response.status().is_client_error() || response.status().is_server_error() {
+        return Err(goodwin_plugin::provider::ProviderHttpError(response.status().as_u16()).into());
+    }
     ensure!(
         response.status() == reqwest::StatusCode::SWITCHING_PROTOCOLS,
         "Realtime handshake returned {}",

@@ -30,6 +30,7 @@ function Get-PanelBuildStamp {
         Get-ChildItem -LiteralPath 'web' -File
         Get-ChildItem -LiteralPath 'web/src' -File -Recurse
         Get-Item -LiteralPath 'shared/language-codes.txt'
+        Get-Item -LiteralPath 'plugins/gpt-live/catalog.json'
         if (Test-Path -LiteralPath 'web/public') {
             Get-ChildItem -LiteralPath 'web/public' -File -Recurse
         }

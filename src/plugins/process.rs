@@ -897,8 +897,14 @@ fn decode_reply(message: WireReply, id: u64) -> Result<Result<Box<RawValue>>> {
         .and_then(Value::as_u64)
         .filter(|status| (100..=599).contains(status));
     Ok(Err(match status {
-        Some(status) => report!("Provider returned HTTP {status}"),
-        None => report!("Plugin rejected the request (RPC code {code})"),
+        Some(status) => goodwin_plugin::provider::ProviderHttpError(status as u16).into(),
+        None => serde_json::from_value::<goodwin_plugin::provider::ProviderRejection>(
+            error.data["provider_rejection"].clone(),
+        )
+        .map_or_else(
+            |_| report!("Plugin rejected the request (RPC code {code})"),
+            Into::into,
+        ),
     }))
 }
 

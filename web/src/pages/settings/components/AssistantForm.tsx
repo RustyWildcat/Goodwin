@@ -1,9 +1,12 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { assistantStagePath } from "../../../helpers/readiness";
 import { Icon } from "../../../components/icons";
 import { Field } from "../../../components/ui-kit/Field";
+import { ChoicePicker } from "../../../components/ui-kit/ChoicePicker";
+import gptLiveCatalog from "../../../../../plugins/gpt-live/catalog.json";
 import { SaveActions } from "../../../components/ui-kit/SaveActions";
-import type { Capability, PipelineStage, Snapshot, Settings } from "../../../helpers/api";
+import type { Capability, ModelCatalog, PipelineStage, Snapshot, Settings } from "../../../helpers/api";
+import { createCatalogList } from "../../../helpers/catalogs";
 import { protectDraft } from "../../../helpers/drafts";
 import type { Language, Words } from "../../../helpers/words";
 import { isSettingsPath } from "../sections";
@@ -25,7 +28,7 @@ function realtimeDefaults(provider: string) {
     case "elevenlabs-live": return { provider, model: "eleven_realtime_v1_mini", voice: "brian" };
     case "gemini-live": return { provider, model: "gemini-3.8-live", voice: "Kore" };
     case "qwen-omni-realtime": return { provider, model: "qwen3.8-omni-flash-realtime", voice: "Tina" };
-    case "gpt-live": return { provider, model: "gpt-realtime", voice: "marin" };
+    case "gpt-live": return { provider, model: gptLiveCatalog.models[0], voice: gptLiveCatalog.voices[0] };
     default: return { provider, model: "", voice: "" };
   }
 }
@@ -61,6 +64,15 @@ export function AssistantForm(props: {
   const dirty = createMemo(() => JSON.stringify(draft()) !== JSON.stringify(savedSettings()));
   const live = () => draft().engine === "realtime";
   const liveProviders = () => props.snapshot.plugins.filter(plugin => plugin.status === "ready" && plugin.realtime_voice);
+  const liveModels = createCatalogList<ModelCatalog["models"][number], ModelCatalog>();
+  const catalogRevision = createMemo(() => {
+    if (!live() || props.onlyStage || draft().realtime.provider !== "gpt-live") return;
+    const plugin = liveProviders().find(plugin => plugin.id === "gpt-live" && plugin.model_catalog);
+    if (plugin) return JSON.stringify([plugin.id, plugin.revision, plugin.settings_revision]);
+  });
+  createEffect(catalogRevision, revision => liveModels.start(revision ? {
+    route: "plugin-models/gpt-live/chat", result: "plugin-models/result", revision,
+  } : undefined));
   const updateLive = (changes: Partial<NonNullable<Settings["assistant"]["realtime"]>>) => {
     setDraft(previous => ({ ...previous, realtime: { ...previous.realtime, ...changes } }));
     setSaved(false);
@@ -121,10 +133,31 @@ export function AssistantForm(props: {
               <option value="">{props.t.selectLiveConnection}</option>
               <For each={liveProviders()}>{plugin => <option value={plugin.id}>{plugin.title[props.language]}</option>}</For>
             </select>}</Field>
-          <Field label={props.t.modelName}>{control => <input {...control} required maxlength={128} value={draft().realtime.model}
-            onInput={e => updateLive({ model: e.currentTarget.value })} />}</Field>
-          <Field label={props.t.voice}>{control => <input {...control} required maxlength={128} value={draft().realtime.voice}
-            onInput={e => updateLive({ voice: e.currentTarget.value })} />}</Field>
+          <For each={["model", "voice"] as const}>{field => {
+            const label = () => field === "model" ? props.t.modelName : props.t.voice;
+            const value = () => draft().realtime[field];
+            const edit = (value: string) => updateLive({ [field]: value });
+            const choices = () => field === "voice" ? gptLiveCatalog.voices
+              : liveModels.catalog()?.models.map(model => model.id) ?? gptLiveCatalog.models;
+            const [manual, setManual] = createSignal(false);
+            return <><Field label={label()}>{control => <Show when={draft().realtime.provider === "gpt-live"} fallback={
+              <input {...control} required maxlength={128} value={value()} onInput={e => edit(e.currentTarget.value)} />
+            }>
+              <ChoicePicker {...control} t={props.t} title={label()} value={value()} disabled={props.pending || saving()}
+                options={(value() && !choices().includes(value()) ? [value(), ...choices()] : choices()).map(id => ({ value: id, label: id }))}
+                action={{ value: "", label: props.t.enterLiveId, queryLabel: props.t.now.useId }}
+                onSelect={(id, query) => {
+                  setManual(!id);
+                  if (id) edit(id);
+                  else if (query && query.length <= 128) edit(query);
+                }} />
+            </Show>}</Field>
+              <Show when={draft().realtime.provider === "gpt-live" && manual()}>
+                <Field label={field === "model" ? props.t.modelId : props.t.voiceId}>{control =>
+                  <input {...control} required maxlength={128} value={value()} onInput={e => edit(e.currentTarget.value)} />
+                }</Field>
+              </Show></>;
+          }}</For>
         </fieldset>
         <p class={styles.note}>{props.t.liveTextChat}</p>
       </Show>

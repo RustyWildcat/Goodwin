@@ -1,0 +1,4 @@
+{
+  "models": ["gpt-realtime-2.1", "gpt-realtime-2.1-mini", "gpt-realtime-1.5", "gpt-realtime-2", "gpt-realtime", "gpt-realtime-mini"],
+  "voices": ["marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"]
+}

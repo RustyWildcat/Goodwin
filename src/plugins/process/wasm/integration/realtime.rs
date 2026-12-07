@@ -8,6 +8,62 @@ use tokio_tungstenite::{
 
 type Peer = WebSocketStream<TcpStream>;
 
+#[tokio::test]
+async fn gpt_live_chat_uses_text_history_and_reports_quota_without_private_details() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let provider = Process::realtime_fixture(
+        dir.path(),
+        "gpt-live",
+        &format!("http://{}/ws", listener.local_addr().unwrap()),
+    )
+    .await;
+    let server = tokio::spawn(async move {
+        for failed in [false, true] {
+            let (tcp, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(tcp).await.unwrap();
+            let event = read(&mut socket).await;
+            assert_eq!(event["type"], "response.create");
+            let response = &event["response"];
+            assert_eq!(response["output_modalities"], json!(["text"]));
+            assert_eq!(response["instructions"], "Answer briefly.");
+            assert_eq!(
+                response["input"][0]["content"][0],
+                json!({"type":"output_text","text":"Earlier reply"})
+            );
+            assert_eq!(
+                response["input"][1]["content"][0],
+                json!({"type":"input_text","text":"Next question"})
+            );
+            let result = if failed {
+                json!({"status":"failed","status_details":{"error":{"code":"insufficient_quota","message":"private detail"}}})
+            } else {
+                json!({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Answer"}]}]})
+            };
+            reply(
+                &mut socket,
+                json!({"type":"response.done","response":result}),
+            )
+            .await;
+        }
+    });
+    let request = json!({"messages":[{"role":"system","content":"Answer briefly."},{"role":"assistant","content":"Earlier reply"},
+        {"role":"user","content":"Next question"}],"max_completion_tokens":100,"selection":{"model":"fixture"}});
+    let result: goodwin_plugin::provider::Completion =
+        provider.provider(Capability::Chat, &request).await.unwrap();
+    assert_eq!(result.message.content.as_deref(), Some("Answer"));
+    let error = provider
+        .provider::<Value>(Capability::Chat, &request)
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error.find::<goodwin_plugin::provider::ProviderRejection>(),
+        Some(goodwin_plugin::provider::ProviderRejection::Quota)
+    ));
+    server.await.unwrap();
+    provider.stop().await;
+}
+
 async fn read(peer: &mut Peer) -> Value {
     let frame = peer.next().await.unwrap().unwrap();
     serde_json::from_slice(&frame.into_data()).unwrap()

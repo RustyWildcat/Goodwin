@@ -102,8 +102,22 @@ impl Provider {
     }
 
     pub(crate) fn failure(error: goodwin_error::Error) -> Failure {
-        log::warn!("Provider request failed: {error}");
-        Failure::ProviderFailed
+        use goodwin_plugin::provider::{ProviderHttpError, ProviderRejection};
+        log::warn!("Provider request failed: {error:#}");
+        match error.find::<ProviderRejection>() {
+            Some(ProviderRejection::Authentication) => Failure::ProviderAuthentication,
+            Some(ProviderRejection::Access) => Failure::ProviderAccess,
+            Some(ProviderRejection::Quota) => Failure::ProviderQuota,
+            Some(ProviderRejection::RateLimit) => Failure::ProviderRateLimit,
+            Some(ProviderRejection::Model) => Failure::ProviderModel,
+            Some(ProviderRejection::Configuration) => Failure::ProviderConfiguration,
+            None => match error.find::<ProviderHttpError>().map(|error| error.0) {
+                Some(401) => Failure::ProviderAuthentication,
+                Some(403) => Failure::ProviderAccess,
+                Some(429) => Failure::ProviderRateLimit,
+                _ => Failure::ProviderFailed,
+            },
+        }
     }
 
     pub(crate) async fn transcribe(&self, wav: &[u8], language: &str) -> Result<String> {

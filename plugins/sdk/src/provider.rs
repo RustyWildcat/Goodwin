@@ -34,6 +34,40 @@ impl core::fmt::Display for ProviderHttpError {
 
 impl core::error::Error for ProviderHttpError {}
 
+/// Safe error categories that can cross the plugin boundary without upstream text.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderRejection {
+    Authentication,
+    Access,
+    Quota,
+    RateLimit,
+    Model,
+    Configuration,
+}
+
+impl ProviderRejection {
+    pub fn from_code(code: &str) -> Option<Self> {
+        Some(match code {
+            "invalid_api_key" | "invalid_authentication" => Self::Authentication,
+            "unsupported_country_region_territory" | "permission_denied" => Self::Access,
+            "insufficient_quota" | "billing_hard_limit_reached" => Self::Quota,
+            "rate_limit_exceeded" => Self::RateLimit,
+            "model_not_found" | "invalid_model" => Self::Model,
+            "invalid_value" | "invalid_request_error" | "unknown_parameter" => Self::Configuration,
+            _ => return None,
+        })
+    }
+}
+
+impl core::fmt::Display for ProviderRejection {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "Provider rejected request ({self:?})")
+    }
+}
+
+impl core::error::Error for ProviderRejection {}
+
 #[derive(Debug)]
 pub enum ModelSelectionError {
     InvalidId,

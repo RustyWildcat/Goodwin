@@ -4,9 +4,9 @@ GPT Live is a WASM voice provider for the OpenAI Realtime API. Goodwin opens the
 
 1. Install a Goodwin build with WASM WebSocket support. In **Plugins**, upload `gpt-live-wasm32.tar.gz` and enable GPT Live.
 2. Open **Plugins → GPT Live → Settings** and save an OpenAI API key with Realtime access. VPN routing uses the plugin's own switch.
-3. In **Settings → Assistant**, choose **Realtime voice**, select **GPT Live** as the provider and set the model and voice. The initial values are `gpt-realtime` and `marin`.
+3. In **Settings → Assistant**, choose **Realtime voice**, select **GPT Live**, then choose the model and voice. The panel offers built-in voices and filters its model list against the OpenAI project catalog when available. It also accepts a custom ID.
 4. Run the voice check. During a reply, speak to interrupt it and continue on the same connection. Follow-up listening after a completed reply follows the Station's dialogue settings.
 
-GPT Live works independently of the OpenAI-compatible package. Text chat still uses the selected chat provider. When upgrading from the earlier built-in GPT Live implementation, enter the API key in GPT Live settings and select the new provider. Existing cascade connections retain their own keys and assignments.
+To use the same provider in panel chat, choose **GPT Live** for the chat stage and select a model. Text requests use a Realtime WebSocket and return text, with conversation history and plugin tool calls. The voice and text selections are independent.
 
 The Station build script produces `target/plugins/gpt-live-wasm32.tar.gz` alongside the other WASM packages.

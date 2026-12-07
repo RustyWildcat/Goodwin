@@ -48,9 +48,16 @@ impl App {
     ) {
         let id = request.id;
         let announcement: Option<&[u8]> = match error {
-            Some(Failure::ProviderUnavailable | Failure::ProviderFailed) => {
-                Some(include_bytes!("../../assets/error-ru.wav"))
-            }
+            Some(
+                Failure::ProviderUnavailable
+                | Failure::ProviderFailed
+                | Failure::ProviderAuthentication
+                | Failure::ProviderAccess
+                | Failure::ProviderQuota
+                | Failure::ProviderRateLimit
+                | Failure::ProviderModel
+                | Failure::ProviderConfiguration,
+            ) => Some(include_bytes!("../../assets/error-ru.wav")),
             Some(Failure::NoSpeech) if woke => {
                 Some(include_bytes!("../../assets/no-speech-ru.wav"))
             }

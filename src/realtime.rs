@@ -65,12 +65,20 @@ impl Drop for Session {
 }
 impl Session {
     async fn call(&self, command: Command) -> Result<Event> {
+        let stage = match &command {
+            Command::Open { .. } => "connect",
+            Command::Configure { .. } => "configure",
+            Command::Audio { .. } | Command::Commit | Command::Text { .. } => "submit",
+            Command::Interrupt { .. } => "interrupt",
+            _ => "response",
+        };
         self.process
             .realtime(Request {
                 session: self.id,
                 command,
             })
             .await
+            .with_context(|| format!("Realtime {stage}"))
     }
     async fn send(&self, command: Command) -> Result<()> {
         ensure!(

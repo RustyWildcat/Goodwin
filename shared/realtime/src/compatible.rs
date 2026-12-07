@@ -9,6 +9,17 @@ use goodwin_plugin::{
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
+pub fn upstream_error(error: &Value) -> goodwin_error::Error {
+    use goodwin_plugin::provider::ProviderRejection;
+    ["code", "type"]
+        .into_iter()
+        .find_map(|field| error[field].as_str().and_then(ProviderRejection::from_code))
+        .map_or_else(
+            || goodwin_error::report!("Realtime API rejected the request"),
+            Into::into,
+        )
+}
+
 #[derive(Clone, Copy)]
 pub struct Dialect {
     pub settings: fn(Option<&str>, &str, &str, &[Tool]) -> Value,
@@ -96,7 +107,7 @@ impl Session {
                     self.cancel_event = None;
                     continue;
                 }
-                bail!("Realtime API error ({code})");
+                return Err(upstream_error(&event["error"]));
             }
             return Ok(Some(event));
         }
@@ -326,6 +337,9 @@ impl Turn {
             .completed
             .as_ref()
             .context("Missing response completion")?;
+        if response["status"] == "failed" {
+            return Err(upstream_error(&response["status_details"]["error"]));
+        }
         ensure!(
             response["status"] == "completed",
             "Realtime response did not complete"

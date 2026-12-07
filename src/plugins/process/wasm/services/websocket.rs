@@ -93,7 +93,9 @@ impl Host {
         ensure!(handle == self.socket_id, "Invalid WebSocket handle");
         let socket = self.socket.as_mut().context("WebSocket closed")?;
         let start = *self.read_started.get_or_insert_with(Instant::now);
-        let until = start + Duration::from_millis(timeout_ms.min(10_000));
+        let until = self
+            .deadline
+            .min(start + Duration::from_millis(timeout_ms.min(60_000)));
         if Instant::now() >= until {
             return Ok(Vec::new());
         }

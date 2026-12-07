@@ -160,11 +160,14 @@ impl Process {
         settings.save(root).unwrap();
         let (process, registration) = plugin(root, root, &manifest).await;
         assert!(registration.realtime_voice);
-        assert!(
-            !registration.chat_streaming
-                && !registration.speech_streaming
-                && registration.providers.is_empty()
-        );
+        assert!(!registration.speech_streaming);
+        if id == "gpt-live" {
+            assert!(
+                registration.providers.contains(&Capability::Chat) && registration.model_catalog
+            );
+        } else {
+            assert!(registration.providers.is_empty() && !registration.chat_streaming);
+        }
         process
     }
 }

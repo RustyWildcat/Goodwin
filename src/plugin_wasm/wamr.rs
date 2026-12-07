@@ -447,7 +447,10 @@ unsafe extern "C" fn goodwin_wamr_host_call(
             data.output = output;
             i32::try_from(data.output.len()).unwrap_or(-1)
         }
-        Err(_) => -1,
+        Err(error) => error
+            .find::<goodwin_plugin::provider::ProviderHttpError>()
+            .filter(|status| (400..=599).contains(&status.0))
+            .map_or(-1, |status| -i32::from(status.0)),
     }
 }
 
