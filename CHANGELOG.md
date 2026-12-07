@@ -6,21 +6,7 @@
 
 ### Русский
 
-## [0.11.1] - 2026-12-07
-
-### English
-
-- The panel includes an official plugin catalog and can add community plugins from a GitHub repository link. Each speaker keeps its own sources and verifies release packages before installation.
-- In **Plugins → Installed**, check all installed plugins for updates and update individual plugins to the version shown.
-- Goodwin Companion on Android checks for app updates when opened. It downloads the APK after you choose to update and opens the Android installer for confirmation.
-
-### Русский
-
-- В панели появился каталог официальных плагинов. Плагины сообщества можно добавить по ссылке на репозиторий GitHub. Каждая колонка хранит свои источники и проверяет пакеты перед установкой.
-- В разделе **Плагины → Установленные** можно проверить обновления всех плагинов и обновить выбранные до указанной версии.
-- Goodwin Companion для Android проверяет обновления приложения при открытии. После нажатия «Обновить» он скачивает APK и открывает установщик Android для подтверждения.
-
-## [0.11.0] - 2026-12-07
+## [0.11.2] - 2026-12-07
 
 ### English
 
@@ -28,6 +14,9 @@
 - Goodwin releases include a signed Goodwin Companion APK for ARM64 Android phones.
 - The installer shows and copies the Station’s local network address when it can read one over USB. The setup button can still open the panel through USB.
 - Installer screens group related actions and give the buttons in each row a consistent height.
+- The panel includes an official plugin catalog and can add community plugins from a GitHub repository link. Each speaker keeps its own sources and verifies release packages before installation.
+- In **Plugins → Installed**, check all installed plugins for updates and update individual plugins to the version shown.
+- Goodwin Companion on Android checks for app updates when opened. It downloads the APK after you choose to update and opens the Android installer for confirmation.
 
 ### Русский
 
@@ -35,6 +24,9 @@
 - В релизах Goodwin доступен подписанный APK Goodwin Companion для телефонов Android с ARM64.
 - При установке по USB установщик показывает и копирует адрес Станции в локальной сети, если его удалось определить. Кнопка настройки по-прежнему может открыть панель через USB.
 - На экранах установщика связанные действия собраны в блоки, а кнопки в строке выровнены по высоте.
+- В панели появился каталог официальных плагинов. Плагины сообщества можно добавить по ссылке на репозиторий GitHub. Каждая колонка хранит свои источники и проверяет пакеты перед установкой.
+- В разделе **Плагины → Установленные** можно проверить обновления всех плагинов и обновить выбранные до указанной версии.
+- Goodwin Companion для Android проверяет обновления приложения при открытии. После нажатия «Обновить» он скачивает APK и открывает установщик Android для подтверждения.
 
 ## [0.10.0] - 2026-12-05
 
