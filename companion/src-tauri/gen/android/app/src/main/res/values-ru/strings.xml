@@ -1,0 +1,10 @@
+<resources>
+    <string name="companion_update_title">Обновление Goodwin Companion</string>
+    <string name="companion_update_offer">Доступна версия %1$s. Скачать её и открыть установщик Android?</string>
+    <string name="companion_update_install">Обновить</string>
+    <string name="companion_update_later">Позже</string>
+    <string name="companion_update_downloading">Скачиваем и проверяем обновление…</string>
+    <string name="companion_update_permission_needed">Разрешите установку из Goodwin Companion в настройках Android и попробуйте снова.</string>
+    <string name="companion_update_failed">Не удалось подготовить обновление. Попробуйте снова.</string>
+    <string name="companion_update_retry">Повторить</string>
+</resources>

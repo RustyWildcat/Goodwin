@@ -1,4 +1,12 @@
 <resources>
     <string name="app_name">"Goodwin Companion"</string>
     <string name="main_activity_title">"Goodwin Companion"</string>
+    <string name="companion_update_title">Goodwin Companion update</string>
+    <string name="companion_update_offer">Version %1$s is available. Download it and open the Android installer?</string>
+    <string name="companion_update_install">Update</string>
+    <string name="companion_update_later">Later</string>
+    <string name="companion_update_downloading">Downloading and verifying the update…</string>
+    <string name="companion_update_permission_needed">Allow installation from Goodwin Companion in Android settings, then try again.</string>
+    <string name="companion_update_failed">Could not prepare the update. Try again.</string>
+    <string name="companion_update_retry">Try again</string>
 </resources>

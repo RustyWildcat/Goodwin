@@ -2,6 +2,7 @@ package dev.goodwin.companion
 
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebView
@@ -12,6 +13,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
+  private var updater: CompanionUpdater? = null
+
   override fun onWebViewHistoryChanged(webView: WebView) {
     super.onWebViewHistoryChanged(webView)
     val page = Uri.parse(webView.url ?: return)
@@ -26,6 +29,9 @@ class MainActivity : TauriActivity() {
     val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK)
     enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
     super.onCreate(savedInstanceState)
+    if (!BuildConfig.DEBUG && Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
+      updater = CompanionUpdater(this)
+    }
 
     val content = findViewById<View>(android.R.id.content)
     val safeArea = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
@@ -38,5 +44,10 @@ class MainActivity : TauriActivity() {
         .build()
     }
     ViewCompat.requestApplyInsets(content)
+  }
+
+  override fun onPostResume() {
+    super.onPostResume()
+    updater?.check()
   }
 }

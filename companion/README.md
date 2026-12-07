@@ -6,6 +6,8 @@ Third-party plugin interfaces run inside Companion in sandboxed frames. The fram
 
 The phone stores profile metadata locally. Each device owns its panel session. The first launch after upgrading from Flutter imports the saved profiles and active selection. Mobile discovery resolves a saved speaker by ID when its IP or port changes.
 
+On ARM64 Android, release builds check GitHub for a newer stable Companion APK on launch and periodically when returning to the app. Choosing **Update** downloads the APK, verifies its checksum and opens the Android installer for confirmation. Android may ask you to allow installs from Goodwin Companion the first time.
+
 ## Build from the repository root
 
 ```sh
