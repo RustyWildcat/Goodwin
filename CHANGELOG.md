@@ -6,6 +6,20 @@
 
 ### Русский
 
+## [0.11.1] - 2026-12-07
+
+### English
+
+- The panel includes an official plugin catalog and can add community plugins from a GitHub repository link. Each speaker keeps its own sources and verifies release packages before installation.
+- In **Plugins → Installed**, check all installed plugins for updates and update individual plugins to the version shown.
+- Goodwin Companion on Android checks for app updates when opened. It downloads the APK after you choose to update and opens the Android installer for confirmation.
+
+### Русский
+
+- В панели появился каталог официальных плагинов. Плагины сообщества можно добавить по ссылке на репозиторий GitHub. Каждая колонка хранит свои источники и проверяет пакеты перед установкой.
+- В разделе **Плагины → Установленные** можно проверить обновления всех плагинов и обновить выбранные до указанной версии.
+- Goodwin Companion для Android проверяет обновления приложения при открытии. После нажатия «Обновить» он скачивает APK и открывает установщик Android для подтверждения.
+
 ## [0.11.0] - 2026-12-07
 
 ### English
